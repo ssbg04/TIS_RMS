@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 
-/// Ultra-modern, dimensional folder icon designed for contemporary mobile & desktop interfaces.
+/// Clean, modern Emerald Green folder icon matching the TIS RMS design system
+/// across both Light and Dark themes.
 ///
 /// Features:
-/// - Organic curved tab geometry with interior pocket depth.
-/// - Staggered dual document sheets peeking from the pocket for rich tangible realism.
-/// - Front flap with smooth squircle contours, frosted glass top-rim highlight, and ambient drop shadow.
-/// - Documents screen: Sleek frosted-glass capsule pills for JHS & SHS completion status.
+/// - Deep emerald back plate with smooth curved tab geometry.
+/// - Crisp off-white document sheets peeking from the pocket.
+/// - Clean two-stop emerald front flap with a subtle 1px top-rim highlight border.
+/// - Documents screen: Sleek translucent capsule pills for JHS & SHS completion status.
 /// - Archives screen: Minimalist archival vault seal emblem.
 class StyledFolderIcon extends StatelessWidget {
   final int jhsCompleted;
@@ -15,6 +16,7 @@ class StyledFolderIcon extends StatelessWidget {
   final int shsTotal;
   final bool isMobile;
   final bool isArchived;
+  final bool showBadges;
 
   const StyledFolderIcon({
     super.key,
@@ -24,36 +26,44 @@ class StyledFolderIcon extends StatelessWidget {
     required this.shsTotal,
     this.isMobile = false,
     this.isArchived = false,
+    this.showBadges = true,
   });
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     // Proportions calibrated for touch targets and crisp vector scaling
     final width = isMobile ? 92.0 : 104.0;
     final height = isMobile ? 66.0 : 74.0;
     final frontHeight = isMobile ? 50.0 : 56.0;
 
-    // Palette: Vibrant Modern Amber (Documents) vs Rich Archival Bronze/Terracotta (Archives)
-    final backColorTop = isArchived ? const Color(0xFFC2410C) : const Color(0xFFD97706);
-    final backColorBottom = isArchived ? const Color(0xFF7C2D12) : const Color(0xFF92400E);
-    final pocketInteriorColor = isArchived ? const Color(0xFF431407) : const Color(0xFF78350F);
+    // TIS RMS Emerald Green palette (Light & Dark mode)
+    final backColor = isDark
+        ? const Color(0xFF064E3B)
+        : const Color(0xFF006B3B);
 
-    final frontGradient = isArchived
+    final pocketInteriorColor = isDark
+        ? const Color(0xFF022C22)
+        : const Color(0xFF004D2A);
+
+    final frontGradient = isDark
         ? const [
-            Color(0xFFFB923C), // Luminous rust top highlight
-            Color(0xFFEA580C), // Warm terracotta center
-            Color(0xFF9A3412), // Deep archival bronze base
+            Color(0xFF059669),
+            Color(0xFF047857),
           ]
         : const [
-            Color(0xFFFDE047), // Sunlit golden-yellow top rim
-            Color(0xFFF59E0B), // Radiant warm amber center
-            Color(0xFFD97706), // Rich deep amber base
+            Color(0xFF009150),
+            Color(0xFF00A85E),
           ];
 
-    final shadowColor = (isArchived
-            ? const Color(0xFF431407)
-            : const Color(0xFF78350F))
-        .withValues(alpha: 0.38);
+    final frontSheetColor = isDark
+        ? const Color(0xFFE2E8F0)
+        : Colors.white.withValues(alpha: 0.92);
+
+    final backSheetColor = isDark
+        ? const Color(0xFFCBD5E1).withValues(alpha: 0.80)
+        : Colors.white.withValues(alpha: 0.72);
 
     return SizedBox(
       width: width,
@@ -66,14 +76,14 @@ class StyledFolderIcon extends StatelessWidget {
           Positioned.fill(
             child: CustomPaint(
               painter: _ModernFolderBackPainter(
-                colorTop: backColorTop,
-                colorBottom: backColorBottom,
+                colorTop: backColor,
+                colorBottom: backColor,
                 tabWidthRatio: 0.44,
               ),
             ),
           ),
 
-          // ── 2. Dark Interior Pocket Shadow (Creates authentic hollow depth) ─
+          // ── 2. Subtle Interior Pocket Depth ─────────────────────────────────
           Positioned(
             top: isMobile ? 12.0 : 14.0,
             left: 5,
@@ -81,13 +91,13 @@ class StyledFolderIcon extends StatelessWidget {
             height: isMobile ? 16.0 : 18.0,
             child: Container(
               decoration: BoxDecoration(
-                color: pocketInteriorColor.withValues(alpha: 0.70),
+                color: pocketInteriorColor.withValues(alpha: 0.45),
                 borderRadius: BorderRadius.circular(6),
               ),
             ),
           ),
 
-          // ── 3. Staggered Document Papers Peeking Out ────────────────────────
+          // ── 3. Crisp Document Papers Peeking Out ────────────────────────────
           // Back Document Sheet (Slightly tilted)
           Positioned(
             top: isMobile ? 7.0 : 8.0,
@@ -95,23 +105,16 @@ class StyledFolderIcon extends StatelessWidget {
             right: width * 0.13,
             height: isMobile ? 28.0 : 32.0,
             child: Transform.rotate(
-              angle: 0.03, // ~1.7 degree tilt
+              angle: 0.03,
               child: Container(
                 decoration: BoxDecoration(
-                  color: const Color(0xFFECEFF1),
+                  color: backSheetColor,
                   borderRadius: const BorderRadius.vertical(top: Radius.circular(5)),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.08),
-                      blurRadius: 3,
-                      offset: const Offset(0, 1),
-                    ),
-                  ],
                 ),
               ),
             ),
           ),
-          // Front Document Sheet (Crisp White with Document Rule Lines)
+          // Front Document Sheet (Crisp Off-White with Subtle Rule Lines)
           Positioned(
             top: isMobile ? 8.0 : 9.5,
             left: width * 0.14,
@@ -119,15 +122,8 @@ class StyledFolderIcon extends StatelessWidget {
             height: isMobile ? 30.0 : 34.0,
             child: Container(
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: frontSheetColor,
                 borderRadius: const BorderRadius.vertical(top: Radius.circular(5)),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.14),
-                    blurRadius: 4,
-                    offset: const Offset(0, 1.5),
-                  ),
-                ],
               ),
               padding: const EdgeInsets.only(top: 5, left: 7, right: 7),
               child: Column(
@@ -137,7 +133,7 @@ class StyledFolderIcon extends StatelessWidget {
                     height: 2.2,
                     width: width * 0.38,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFCBD5E1),
+                      color: const Color(0xFF94A3B8).withValues(alpha: 0.45),
                       borderRadius: BorderRadius.circular(1.5),
                     ),
                   ),
@@ -146,7 +142,7 @@ class StyledFolderIcon extends StatelessWidget {
                     height: 2.0,
                     width: width * 0.24,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFE2E8F0),
+                      color: const Color(0xFF94A3B8).withValues(alpha: 0.30),
                       borderRadius: BorderRadius.circular(1.5),
                     ),
                   ),
@@ -155,7 +151,7 @@ class StyledFolderIcon extends StatelessWidget {
             ),
           ),
 
-          // ── 4. Front Cover Flap with Curvature & Specular Highlight ────────
+          // ── 4. Clean Emerald Front Flap with 1px Subtle Highlight Border ────
           Positioned(
             bottom: 0,
             left: 0,
@@ -167,71 +163,35 @@ class StyledFolderIcon extends StatelessWidget {
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: frontGradient,
-                  stops: const [0.0, 0.40, 1.0],
                 ),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.55),
-                  width: 1.1,
+                  color: Colors.white.withValues(alpha: 0.18),
+                  width: 1.0,
                 ),
-                boxShadow: [
-                  BoxShadow(
-                    color: shadowColor,
-                    blurRadius: 8,
-                    offset: const Offset(0, 4),
-                  ),
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.10),
-                    blurRadius: 2,
-                    offset: const Offset(0, 1),
-                  ),
-                ],
               ),
-              child: Stack(
-                children: [
-                  // Subtle frosted glass top-edge sheen
-                  Positioned(
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    height: 12,
-                    child: Container(
-                      decoration: BoxDecoration(
-                        borderRadius: const BorderRadius.vertical(top: Radius.circular(11)),
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Colors.white.withValues(alpha: 0.35),
-                            Colors.white.withValues(alpha: 0.0),
-                          ],
+              child: Center(
+                child: isArchived
+                    // Archives: Minimalist Vault Emblem
+                    ? Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.16),
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.24),
+                            width: 0.8,
+                          ),
                         ),
-                      ),
-                    ),
-                  ),
-
-                  // Center Content
-                  Center(
-                    child: isArchived
-                        // Archives: Minimalist Vault Emblem
-                        ? Container(
-                            padding: const EdgeInsets.all(6),
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.22),
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: Colors.white.withValues(alpha: 0.30),
-                                width: 0.8,
-                              ),
-                            ),
-                            child: Icon(
-                              Icons.inventory_2_rounded,
-                              size: isMobile ? 18 : 21,
-                              color: Colors.white.withValues(alpha: 0.95),
-                            ),
-                          )
-                        // Documents: Sleek Modern Capsule Progress Pills
-                        : Padding(
+                        child: Icon(
+                          Icons.inventory_2_rounded,
+                          size: isMobile ? 18 : 21,
+                          color: Colors.white.withValues(alpha: 0.95),
+                        ),
+                      )
+                    // Documents: Sleek Modern Capsule Progress Pills (when showBadges is true)
+                    : showBadges
+                        ? Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
                             child: FittedBox(
                               fit: BoxFit.scaleDown,
@@ -244,9 +204,15 @@ class StyledFolderIcon extends StatelessWidget {
                                 ],
                               ),
                             ),
+                          )
+                        : Container(
+                            width: isMobile ? 28 : 32,
+                            height: 3.5,
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.28),
+                              borderRadius: BorderRadius.circular(2),
+                            ),
                           ),
-                  ),
-                ],
               ),
             ),
           ),
@@ -258,39 +224,23 @@ class StyledFolderIcon extends StatelessWidget {
   Widget _buildCapsulePill(String label, int done, int total, {required bool isJhs}) {
     final isComplete = total > 0 && done >= total;
 
-    // Palette: Emerald when done; Deep Cognac/Amber for JHS; Deep Royal Navy for SHS
-    final bgGradient = isComplete
-        ? const [Color(0xFF059669), Color(0xFF047857)]
-        : (isJhs
-            ? const [Color(0xFF9A3412), Color(0xFF7C2D12)]
-            : const [Color(0xFF1E40AF), Color(0xFF1E3A8A)]);
-
     final dotColor = isComplete
-        ? const Color(0xFF34D399) // Light emerald glow
+        ? const Color(0xFF6EE7B7)
         : (isJhs
-            ? const Color(0xFFFB923C) // Orange dot
-            : const Color(0xFF60A5FA)); // Blue dot
+            ? const Color(0xFFFDE68A)
+            : const Color(0xFFBFDBFE));
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6.5, vertical: 3),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: bgGradient,
-        ),
+        color: isComplete
+            ? const Color(0xFF022C22).withValues(alpha: 0.42)
+            : Colors.black.withValues(alpha: 0.22),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: Colors.white.withValues(alpha: 0.45),
+          color: Colors.white.withValues(alpha: 0.24),
           width: 0.75,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.25),
-            blurRadius: 3,
-            offset: const Offset(0, 1.2),
-          ),
-        ],
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -298,7 +248,7 @@ class StyledFolderIcon extends StatelessWidget {
           if (isComplete)
             const Padding(
               padding: EdgeInsets.only(right: 3),
-              child: Icon(Icons.check_rounded, size: 10.5, color: Colors.white),
+              child: Icon(Icons.check_rounded, size: 10.5, color: Color(0xFF6EE7B7)),
             )
           else
             Padding(
@@ -309,12 +259,6 @@ class StyledFolderIcon extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: dotColor,
                   shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: dotColor.withValues(alpha: 0.6),
-                      blurRadius: 2,
-                    ),
-                  ],
                 ),
               ),
             ),

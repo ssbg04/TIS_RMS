@@ -2003,18 +2003,20 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
                                           width: 40,
                                           height: 40,
                                           decoration: BoxDecoration(
-                                            color: Colors.orange.withValues(
-                                              alpha: isDark ? 0.16 : 0.10,
+                                            color: AppColors.primaryGreen.withValues(
+                                              alpha: isDark ? 0.18 : 0.10,
                                             ),
                                             borderRadius: BorderRadius.circular(
                                               10,
                                             ),
                                           ),
-                                          child: const Center(
+                                          child: Center(
                                             child: Icon(
                                               Icons.folder_rounded,
                                               size: 22,
-                                              color: Colors.orange,
+                                              color: isDark
+                                                  ? const Color(0xFF34D399)
+                                                  : AppColors.primaryGreen,
                                             ),
                                           ),
                                         ),
@@ -2096,7 +2098,6 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
             int cols = isMobile
                 ? 2
                 : (c.maxWidth / 160.0).floor().clamp(2, 6);
-            final childAspect = isMobile ? 1.05 : 1.15;
             final grid = GridView.builder(
               padding: EdgeInsets.only(
                 left: isMobile ? 10 : 16,
@@ -2108,7 +2109,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
                 crossAxisCount: cols,
                 crossAxisSpacing: isMobile ? 10 : 14,
                 mainAxisSpacing: isMobile ? 10 : 14,
-                childAspectRatio: childAspect,
+                mainAxisExtent: isMobile ? 172 : 186,
               ),
               itemCount: paginatedFolders.length,
               itemBuilder: (ctx, i) {
@@ -2143,6 +2144,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
                               shsCompleted: folder.shsCompleted,
                               shsTotal: folder.shsTotal,
                               isMobile: isMobile,
+                              showBadges: false,
                             ),
                             SizedBox(height: isMobile ? 8 : 10),
                             Padding(
@@ -2171,6 +2173,8 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
                                 color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
                               ),
                             ),
+                            const SizedBox(height: 6),
+                            _buildFolderCompletionBadge(folder),
                           ],
                         ),
                       ),
