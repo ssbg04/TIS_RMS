@@ -1706,7 +1706,11 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
                 isMobile: isMobile,
                 isDark: isDark,
               )
-            : _buildArchiveListView(documents, isMobile);
+            : _buildArchiveListView(
+                documents,
+                isMobile,
+                isFolderMode: isFolderMode,
+              );
       }
     }
 
@@ -1730,8 +1734,9 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
   // ════════════════════════════════════════════════════════════════
   Widget _buildArchiveListView(
     List<DocumentModel> documents,
-    bool isMobile,
-  ) {
+    bool isMobile, {
+    bool isFolderMode = false,
+  }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final borderColor = isDark
         ? Colors.white.withValues(alpha: 0.08)
@@ -1788,6 +1793,7 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
                       isGrid: false,
                       userRole: widget.userRole,
                       isArchiveScreen: true,
+                      showStudentName: !isFolderMode,
                       isMultiSelectMode: _isMultiSelectMode,
                       isSelected: _selectedDocumentIds.contains(doc.id),
                       onIconTap: () {

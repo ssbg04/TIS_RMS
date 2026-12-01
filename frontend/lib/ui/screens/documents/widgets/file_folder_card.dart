@@ -22,6 +22,7 @@ class FileFolderCard extends StatefulWidget {
   final bool isSelected;
   final ValueChanged<bool?>? onSelectedChanged;
   final bool isArchiveScreen;
+  final bool showStudentName;
 
   const FileFolderCard({
     super.key,
@@ -37,6 +38,7 @@ class FileFolderCard extends StatefulWidget {
     this.isSelected = false,
     this.onSelectedChanged,
     this.isArchiveScreen = false,
+    this.showStudentName = true,
   });
 
   @override
@@ -577,10 +579,19 @@ class _FileFolderCardState extends State<FileFolderCard> {
                               width: 40,
                               height: 40,
                               decoration: BoxDecoration(
-                                color: _fileColor.withValues(
-                                  alpha: isDark ? 0.16 : 0.10,
-                                ),
+                                color: isDark
+                                    ? Colors.white.withValues(alpha: 0.04)
+                                    : Colors.grey.shade50,
                                 borderRadius: BorderRadius.circular(10),
+                              ),
+                              foregroundDecoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: isDark
+                                      ? Colors.white.withValues(alpha: 0.08)
+                                      : Colors.grey.shade200,
+                                  width: 1,
+                                ),
                               ),
                               child: ClipRRect(
                                 borderRadius: BorderRadius.circular(10),
@@ -607,7 +618,7 @@ class _FileFolderCardState extends State<FileFolderCard> {
                   ),
                   const SizedBox(width: 12),
 
-                  // File name & Combined metadata subtitle
+                  // File name, metadata & status/type pills
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -626,59 +637,74 @@ class _FileFolderCardState extends State<FileFolderCard> {
                           ),
                         ),
                         const SizedBox(height: 3),
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                '${FileIconHelper.formatFileSize(widget.document.fileSize ?? widget.document.size)} • ${formatShortDate(widget.document.createdAt)}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: isDark
-                                      ? AppColors.darkTextSecondary
-                                      : AppColors.textSecondary,
-                                ),
+                        Builder(
+                          builder: (context) {
+                            final studentName = widget.showStudentName
+                                ? widget.document.studentName?.trim()
+                                : null;
+                            final sizeText = FileIconHelper.formatFileSize(
+                              widget.document.fileSize ?? widget.document.size,
+                            );
+                            final dateText =
+                                formatShortDate(widget.document.createdAt);
+                            final metaParts = <String>[
+                              if (studentName != null && studentName.isNotEmpty)
+                                studentName,
+                              sizeText,
+                              dateText,
+                            ];
+                            return Text(
+                              metaParts.join(' • '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: isDark
+                                    ? AppColors.darkTextSecondary
+                                    : AppColors.textSecondary,
                               ),
-                            ),
-                            const SizedBox(width: 6),
+                            );
+                          },
+                        ),
+                        const SizedBox(height: 5),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
                             _buildStatusBadge(widget.document.status, isDark),
                             if (widget.document.documentType != null &&
-                                widget.document.documentType!.isNotEmpty) ...[
-                              const SizedBox(width: 6),
-                              Flexible(
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 5,
-                                    vertical: 1,
-                                  ),
-                                  decoration: BoxDecoration(
+                                widget.document.documentType!.isNotEmpty)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 5,
+                                  vertical: 1,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: isDark
+                                      ? Colors.white10
+                                      : Colors.grey.shade100,
+                                  borderRadius: BorderRadius.circular(4),
+                                  border: Border.all(
                                     color: isDark
-                                        ? Colors.white10
-                                        : Colors.grey.shade100,
-                                    borderRadius: BorderRadius.circular(4),
-                                    border: Border.all(
-                                      color: isDark
-                                          ? AppColors.darkBorder
-                                          : Colors.grey.shade300,
-                                      width: 0.5,
-                                    ),
+                                        ? AppColors.darkBorder
+                                        : Colors.grey.shade300,
+                                    width: 0.5,
                                   ),
-                                  child: Text(
-                                    widget.document.documentType!,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 9.5,
-                                      fontWeight: FontWeight.w500,
-                                      color: isDark
-                                          ? AppColors.darkTextMuted
-                                          : AppColors.textMuted,
-                                    ),
+                                ),
+                                child: Text(
+                                  widget.document.documentType!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w500,
+                                    color: isDark
+                                        ? AppColors.darkTextMuted
+                                        : AppColors.textMuted,
                                   ),
                                 ),
                               ),
-                            ],
                           ],
                         ),
                       ],

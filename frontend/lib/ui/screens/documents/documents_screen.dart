@@ -2339,7 +2339,10 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
                 isMobile: isMobile,
                 isDark: isDark,
               )
-            : _buildListView(activeDocuments);
+            : _buildListView(
+                activeDocuments,
+                showStudentName: !isFolderMode,
+              );
       }
     }
 
@@ -2451,7 +2454,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
   // ══════════════════════════════════════════════════════════════
   // LIST VIEW
   // ══════════════════════════════════════════════════════════════
-  Widget _buildListView(List documents) {
+  Widget _buildListView(List documents, {bool showStudentName = true}) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final screenW = MediaQuery.of(context).size.width;
     final isMobileList = screenW < 700;
@@ -2498,6 +2501,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
                   document: doc,
                   isGrid: false,
                   userRole: widget.userRole,
+                  showStudentName: showStudentName,
                   isMultiSelectMode: _isMultiSelectMode,
                   isSelected: _selectedDocumentIds.contains(doc.id),
                   onIconTap: () {
