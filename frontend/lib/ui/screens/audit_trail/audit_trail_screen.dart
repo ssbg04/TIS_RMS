@@ -13,6 +13,7 @@ import '../../../core/utils/ip_location_helper.dart';
 import '../../shared/modals/view_activity_modal.dart';
 import '../../shared/widgets/app_pagination.dart';
 import '../../shared/widgets/app_error_state.dart';
+import '../../shared/widgets/app_skeleton_loader.dart';
 import '../../shared/inputs/app_search_bar.dart';
 
 enum AuditTab { activities, users, sessions }
@@ -51,6 +52,7 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      ref.read(auditTrailActiveTabProvider.notifier).state = _selectedTab.index;
       final currentTab = ref.read(activeTabProvider);
       if (currentTab == 'History' || currentTab == 'Activity History') {
         _shortcutFocusNode.requestFocus();
@@ -355,7 +357,9 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
                   color: isDark ? AppColors.darkSurfaceCard : Colors.white,
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(
-                    color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+                    color: isDark
+                        ? Colors.white.withValues(alpha: 0.08)
+                        : Colors.grey.shade200,
                   ),
                   boxShadow: [
                     BoxShadow(
@@ -411,7 +415,9 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
                     Divider(
                       height: 1,
                       thickness: 1,
-                      color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+                      color: isDark
+                          ? Colors.white.withValues(alpha: 0.08)
+                          : Colors.grey.shade200,
                     ),
 
                     // Body
@@ -459,7 +465,9 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
                                   border: Border.all(
                                     color: (tempFrom != null || tempTo != null)
                                         ? AppColors.primaryGreen
-                                        : Theme.of(context).dividerColor.withValues(alpha: 0.3),
+                                        : (isDark
+                                            ? Colors.white.withValues(alpha: 0.08)
+                                            : Theme.of(context).dividerColor.withValues(alpha: 0.3)),
                                   ),
                                   borderRadius: BorderRadius.circular(10),
                                   color: (tempFrom != null || tempTo != null)
@@ -541,7 +549,9 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
                                     side: BorderSide(
                                       color: isSel
                                           ? AppColors.primaryGreen
-                                          : Theme.of(context).dividerColor.withValues(alpha: 0.2),
+                                          : (isDark
+                                              ? Colors.white.withValues(alpha: 0.08)
+                                              : Theme.of(context).dividerColor.withValues(alpha: 0.2)),
                                     ),
                                     labelStyle: TextStyle(
                                       fontSize: 12,
@@ -589,7 +599,9 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
                                     side: BorderSide(
                                       color: isSel
                                           ? AppColors.primaryGreen
-                                          : Theme.of(context).dividerColor.withValues(alpha: 0.2),
+                                          : (isDark
+                                              ? Colors.white.withValues(alpha: 0.08)
+                                              : Theme.of(context).dividerColor.withValues(alpha: 0.2)),
                                     ),
                                     labelStyle: TextStyle(
                                       fontSize: 12,
@@ -616,7 +628,9 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
                     Divider(
                       height: 1,
                       thickness: 1,
-                      color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+                      color: isDark
+                          ? Colors.white.withValues(alpha: 0.08)
+                          : Colors.grey.shade200,
                     ),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
@@ -863,11 +877,18 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isMobile = MediaQuery.of(context).size.width < 768;
+    final isAndroid = Theme.of(context).platform == TargetPlatform.android;
     final isAdmin = widget.userRole == 'admin';
 
     final actQuery = ref.watch(activityQueryProvider);
     final usrQuery = ref.watch(userHistoryQueryProvider);
     final sesQuery = ref.watch(loginSessionsQueryProvider);
+
+    final currentTotal = _selectedTab == AuditTab.activities
+        ? ref.watch(recentActivitiesPageProvider.select((a) => a.valueOrNull?.total))
+        : _selectedTab == AuditTab.users
+            ? ref.watch(userHistoryPageProvider.select((a) => a.valueOrNull?.total))
+            : ref.watch(loginSessionsPageProvider.select((a) => a.valueOrNull?.total));
 
     final currentSearch = _selectedTab == AuditTab.activities
         ? actQuery.search
@@ -926,7 +947,9 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
                 color: Theme.of(context).colorScheme.surface,
                 border: Border(
                   bottom: BorderSide(
-                    color: Theme.of(context).dividerColor.withValues(alpha: 0.1),
+                    color: isDark
+                        ? Colors.white.withValues(alpha: 0.08)
+                        : Theme.of(context).dividerColor.withValues(alpha: 0.1),
                   ),
                 ),
               ),
@@ -987,48 +1010,48 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
                       ),
                     const SizedBox(height: 6),
 
-                    // Sub-row: Section title or filter chips on left, Search/Filter/Refresh on right
+                    // Sub-row: Section title or filter chips on left, Filter/Refresh (and Search on non-Android) on right
                     Row(
                       children: [
                         if (hasActiveFilters)
                           Expanded(
                             child: _buildActiveFiltersStrip(context, isDark),
                           )
-                        else ...[
-                          Text(
-                            _selectedTab == AuditTab.activities
-                                ? 'Recent Activity Logs'
-                                : _selectedTab == AuditTab.users
-                                    ? 'User Event Logs'
-                                    : 'Login & Session Logs',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onSurface
-                                  .withValues(alpha: 0.5),
+                        else
+                          Expanded(
+                            child: Text(
+                              '${_selectedTab == AuditTab.activities ? 'Recent Activity Logs' : _selectedTab == AuditTab.users ? 'User Event Logs' : 'Login & Session Logs'}${currentTotal != null ? ' ($currentTotal)' : ''}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurface
+                                    .withValues(alpha: 0.55),
+                              ),
                             ),
                           ),
-                          const Spacer(),
-                        ],
 
-                        // Search Icon
-                        Tooltip(
-                          message: 'Search',
-                          child: IconButton(
-                            icon: Icon(
-                              Icons.search,
-                              size: 20,
-                              color: isDark ? AppColors.darkTextPrimary : Colors.black87,
+                        if (!isAndroid) ...[
+                          // Search Icon (Android moves this to top AppBar)
+                          Tooltip(
+                            message: 'Search',
+                            child: IconButton(
+                              icon: Icon(
+                                Icons.search,
+                                size: 20,
+                                color: isDark ? AppColors.darkTextPrimary : Colors.black87,
+                              ),
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.all(6),
+                              constraints: const BoxConstraints(),
+                              onPressed: () => _showSearchDialog(context),
                             ),
-                            visualDensity: VisualDensity.compact,
-                            padding: const EdgeInsets.all(6),
-                            constraints: const BoxConstraints(),
-                            onPressed: () => _showSearchDialog(context),
                           ),
-                        ),
-                        const SizedBox(width: 8),
+                          const SizedBox(width: 8),
+                        ],
 
                         // Filter Icon
                         Tooltip(
@@ -1171,6 +1194,7 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
           setState(() {
             _selectedTab = tab;
           });
+          ref.read(auditTrailActiveTabProvider.notifier).state = tab.index;
           _clearFilters();
         }
       },
@@ -1224,13 +1248,163 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
   // ══════════════════════════════════════════════════════════════════
   // TAB 1: RECENT ACTIVITIES
   // ══════════════════════════════════════════════════════════════════
+  Widget _buildGroupedMobileRow({
+    required bool isDark,
+    required bool isFirst,
+    required bool isLast,
+    VoidCallback? onTap,
+    required Widget child,
+  }) {
+    final borderColor = isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : Colors.grey.shade200;
+    final dividerColor = isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : Colors.grey.shade100;
+    final cardBg = isDark ? AppColors.darkSurfaceCard : Colors.white;
+    final itemRadius = BorderRadius.vertical(
+      top: isFirst ? const Radius.circular(12) : Radius.zero,
+      bottom: isLast ? const Radius.circular(12) : Radius.zero,
+    );
+
+    return RepaintBoundary(
+      child: ClipRRect(
+        borderRadius: itemRadius,
+        child: Container(
+          decoration: BoxDecoration(
+            color: cardBg,
+            border: Border(
+              left: BorderSide(color: borderColor),
+              right: BorderSide(color: borderColor),
+              top: isFirst ? BorderSide(color: borderColor) : BorderSide.none,
+              bottom: isLast ? BorderSide(color: borderColor) : BorderSide.none,
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: onTap,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    child: child,
+                  ),
+                ),
+              ),
+              if (!isLast)
+                Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: dividerColor,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAuditSkeletonLoader(bool isMobile, bool isDark) {
+    final itemCount = isMobile ? 7 : 6;
+    final cardBg = isDark ? AppColors.darkSurfaceCard : Colors.white;
+    final borderColor = isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : Colors.grey.shade200;
+
+    return ListView.separated(
+      physics: const NeverScrollableScrollPhysics(),
+      padding: EdgeInsets.symmetric(
+        horizontal: isMobile ? 16 : 24,
+        vertical: 16,
+      ),
+      itemCount: itemCount,
+      separatorBuilder: (_, _) => SizedBox(height: isMobile ? 0 : 10),
+      itemBuilder: (context, index) {
+        final isFirst = index == 0;
+        final isLast = index == itemCount - 1;
+
+        final rowContent = Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const AppSkeletonLoader(width: 40, height: 40, borderRadius: 10),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const AppSkeletonLoader(
+                        width: 68,
+                        height: 18,
+                        borderRadius: 6,
+                      ),
+                      const SizedBox(width: 8),
+                      AppSkeletonLoader(
+                        width: isMobile ? 84 : 120,
+                        height: 12,
+                        borderRadius: 4,
+                      ),
+                      const Spacer(),
+                      AppSkeletonLoader(
+                        width: isMobile ? 60 : 110,
+                        height: 11,
+                        borderRadius: 4,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  AppSkeletonLoader(
+                    width: index.isEven ? 220 : 170,
+                    height: 13,
+                    borderRadius: 4,
+                  ),
+                  const SizedBox(height: 6),
+                  const AppSkeletonLoader(
+                    width: double.infinity,
+                    height: 11,
+                    borderRadius: 4,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+
+        if (isMobile) {
+          return _buildGroupedMobileRow(
+            isDark: isDark,
+            isFirst: isFirst,
+            isLast: isLast,
+            child: rowContent,
+          );
+        }
+
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(
+            color: cardBg,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: borderColor),
+          ),
+          child: rowContent,
+        );
+      },
+    );
+  }
+
   Widget _buildRecentActivitiesTab(bool isDark, bool isMobile) {
     final activitiesAsync = ref.watch(recentActivitiesPageProvider);
 
     return activitiesAsync.when(
-      loading: () => const Center(
-        child: CircularProgressIndicator(color: AppColors.primaryGreen),
-      ),
+      skipLoadingOnRefresh: true,
+      skipLoadingOnReload: true,
+      loading: () => _buildAuditSkeletonLoader(isMobile, isDark),
       error: (err, _) => Center(
         child: AppErrorState.fromError(
           error: err,
@@ -1279,39 +1453,328 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
                   vertical: 16,
                 ),
                 itemCount: data.activities.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 10),
+                separatorBuilder: (_, _) =>
+                    SizedBox(height: isMobile ? 0 : 10),
                 itemBuilder: (context, index) {
                   final item = data.activities[index];
                   final actionColor = _getActionColor(item.action);
                   final actionIcon = _getActionIcon(item.action);
                   final formatted = _formatHumanReadableActivity(item);
+                  final isFirst = index == 0;
+                  final isLast = index == data.activities.length - 1;
+
+                  void openDetails() {
+                    ViewActivityModal.show(
+                      context: context,
+                      title: formatted['headline'] ??
+                          '${item.entityType.toUpperCase()} - ${item.action}',
+                      description: formatted['description'] ?? item.description,
+                      date: pht.formatDateTime12H(item.createdAt),
+                      performedBy: formatted['actor'],
+                      action: item.action,
+                      actionColor: actionColor,
+                      icon: actionIcon,
+                      entityType: item.entityType,
+                      entityId: item.entityId?.toString(),
+                      rawLog: item.description,
+                    );
+                  }
+
+                  final rowContent = Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Action icon avatar
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: actionColor.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Icon(actionIcon, color: actionColor, size: 20),
+                      ),
+                      const SizedBox(width: 14),
+                      // Content
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (isMobile)
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  Expanded(
+                                    child: Wrap(
+                                      spacing: 6,
+                                      runSpacing: 4,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      children: [
+                                        // Action Badge
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: actionColor.withValues(
+                                              alpha: 0.12,
+                                            ),
+                                            borderRadius:
+                                                BorderRadius.circular(6),
+                                          ),
+                                          child: Text(
+                                            item.action.toUpperCase(),
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold,
+                                              color: actionColor,
+                                            ),
+                                          ),
+                                        ),
+                                        // Entity Type Badge
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: isDark
+                                                ? Colors.white.withValues(
+                                                    alpha: 0.08,
+                                                  )
+                                                : Colors.grey.withValues(
+                                                    alpha: 0.15,
+                                                  ),
+                                            borderRadius:
+                                                BorderRadius.circular(6),
+                                          ),
+                                          child: Text(
+                                            item.entityType
+                                                .replaceAll('_', ' ')
+                                                .toUpperCase(),
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w600,
+                                              color: Theme.of(context)
+                                                  .colorScheme
+                                                  .onSurface
+                                                  .withValues(alpha: 0.7),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    pht.formatDateTime12H(item.createdAt),
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurface
+                                          .withValues(alpha: 0.5),
+                                    ),
+                                  ),
+                                ],
+                              )
+                            else
+                              SizedBox(
+                                width: double.infinity,
+                                child: Wrap(
+                                  alignment: WrapAlignment.spaceBetween,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  spacing: 8,
+                                  runSpacing: 6,
+                                  children: [
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 4,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      children: [
+                                        // Action Badge
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: actionColor.withValues(
+                                              alpha: 0.12,
+                                            ),
+                                            borderRadius:
+                                                BorderRadius.circular(6),
+                                          ),
+                                          child: Text(
+                                            item.action.toUpperCase(),
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold,
+                                              color: actionColor,
+                                            ),
+                                          ),
+                                        ),
+                                        // Entity Type Badge
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: isDark
+                                                ? Colors.white.withValues(
+                                                    alpha: 0.08,
+                                                  )
+                                                : Colors.grey.withValues(
+                                                    alpha: 0.15,
+                                                  ),
+                                            borderRadius:
+                                                BorderRadius.circular(6),
+                                          ),
+                                          child: Text(
+                                            item.entityType
+                                                .replaceAll('_', ' ')
+                                                .toUpperCase(),
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w600,
+                                              color: Theme.of(context)
+                                                  .colorScheme
+                                                  .onSurface
+                                                  .withValues(alpha: 0.7),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    // Timestamp
+                                    Text(
+                                      pht.formatDateTime12H(item.createdAt),
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .onSurface
+                                            .withValues(alpha: 0.5),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            SizedBox(height: isMobile ? 6 : 8),
+                            // Plain English Narrative Headline
+                            Text(
+                              formatted['headline'] ?? item.description,
+                              maxLines: isMobile ? 3 : null,
+                              overflow: isMobile
+                                  ? TextOverflow.ellipsis
+                                  : null,
+                              style: TextStyle(
+                                fontSize: isMobile ? 13 : 13.5,
+                                fontWeight: isMobile
+                                    ? FontWeight.w500
+                                    : FontWeight.w600,
+                                color: Theme.of(context).colorScheme.onSurface,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            // Plain English Summary Subtitle
+                            Row(
+                              children: [
+                                Icon(
+                                  Icons.person_outline_rounded,
+                                  size: 13,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurface
+                                      .withValues(alpha: 0.5),
+                                ),
+                                const SizedBox(width: 4),
+                                if (isMobile)
+                                  Expanded(
+                                    child: Text(
+                                      formatted['actor'] ?? 'System',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .onSurface
+                                            .withValues(alpha: 0.6),
+                                      ),
+                                    ),
+                                  )
+                                else ...[
+                                  Text(
+                                    'By: ${formatted['actor']}',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurface
+                                          .withValues(alpha: 0.6),
+                                    ),
+                                  ),
+                                  if (formatted['target']!.isNotEmpty) ...[
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        '• Target: ${formatted['target']}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w500,
+                                          color: isDark
+                                              ? AppColors.primaryGreen
+                                                  .withValues(alpha: 0.9)
+                                              : AppColors.primaryGreen,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  );
+
+                  if (isMobile) {
+                    return _buildGroupedMobileRow(
+                      isDark: isDark,
+                      isFirst: isFirst,
+                      isLast: isLast,
+                      onTap: openDetails,
+                      child: rowContent,
+                    );
+                  }
 
                   return Material(
                     color: Colors.transparent,
                     child: InkWell(
                       borderRadius: BorderRadius.circular(12),
-                      onTap: () {
-                        ViewActivityModal.show(
-                          context: context,
-                          title: formatted['headline'] ?? '${item.entityType.toUpperCase()} - ${item.action}',
-                          description: formatted['description'] ?? item.description,
-                          date: pht.formatDateTime12H(item.createdAt),
-                          performedBy: formatted['actor'],
-                          action: item.action,
-                          actionColor: actionColor,
-                          icon: actionIcon,
-                          entityType: item.entityType,
-                          entityId: item.entityId?.toString(),
-                          rawLog: item.description,
-                        );
-                      },
+                      onTap: openDetails,
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 14,
+                        ),
                         decoration: BoxDecoration(
-                          color: isDark ? AppColors.darkSurfaceCard : Colors.white,
+                          color: isDark
+                              ? AppColors.darkSurfaceCard
+                              : Colors.white,
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                            color: Theme.of(context).dividerColor.withValues(alpha: 0.12),
+                            color: isDark
+                                ? Colors.white.withValues(alpha: 0.08)
+                                : Theme.of(context)
+                                    .dividerColor
+                                    .withValues(alpha: 0.12),
                           ),
                           boxShadow: [
                             BoxShadow(
@@ -1321,147 +1784,7 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
                             ),
                           ],
                         ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            // Action icon avatar
-                            Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                color: actionColor.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Icon(actionIcon, color: actionColor, size: 20),
-                            ),
-                            const SizedBox(width: 14),
-                            // Content
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  SizedBox(
-                                    width: double.infinity,
-                                    child: Wrap(
-                                      alignment: WrapAlignment.spaceBetween,
-                                      crossAxisAlignment: WrapCrossAlignment.center,
-                                      spacing: 8,
-                                      runSpacing: 6,
-                                      children: [
-                                        Wrap(
-                                          spacing: 8,
-                                          runSpacing: 4,
-                                          crossAxisAlignment: WrapCrossAlignment.center,
-                                          children: [
-                                            // Action Badge
-                                            Container(
-                                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                              decoration: BoxDecoration(
-                                                color: actionColor.withValues(alpha: 0.12),
-                                                borderRadius: BorderRadius.circular(6),
-                                              ),
-                                              child: Text(
-                                                item.action.toUpperCase(),
-                                                style: TextStyle(
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.bold,
-                                                  color: actionColor,
-                                                ),
-                                              ),
-                                            ),
-                                            // Entity Type Badge
-                                            Container(
-                                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                              decoration: BoxDecoration(
-                                                color: isDark
-                                                    ? Colors.white.withValues(alpha: 0.08)
-                                                    : Colors.grey.withValues(alpha: 0.15),
-                                                borderRadius: BorderRadius.circular(6),
-                                              ),
-                                              child: Text(
-                                                item.entityType.replaceAll('_', ' ').toUpperCase(),
-                                                style: TextStyle(
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.w600,
-                                                  color: Theme.of(context)
-                                                      .colorScheme
-                                                      .onSurface
-                                                      .withValues(alpha: 0.7),
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                        // Timestamp
-                                        Text(
-                                          pht.formatDateTime12H(item.createdAt),
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            color: Theme.of(context)
-                                                .colorScheme
-                                                .onSurface
-                                                .withValues(alpha: 0.5),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  // Plain English Narrative Headline
-                                  Text(
-                                    formatted['headline'] ?? item.description,
-                                    style: TextStyle(
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: Theme.of(context).colorScheme.onSurface,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  // Plain English Summary Subtitle
-                                  Row(
-                                    children: [
-                                      Icon(
-                                        Icons.person_outline_rounded,
-                                        size: 13,
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .onSurface
-                                            .withValues(alpha: 0.5),
-                                      ),
-                                      const SizedBox(width: 4),
-                                      Text(
-                                        'By: ${formatted['actor']}',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .onSurface
-                                              .withValues(alpha: 0.6),
-                                        ),
-                                      ),
-                                      if (formatted['target']!.isNotEmpty) ...[
-                                        const SizedBox(width: 8),
-                                        Expanded(
-                                          child: Text(
-                                            '• Target: ${formatted['target']}',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w500,
-                                              color: isDark
-                                                  ? AppColors.primaryGreen.withValues(alpha: 0.9)
-                                                  : AppColors.primaryGreen,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
+                        child: rowContent,
                       ),
                     ),
                   );
@@ -1479,7 +1802,9 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
                 color: Theme.of(context).colorScheme.surface,
                 border: Border(
                   top: BorderSide(
-                    color: Theme.of(context).dividerColor.withValues(alpha: 0.1),
+                    color: isDark
+                        ? Colors.white.withValues(alpha: 0.08)
+                        : Theme.of(context).dividerColor.withValues(alpha: 0.1),
                   ),
                 ),
               ),
@@ -1554,9 +1879,9 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
     final historyAsync = ref.watch(userHistoryPageProvider);
 
     return historyAsync.when(
-      loading: () => const Center(
-        child: CircularProgressIndicator(color: AppColors.primaryGreen),
-      ),
+      skipLoadingOnRefresh: true,
+      skipLoadingOnReload: true,
+      loading: () => _buildAuditSkeletonLoader(isMobile, isDark),
       error: (err, _) => Center(
         child: AppErrorState.fromError(
           error: err,
@@ -1605,41 +1930,312 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
                   vertical: 16,
                 ),
                 itemCount: data.history.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 10),
+                separatorBuilder: (_, _) =>
+                    SizedBox(height: isMobile ? 0 : 10),
                 itemBuilder: (context, index) {
                   final item = data.history[index];
                   final actionColor = _getActionColor(item.action);
                   final actionIcon = _getActionIcon(item.action);
+                  final isFirst = index == 0;
+                  final isLast = index == data.history.length - 1;
+
+                  void openDetails() {
+                    ViewActivityModal.show(
+                      context: context,
+                      title: _getBasicActionTitle(item.action),
+                      description:
+                          'User @${item.username} (${item.fullName.isNotEmpty ? item.fullName : 'No Name'}) with role "${item.role}" was ${item.action}.',
+                      date: pht.formatDateTime12H(item.createdAt),
+                      performedBy: item.performedByName ??
+                          item.performedByUsername ??
+                          'System',
+                      action: item.action,
+                      actionColor: actionColor,
+                      icon: actionIcon,
+                      entityType: 'user',
+                      entityId: item.id.toString(),
+                      rawLog:
+                          'User @${item.username} (${item.fullName}) role: ${item.role} action: ${item.action}',
+                    );
+                  }
+
+                  final rowContent = Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Action Avatar
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: actionColor.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Icon(actionIcon, color: actionColor, size: 20),
+                      ),
+                      const SizedBox(width: 14),
+                      // Content
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (isMobile)
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  Expanded(
+                                    child: Wrap(
+                                      spacing: 6,
+                                      runSpacing: 4,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      children: [
+                                        // Action Badge
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: actionColor.withValues(
+                                              alpha: 0.12,
+                                            ),
+                                            borderRadius:
+                                                BorderRadius.circular(6),
+                                          ),
+                                          child: Text(
+                                            item.action.toUpperCase(),
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold,
+                                              color: actionColor,
+                                            ),
+                                          ),
+                                        ),
+                                        // Role Badge
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: isDark
+                                                ? Colors.white.withValues(
+                                                    alpha: 0.08,
+                                                  )
+                                                : Colors.grey.withValues(
+                                                    alpha: 0.15,
+                                                  ),
+                                            borderRadius:
+                                                BorderRadius.circular(6),
+                                          ),
+                                          child: Text(
+                                            item.role.toUpperCase(),
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w600,
+                                              color: Theme.of(context)
+                                                  .colorScheme
+                                                  .onSurface
+                                                  .withValues(alpha: 0.7),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    pht.formatDateTime12H(item.createdAt),
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurface
+                                          .withValues(alpha: 0.5),
+                                    ),
+                                  ),
+                                ],
+                              )
+                            else
+                              SizedBox(
+                                width: double.infinity,
+                                child: Wrap(
+                                  alignment: WrapAlignment.spaceBetween,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  spacing: 8,
+                                  runSpacing: 6,
+                                  children: [
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 4,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      children: [
+                                        // Action Badge
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: actionColor.withValues(
+                                              alpha: 0.12,
+                                            ),
+                                            borderRadius:
+                                                BorderRadius.circular(6),
+                                          ),
+                                          child: Text(
+                                            item.action.toUpperCase(),
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold,
+                                              color: actionColor,
+                                            ),
+                                          ),
+                                        ),
+                                        // Role Badge
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: isDark
+                                                ? Colors.white.withValues(
+                                                    alpha: 0.08,
+                                                  )
+                                                : Colors.grey.withValues(
+                                                    alpha: 0.15,
+                                                  ),
+                                            borderRadius:
+                                                BorderRadius.circular(6),
+                                          ),
+                                          child: Text(
+                                            item.role.toUpperCase(),
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w600,
+                                              color: Theme.of(context)
+                                                  .colorScheme
+                                                  .onSurface
+                                                  .withValues(alpha: 0.7),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    // Timestamp
+                                    Text(
+                                      pht.formatDateTime12H(item.createdAt),
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .onSurface
+                                            .withValues(alpha: 0.5),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            SizedBox(height: isMobile ? 6 : 8),
+                            // Action Title in basic words
+                            Text(
+                              _getBasicActionTitle(item.action),
+                              style: TextStyle(
+                                fontSize: isMobile ? 13 : 14,
+                                fontWeight: isMobile
+                                    ? FontWeight.w600
+                                    : FontWeight.bold,
+                                color: Theme.of(context).colorScheme.onSurface,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            // Target user info (sub-description)
+                            Text(
+                              item.fullName.isNotEmpty
+                                  ? '${item.fullName} (@${item.username})'
+                                  : '@${item.username}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurface
+                                    .withValues(alpha: 0.8),
+                              ),
+                            ),
+                            const SizedBox(height: 5),
+                            // Action by (sub-sub-description)
+                            Row(
+                              children: [
+                                Icon(
+                                  Icons.person_outline_rounded,
+                                  size: 13,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurface
+                                      .withValues(alpha: 0.5),
+                                ),
+                                const SizedBox(width: 4),
+                                Expanded(
+                                  child: Text(
+                                    isMobile
+                                        ? (item.performedByName ??
+                                            item.performedByUsername ??
+                                            'System')
+                                        : 'Action by: ${item.performedByName ?? item.performedByUsername ?? 'System'}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurface
+                                          .withValues(alpha: 0.6),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  );
+
+                  if (isMobile) {
+                    return _buildGroupedMobileRow(
+                      isDark: isDark,
+                      isFirst: isFirst,
+                      isLast: isLast,
+                      onTap: openDetails,
+                      child: rowContent,
+                    );
+                  }
 
                   return Material(
                     color: Colors.transparent,
                     child: InkWell(
                       borderRadius: BorderRadius.circular(12),
-                      onTap: () {
-                        ViewActivityModal.show(
-                          context: context,
-                          title: _getBasicActionTitle(item.action),
-                          description:
-                              'User @${item.username} (${item.fullName.isNotEmpty ? item.fullName : 'No Name'}) with role "${item.role}" was ${item.action}.',
-                          date: pht.formatDateTime12H(item.createdAt),
-                          performedBy: item.performedByName ??
-                              item.performedByUsername ??
-                              'System',
-                          action: item.action,
-                          actionColor: actionColor,
-                          icon: actionIcon,
-                          entityType: 'user',
-                          entityId: item.id.toString(),
-                          rawLog: 'User @${item.username} (${item.fullName}) role: ${item.role} action: ${item.action}',
-                        );
-                      },
+                      onTap: openDetails,
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 14,
+                        ),
                         decoration: BoxDecoration(
-                          color: isDark ? AppColors.darkSurfaceCard : Colors.white,
+                          color: isDark
+                              ? AppColors.darkSurfaceCard
+                              : Colors.white,
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                            color: Theme.of(context).dividerColor.withValues(alpha: 0.12),
+                            color: isDark
+                                ? Colors.white.withValues(alpha: 0.08)
+                                : Theme.of(context)
+                                    .dividerColor
+                                    .withValues(alpha: 0.12),
                           ),
                           boxShadow: [
                             BoxShadow(
@@ -1649,145 +2245,7 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
                             ),
                           ],
                         ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            // Action Avatar
-                            Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                color: actionColor.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Icon(actionIcon, color: actionColor, size: 20),
-                            ),
-                            const SizedBox(width: 14),
-                            // Content
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  SizedBox(
-                                    width: double.infinity,
-                                    child: Wrap(
-                                      alignment: WrapAlignment.spaceBetween,
-                                      crossAxisAlignment: WrapCrossAlignment.center,
-                                      spacing: 8,
-                                      runSpacing: 6,
-                                      children: [
-                                        Wrap(
-                                          spacing: 8,
-                                          runSpacing: 4,
-                                          crossAxisAlignment: WrapCrossAlignment.center,
-                                          children: [
-                                            // Action Badge
-                                            Container(
-                                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                              decoration: BoxDecoration(
-                                                color: actionColor.withValues(alpha: 0.12),
-                                                borderRadius: BorderRadius.circular(6),
-                                              ),
-                                              child: Text(
-                                                item.action.toUpperCase(),
-                                                style: TextStyle(
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.bold,
-                                                  color: actionColor,
-                                                ),
-                                              ),
-                                            ),
-                                            // Role Badge
-                                            Container(
-                                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                              decoration: BoxDecoration(
-                                                color: isDark
-                                                    ? Colors.white.withValues(alpha: 0.08)
-                                                    : Colors.grey.withValues(alpha: 0.15),
-                                                borderRadius: BorderRadius.circular(6),
-                                              ),
-                                              child: Text(
-                                                item.role.toUpperCase(),
-                                                style: TextStyle(
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.w600,
-                                                  color: Theme.of(context)
-                                                      .colorScheme
-                                                      .onSurface
-                                                      .withValues(alpha: 0.7),
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                        // Timestamp
-                                        Text(
-                                          pht.formatDateTime12H(item.createdAt),
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            color: Theme.of(context)
-                                                .colorScheme
-                                                .onSurface
-                                                .withValues(alpha: 0.5),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  // Action Title in basic words
-                                  Text(
-                                    _getBasicActionTitle(item.action),
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.bold,
-                                      color: Theme.of(context).colorScheme.onSurface,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 3),
-                                  // Target user info (sub-description)
-                                  Text(
-                                    item.fullName.isNotEmpty
-                                        ? '${item.fullName} (@${item.username})'
-                                        : '@${item.username}',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w500,
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onSurface
-                                          .withValues(alpha: 0.8),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 5),
-                                  // Action by (sub-sub-description)
-                                  Row(
-                                    children: [
-                                      Icon(
-                                        Icons.person_outline_rounded,
-                                        size: 13,
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .onSurface
-                                            .withValues(alpha: 0.5),
-                                      ),
-                                      const SizedBox(width: 4),
-                                      Text(
-                                        'Action by: ${item.performedByName ?? item.performedByUsername ?? 'System'}',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .onSurface
-                                              .withValues(alpha: 0.6),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
+                        child: rowContent,
                       ),
                     ),
                   );
@@ -1805,7 +2263,9 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
                 color: Theme.of(context).colorScheme.surface,
                 border: Border(
                   top: BorderSide(
-                    color: Theme.of(context).dividerColor.withValues(alpha: 0.1),
+                    color: isDark
+                        ? Colors.white.withValues(alpha: 0.08)
+                        : Theme.of(context).dividerColor.withValues(alpha: 0.1),
                   ),
                 ),
               ),
@@ -1880,9 +2340,9 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
     final sessionsAsync = ref.watch(loginSessionsPageProvider);
 
     return sessionsAsync.when(
-      loading: () => const Center(
-        child: CircularProgressIndicator(color: AppColors.primaryGreen),
-      ),
+      skipLoadingOnRefresh: true,
+      skipLoadingOnReload: true,
+      loading: () => _buildAuditSkeletonLoader(isMobile, isDark),
       error: (err, _) => Center(
         child: AppErrorState.fromError(
           error: err,
@@ -1931,18 +2391,23 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
                   vertical: 16,
                 ),
                 itemCount: data.logs.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 10),
+                separatorBuilder: (_, _) =>
+                    SizedBox(height: isMobile ? 0 : 10),
                 itemBuilder: (context, index) {
                   final log = data.logs[index];
                   final isActive = log.isActive;
+                  final isFirst = index == 0;
+                  final isLast = index == data.logs.length - 1;
                   final rawPlatform = log.platform.trim();
-                  final platformLower = (rawPlatform.isEmpty || rawPlatform.toLowerCase() == 'unknown')
+                  final platformLower = (rawPlatform.isEmpty ||
+                          rawPlatform.toLowerCase() == 'unknown')
                       ? 'windows'
                       : rawPlatform.toLowerCase();
                   final String platformDisplay = platformLower.toUpperCase();
                   final IconData platformIcon = platformLower.contains('android')
                       ? Icons.android_rounded
-                      : platformLower.contains('ios') || platformLower.contains('iphone')
+                      : platformLower.contains('ios') ||
+                              platformLower.contains('iphone')
                           ? Icons.phone_iphone_rounded
                           : platformLower.contains('win')
                               ? Icons.laptop_windows_rounded
@@ -1952,40 +2417,382 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
                                       ? Icons.web_rounded
                                       : Icons.laptop_windows_rounded;
 
+                  Future<void> openDetails() async {
+                    String? ipLoc = IpLocationHelper.getFastLocation(log.ipAddress);
+                    if (ipLoc == null &&
+                        log.ipAddress != null &&
+                        log.ipAddress!.isNotEmpty) {
+                      ipLoc = await IpLocationHelper.resolveLocation(log.ipAddress);
+                    }
+                    if (!context.mounted) return;
+                    final ipDesc = log.ipAddress != null
+                        ? (ipLoc != null ? '${log.ipAddress} ($ipLoc)' : log.ipAddress!)
+                        : 'Unknown IP';
+                    ViewActivityModal.show(
+                      context: context,
+                      title: isActive ? 'Logged In Session' : 'Logged Out Session',
+                      description:
+                          'User @${log.username} (${log.fullName.isNotEmpty ? log.fullName : 'No Name'}) logged in via $platformDisplay ($ipDesc).\n\n'
+                          'Time In: ${pht.formatDateTime12H(log.loginAt)}\n'
+                          '${log.logoutAt != null ? 'Time Out: ${pht.formatDateTime12H(log.logoutAt!)}' : 'Status: Logged In'}',
+                      date: pht.formatDateTime12H(log.loginAt),
+                      performedBy:
+                          log.fullName.isNotEmpty ? log.fullName : log.username,
+                      action: isActive ? 'LOGGED IN' : 'LOGGED OUT',
+                      actionColor:
+                          isActive ? const Color(0xFF10B981) : Colors.grey,
+                      icon: platformIcon,
+                    );
+                  }
+
+                  final statusBadge = Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: (isActive
+                              ? const Color(0xFF10B981)
+                              : Colors.grey)
+                          .withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (isActive) ...[
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: const BoxDecoration(
+                              color: Color(0xFF10B981),
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                        ],
+                        Text(
+                          isActive ? 'LOGGED IN' : 'LOGGED OUT',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: isActive
+                                ? const Color(0xFF10B981)
+                                : Colors.grey.shade600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+
+                  final roleBadge = Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? Colors.white.withValues(alpha: 0.08)
+                          : Colors.grey.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      log.role.toUpperCase(),
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: Theme.of(context)
+                            .colorScheme
+                            .onSurface
+                            .withValues(alpha: 0.7),
+                      ),
+                    ),
+                  );
+
+                  final rowContent = Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Platform Avatar
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: (isActive
+                                  ? const Color(0xFF10B981)
+                                  : Colors.grey)
+                              .withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Icon(
+                          platformIcon,
+                          color: isActive
+                              ? const Color(0xFF10B981)
+                              : Colors.grey.shade600,
+                          size: 20,
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      // Content
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (isMobile)
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  Expanded(
+                                    child: Wrap(
+                                      spacing: 6,
+                                      runSpacing: 4,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      children: [statusBadge, roleBadge],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    pht.formatDateTime12H(log.loginAt),
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurface
+                                          .withValues(alpha: 0.5),
+                                    ),
+                                  ),
+                                ],
+                              )
+                            else
+                              SizedBox(
+                                width: double.infinity,
+                                child: Wrap(
+                                  alignment: WrapAlignment.spaceBetween,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  spacing: 8,
+                                  runSpacing: 6,
+                                  children: [
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 4,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      children: [statusBadge, roleBadge],
+                                    ),
+                                    // Time In Timestamp
+                                    Text(
+                                      'Time In: ${pht.formatDateTime12H(log.loginAt)}',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .onSurface
+                                            .withValues(alpha: 0.5),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            SizedBox(height: isMobile ? 6 : 8),
+                            // User name & username
+                            Text(
+                              log.fullName.isNotEmpty
+                                  ? '${log.fullName} (@${log.username})'
+                                  : '@${log.username}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: isMobile ? 13 : 14,
+                                fontWeight: isMobile
+                                    ? FontWeight.w600
+                                    : FontWeight.bold,
+                                color: Theme.of(context).colorScheme.onSurface,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            // Platform & IP & Logout info
+                            Wrap(
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 12,
+                              runSpacing: 6,
+                              children: [
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      platformIcon,
+                                      size: 13,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurface
+                                          .withValues(alpha: 0.5),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      platformDisplay,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .onSurface
+                                            .withValues(alpha: 0.6),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                if (log.ipAddress != null &&
+                                    log.ipAddress!.isNotEmpty) ...[
+                                  ConstrainedBox(
+                                    constraints:
+                                        const BoxConstraints(maxWidth: 320),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.lan_outlined,
+                                          size: 13,
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .onSurface
+                                              .withValues(alpha: 0.5),
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Flexible(
+                                          child: Tooltip(
+                                            message: log.ipAddress!,
+                                            child: Text(
+                                              log.ipAddress!,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                fontFamily: 'monospace',
+                                                color: Theme.of(context)
+                                                    .colorScheme
+                                                    .onSurface
+                                                    .withValues(alpha: 0.6),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  FutureBuilder<String>(
+                                    future: IpLocationHelper.resolveLocation(
+                                      log.ipAddress!,
+                                    ),
+                                    initialData:
+                                        IpLocationHelper.getFastLocation(
+                                      log.ipAddress!,
+                                    ),
+                                    builder: (context, snapshot) {
+                                      final loc = snapshot.data;
+                                      if (loc == null || loc.isEmpty) {
+                                        return const SizedBox.shrink();
+                                      }
+                                      return ConstrainedBox(
+                                        constraints: const BoxConstraints(
+                                          maxWidth: 240,
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(
+                                              Icons.location_on_outlined,
+                                              size: 12,
+                                              color: Theme.of(context)
+                                                  .colorScheme
+                                                  .onSurface
+                                                  .withValues(alpha: 0.5),
+                                            ),
+                                            const SizedBox(width: 3),
+                                            Flexible(
+                                              child: Tooltip(
+                                                message: loc,
+                                                child: Text(
+                                                  loc,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 11,
+                                                    color: Theme.of(context)
+                                                        .colorScheme
+                                                        .onSurface
+                                                        .withValues(
+                                                          alpha: 0.65,
+                                                        ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ],
+                                if (log.logoutAt != null)
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.logout_rounded,
+                                        size: 13,
+                                        color: Colors.grey.shade500,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        'Time Out: ${pht.formatDateTime12H(log.logoutAt!)}',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .onSurface
+                                              .withValues(alpha: 0.55),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  );
+
+                  if (isMobile) {
+                    return _buildGroupedMobileRow(
+                      isDark: isDark,
+                      isFirst: isFirst,
+                      isLast: isLast,
+                      onTap: openDetails,
+                      child: rowContent,
+                    );
+                  }
+
                   return Material(
                     color: Colors.transparent,
                     child: InkWell(
                       borderRadius: BorderRadius.circular(12),
-                      onTap: () async {
-                        String? ipLoc = IpLocationHelper.getFastLocation(log.ipAddress);
-                        if (ipLoc == null && log.ipAddress != null && log.ipAddress!.isNotEmpty) {
-                          ipLoc = await IpLocationHelper.resolveLocation(log.ipAddress);
-                        }
-                        if (!context.mounted) return;
-                        final ipDesc = log.ipAddress != null
-                            ? (ipLoc != null ? '${log.ipAddress} ($ipLoc)' : log.ipAddress!)
-                            : 'Unknown IP';
-                        ViewActivityModal.show(
-                          context: context,
-                          title: isActive ? 'Logged In Session' : 'Logged Out Session',
-                          description:
-                              'User @${log.username} (${log.fullName.isNotEmpty ? log.fullName : 'No Name'}) logged in via $platformDisplay ($ipDesc).\n\n'
-                              'Time In: ${pht.formatDateTime12H(log.loginAt)}\n'
-                              '${log.logoutAt != null ? 'Time Out: ${pht.formatDateTime12H(log.logoutAt!)}' : 'Status: Logged In'}',
-                          date: pht.formatDateTime12H(log.loginAt),
-                          performedBy: log.fullName.isNotEmpty ? log.fullName : log.username,
-                          action: isActive ? 'LOGGED IN' : 'LOGGED OUT',
-                          actionColor: isActive ? const Color(0xFF10B981) : Colors.grey,
-                          icon: platformIcon,
-                        );
-                      },
+                      onTap: openDetails,
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 14,
+                        ),
                         decoration: BoxDecoration(
-                          color: isDark ? AppColors.darkSurfaceCard : Colors.white,
+                          color: isDark
+                              ? AppColors.darkSurfaceCard
+                              : Colors.white,
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                            color: Theme.of(context).dividerColor.withValues(alpha: 0.12),
+                            color: isDark
+                                ? Colors.white.withValues(alpha: 0.08)
+                                : Theme.of(context)
+                                    .dividerColor
+                                    .withValues(alpha: 0.12),
                           ),
                           boxShadow: [
                             BoxShadow(
@@ -1995,274 +2802,7 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
                             ),
                           ],
                         ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            // Platform Avatar
-                            Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                color: (isActive
-                                        ? const Color(0xFF10B981)
-                                        : Colors.grey)
-                                    .withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Icon(
-                                platformIcon,
-                                color: isActive
-                                    ? const Color(0xFF10B981)
-                                    : Colors.grey.shade600,
-                                size: 20,
-                              ),
-                            ),
-                            const SizedBox(width: 14),
-                            // Content
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  SizedBox(
-                                    width: double.infinity,
-                                    child: Wrap(
-                                      alignment: WrapAlignment.spaceBetween,
-                                      crossAxisAlignment: WrapCrossAlignment.center,
-                                      spacing: 8,
-                                      runSpacing: 6,
-                                      children: [
-                                        Wrap(
-                                          spacing: 8,
-                                          runSpacing: 4,
-                                          crossAxisAlignment: WrapCrossAlignment.center,
-                                          children: [
-                                            // Status Badge (Logged In vs Logged Out)
-                                            Container(
-                                              padding: const EdgeInsets.symmetric(
-                                                  horizontal: 8, vertical: 2),
-                                              decoration: BoxDecoration(
-                                                color: (isActive
-                                                        ? const Color(0xFF10B981)
-                                                        : Colors.grey)
-                                                    .withValues(alpha: 0.14),
-                                                borderRadius: BorderRadius.circular(6),
-                                              ),
-                                              child: Row(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  if (isActive) ...[
-                                                    Container(
-                                                      width: 6,
-                                                      height: 6,
-                                                      decoration: const BoxDecoration(
-                                                        color: Color(0xFF10B981),
-                                                        shape: BoxShape.circle,
-                                                      ),
-                                                    ),
-                                                    const SizedBox(width: 4),
-                                                  ],
-                                                  Text(
-                                                    isActive ? 'LOGGED IN' : 'LOGGED OUT',
-                                                    style: TextStyle(
-                                                      fontSize: 11,
-                                                      fontWeight: FontWeight.bold,
-                                                      color: isActive
-                                                          ? const Color(0xFF10B981)
-                                                          : Colors.grey.shade600,
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                            const SizedBox(width: 8),
-                                            // Role Badge
-                                            Container(
-                                              padding: const EdgeInsets.symmetric(
-                                                  horizontal: 8, vertical: 2),
-                                              decoration: BoxDecoration(
-                                                color: isDark
-                                                    ? Colors.white.withValues(alpha: 0.08)
-                                                    : Colors.grey.withValues(alpha: 0.15),
-                                                borderRadius: BorderRadius.circular(6),
-                                              ),
-                                              child: Text(
-                                                log.role.toUpperCase(),
-                                                style: TextStyle(
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.w600,
-                                                  color: Theme.of(context)
-                                                      .colorScheme
-                                                      .onSurface
-                                                      .withValues(alpha: 0.7),
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                        // Time In Timestamp
-                                        Text(
-                                          'Time In: ${pht.formatDateTime12H(log.loginAt)}',
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            color: Theme.of(context)
-                                                .colorScheme
-                                                .onSurface
-                                                .withValues(alpha: 0.5),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  // User name & username
-                                  Text(
-                                    log.fullName.isNotEmpty
-                                        ? '${log.fullName} (@${log.username})'
-                                        : '@${log.username}',
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.bold,
-                                      color: Theme.of(context).colorScheme.onSurface,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  // Platform & IP & Logout info
-                                  Wrap(
-                                    crossAxisAlignment: WrapCrossAlignment.center,
-                                    spacing: 12,
-                                    runSpacing: 6,
-                                    children: [
-                                      Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Icon(
-                                            platformIcon,
-                                            size: 13,
-                                            color: Theme.of(context)
-                                                .colorScheme
-                                                .onSurface
-                                                .withValues(alpha: 0.5),
-                                          ),
-                                          const SizedBox(width: 4),
-                                          Text(
-                                            platformDisplay,
-                                            style: TextStyle(
-                                              fontSize: 12,
-                                              color: Theme.of(context)
-                                                  .colorScheme
-                                                  .onSurface
-                                                  .withValues(alpha: 0.6),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      if (log.ipAddress != null && log.ipAddress!.isNotEmpty) ...[
-                                        ConstrainedBox(
-                                          constraints: const BoxConstraints(maxWidth: 320),
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Icon(
-                                                Icons.lan_outlined,
-                                                size: 13,
-                                                color: Theme.of(context)
-                                                    .colorScheme
-                                                    .onSurface
-                                                    .withValues(alpha: 0.5),
-                                              ),
-                                              const SizedBox(width: 4),
-                                              Flexible(
-                                                child: Tooltip(
-                                                  message: log.ipAddress!,
-                                                  child: Text(
-                                                    log.ipAddress!,
-                                                    maxLines: 1,
-                                                    overflow: TextOverflow.ellipsis,
-                                                    style: TextStyle(
-                                                      fontSize: 12,
-                                                      fontFamily: 'monospace',
-                                                      color: Theme.of(context)
-                                                          .colorScheme
-                                                          .onSurface
-                                                          .withValues(alpha: 0.6),
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                        FutureBuilder<String>(
-                                          future: IpLocationHelper.resolveLocation(log.ipAddress!),
-                                          initialData: IpLocationHelper.getFastLocation(log.ipAddress!),
-                                          builder: (context, snapshot) {
-                                            final loc = snapshot.data;
-                                            if (loc == null || loc.isEmpty) return const SizedBox.shrink();
-                                            return ConstrainedBox(
-                                              constraints: const BoxConstraints(maxWidth: 240),
-                                              child: Row(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  Icon(
-                                                    Icons.location_on_outlined,
-                                                    size: 12,
-                                                    color: Theme.of(context)
-                                                        .colorScheme
-                                                        .onSurface
-                                                        .withValues(alpha: 0.5),
-                                                  ),
-                                                  const SizedBox(width: 3),
-                                                  Flexible(
-                                                    child: Tooltip(
-                                                      message: loc,
-                                                      child: Text(
-                                                        loc,
-                                                        maxLines: 1,
-                                                        overflow: TextOverflow.ellipsis,
-                                                        style: TextStyle(
-                                                          fontSize: 11,
-                                                          color: Theme.of(context)
-                                                              .colorScheme
-                                                              .onSurface
-                                                              .withValues(alpha: 0.65),
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            );
-                                          },
-                                        ),
-                                      ],
-                                      if (log.logoutAt != null)
-                                        Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Icon(
-                                              Icons.logout_rounded,
-                                              size: 13,
-                                              color: Colors.grey.shade500,
-                                            ),
-                                            const SizedBox(width: 4),
-                                            Text(
-                                              'Time Out: ${pht.formatDateTime12H(log.logoutAt!)}',
-                                              style: TextStyle(
-                                                fontSize: 12,
-                                                color: Theme.of(context)
-                                                    .colorScheme
-                                                    .onSurface
-                                                    .withValues(alpha: 0.55),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
+                        child: rowContent,
                       ),
                     ),
                   );
@@ -2280,7 +2820,9 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
                 color: Theme.of(context).colorScheme.surface,
                 border: Border(
                   top: BorderSide(
-                    color: Theme.of(context).dividerColor.withValues(alpha: 0.1),
+                    color: isDark
+                        ? Colors.white.withValues(alpha: 0.08)
+                        : Theme.of(context).dividerColor.withValues(alpha: 0.1),
                   ),
                 ),
               ),

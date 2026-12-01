@@ -314,24 +314,28 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
     return RepaintBoundary(
       child: Container(
         height: 52,
-        padding: EdgeInsets.symmetric(horizontal: isMobile ? 8 : 12),
-        decoration: BoxDecoration(
-          color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: isDark ? AppColors.darkBorder : AppColors.borderLight,
-            width: 1.0,
-          ),
-          boxShadow: isMobileOrAndroid
-              ? null
-              : [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.05),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-        ),
+        padding: EdgeInsets.symmetric(horizontal: isMobile ? 0 : 12),
+        decoration: isMobile
+            ? null
+            : BoxDecoration(
+                color: isDark ? AppColors.darkSurfaceCard : Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.08)
+                      : AppColors.borderLight,
+                  width: 1.0,
+                ),
+                boxShadow: isMobileOrAndroid
+                    ? null
+                    : [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.05),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+              ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
@@ -471,7 +475,9 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
         color: isDark ? AppColors.darkSurface2 : const Color(0xFFF1F3F5),
         borderRadius: BorderRadius.circular(9),
         border: Border.all(
-          color: isDark ? AppColors.darkBorder : const Color(0xFFE9ECEF),
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.08)
+              : const Color(0xFFE9ECEF),
           width: 1,
         ),
       ),
@@ -939,7 +945,12 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
     final textPrimary = isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
     final textSecondary = isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
     final cardBg = isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite;
-    final borderCol = isDark ? AppColors.darkBorder : Colors.grey.shade100;
+    final borderColor = isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : Colors.grey.shade200;
+    final dividerColor = isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : Colors.grey.shade100;
 
     if (users.isEmpty) {
       return Center(
@@ -949,96 +960,124 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
         ),
       );
     }
-    return ListView.separated(
+    return ListView.builder(
       padding: EdgeInsets.zero,
       itemCount: users.length,
-      separatorBuilder: (_, _) => const SizedBox(height: AppSizes.p12),
       itemBuilder: (context, index) {
         final user = users[index];
-        return InkWell(
-          onTap: () => _showUserDetailModal(user),
-          borderRadius: BorderRadius.circular(AppSizes.radiusLarge),
-          child: Container(
-            padding: const EdgeInsets.all(AppSizes.p16),
-            decoration: BoxDecoration(
-              color: cardBg,
-              borderRadius: BorderRadius.circular(AppSizes.radiusLarge),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.05),
-                  blurRadius: 10,
-                  offset: const Offset(0, 2),
+        final isFirst = index == 0;
+        final isLast = index == users.length - 1;
+        final itemRadius = BorderRadius.vertical(
+          top: isFirst ? const Radius.circular(12) : Radius.zero,
+          bottom: isLast ? const Radius.circular(12) : Radius.zero,
+        );
+        final phone = user.phone?.trim() ?? '';
+        final email = user.email?.trim() ?? '';
+
+        return RepaintBoundary(
+          child: ClipRRect(
+            borderRadius: itemRadius,
+            child: Container(
+              decoration: BoxDecoration(
+                color: cardBg,
+                border: Border(
+                  left: BorderSide(color: borderColor),
+                  right: BorderSide(color: borderColor),
+                  top: isFirst
+                      ? BorderSide(color: borderColor)
+                      : BorderSide.none,
+                  bottom: isLast
+                      ? BorderSide(color: borderColor)
+                      : BorderSide.none,
                 ),
-              ],
-              border: Border.all(color: borderCol),
-            ),
-            child: Row(
-              children: [
-                CircleAvatar(
-                  radius: 24,
-                  backgroundColor: _roleColor(
-                    user.role,
-                  ).withValues(alpha: 0.15),
-                  child: Text(
-                    user.initials,
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
-                      color: _roleColor(user.role),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  InkWell(
+                    onTap: () => _showUserDetailModal(user),
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppSizes.p16),
+                      child: Row(
                         children: [
-                          Expanded(
+                          CircleAvatar(
+                            radius: 24,
+                            backgroundColor: _roleColor(
+                              user.role,
+                            ).withValues(alpha: 0.15),
                             child: Text(
-                              user.fullName,
+                              user.initials,
                               style: TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 16,
-                                color: textPrimary,
+                                color: _roleColor(user.role),
                               ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
-                          _buildRoleChip(user.role),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        user.fullName,
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 16,
+                                          color: textPrimary,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    _buildRoleChip(user.role),
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  phone.isNotEmpty
+                                      ? '@${user.username} • $phone'
+                                      : '@${user.username}',
+                                  style: TextStyle(
+                                    color: textSecondary,
+                                    fontSize: 13,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                if (email.isNotEmpty) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    email,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: textSecondary,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          const Icon(Icons.chevron_right, color: Colors.grey),
                         ],
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '@${user.username}',
-                        style: TextStyle(
-                          color: textSecondary,
-                          fontSize: 13,
-                        ),
-                      ),
-                      if (user.email != null || user.phone != null) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          [
-                            if (user.email != null) user.email!,
-                            if (user.phone != null) user.phone!,
-                          ].join(' · '),
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: textSecondary,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
-                    ],
+                    ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                const Icon(Icons.chevron_right, color: Colors.grey),
-              ],
+                  if (!isLast)
+                    Divider(
+                      height: 1,
+                      thickness: 1,
+                      color: dividerColor,
+                    ),
+                ],
+              ),
             ),
           ),
         );

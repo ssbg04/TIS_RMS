@@ -1149,6 +1149,8 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
     }
 
     return foldersAsync.when(
+      skipLoadingOnRefresh: true,
+      skipLoadingOnReload: true,
       loading: () => _isGridView
           ? _buildCardContainer(
               child: const FolderSkeletonLoader(count: 8),
@@ -1664,7 +1666,7 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     Widget content;
-    if (isLoading) {
+    if (isLoading && pageData == null) {
       // Use list skeleton loader when in list mode, grid skeleton loader in grid mode
       content = _isGridView
           ? _buildCardContainer(

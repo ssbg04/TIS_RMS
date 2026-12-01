@@ -20,6 +20,7 @@ import '../providers/archives_provider.dart';
 import '../providers/reports_provider.dart';
 import '../providers/users_provider.dart';
 import '../providers/activity_provider.dart';
+import '../providers/login_sessions_provider.dart';
 import '../providers/auth_provider.dart';
 import '../providers/setup_provider.dart';
 import '../providers/system_settings_provider.dart';
@@ -323,6 +324,71 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
                 onSubmitted: (value) {
                   Navigator.of(ctx).pop();
                   ref.read(userSearchQueryProvider.notifier).state = value;
+                },
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _showActivitySearchDialog(
+    BuildContext context,
+    WidgetRef ref,
+  ) {
+    final tabIndex = ref.read(auditTrailActiveTabProvider);
+    final currentSearch = tabIndex == 0
+        ? ref.read(activityQueryProvider).search
+        : tabIndex == 1
+            ? ref.read(userHistoryQueryProvider).search
+            : ref.read(loginSessionsQueryProvider).search;
+    final hint = tabIndex == 0
+        ? 'Search description or user...'
+        : tabIndex == 1
+            ? 'Search user or admin...'
+            : 'Search username or name...';
+    final searchController = TextEditingController(text: currentSearch);
+    final searchFocusNode = FocusNode();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      searchFocusNode.requestFocus();
+    });
+
+    void applySearch(String value) {
+      if (tabIndex == 0) {
+        ref.read(activityQueryProvider.notifier).setSearch(value);
+      } else if (tabIndex == 1) {
+        ref.read(userHistoryQueryProvider.notifier).setSearch(value);
+      } else {
+        ref.read(loginSessionsQueryProvider.notifier).setSearch(value);
+      }
+    }
+
+    showDialog(
+      context: context,
+      barrierColor: Colors.black54,
+      builder: (ctx) {
+        final isDark = Theme.of(ctx).brightness == Brightness.dark;
+        return Align(
+          alignment: Alignment.topCenter,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, kToolbarHeight + 24, 16, 0),
+            child: Material(
+              color: isDark ? AppColors.darkSurfaceCard : Colors.white,
+              elevation: 4,
+              borderRadius: BorderRadius.circular(12),
+              child: AppSearchBar(
+                controller: searchController,
+                focusNode: searchFocusNode,
+                collapsible: false,
+                hint: hint,
+                maxWidth: 600,
+                debounceDuration: const Duration(milliseconds: 280),
+                onChanged: applySearch,
+                onSubmitted: (value) {
+                  Navigator.of(ctx).pop();
+                  applySearch(value);
                 },
               ),
             ),
@@ -1055,6 +1121,53 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
                               tooltip: 'Add User',
                               icon: Icons.person_add_rounded,
                               onTap: () => AddEditUserModal.show(context),
+                            ),
+                            const SizedBox(width: 12),
+                          ],
+                          if (activeTab == 'Activity History') ...[
+                            Consumer(
+                              builder: (context, ref, _) {
+                                final tabIndex =
+                                    ref.watch(auditTrailActiveTabProvider);
+                                final hasQuery = tabIndex == 0
+                                    ? ref.watch(activityQueryProvider
+                                        .select((q) => q.search.isNotEmpty))
+                                    : tabIndex == 1
+                                        ? ref.watch(userHistoryQueryProvider
+                                            .select((q) => q.search.isNotEmpty))
+                                        : ref.watch(loginSessionsQueryProvider
+                                            .select((q) => q.search.isNotEmpty));
+                                return _headerIconBtn(
+                                  isDark: isDark,
+                                  tooltip: hasQuery
+                                      ? 'Clear Search'
+                                      : 'Search Activity History',
+                                  icon: hasQuery
+                                      ? Icons.close_rounded
+                                      : Icons.search_rounded,
+                                  onTap: () {
+                                    if (hasQuery) {
+                                      if (tabIndex == 0) {
+                                        ref
+                                            .read(activityQueryProvider.notifier)
+                                            .setSearch('');
+                                      } else if (tabIndex == 1) {
+                                        ref
+                                            .read(userHistoryQueryProvider
+                                                .notifier)
+                                            .setSearch('');
+                                      } else {
+                                        ref
+                                            .read(loginSessionsQueryProvider
+                                                .notifier)
+                                            .setSearch('');
+                                      }
+                                    } else {
+                                      _showActivitySearchDialog(context, ref);
+                                    }
+                                  },
+                                );
+                              },
                             ),
                             const SizedBox(width: 12),
                           ],
