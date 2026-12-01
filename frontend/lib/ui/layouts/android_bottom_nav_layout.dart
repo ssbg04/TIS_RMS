@@ -76,7 +76,7 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
     super.initState();
     _drawerController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 280),
+      duration: const Duration(milliseconds: 220),
     );
     _pageTransitionController = AnimationController(
       vsync: this,
@@ -403,8 +403,8 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
     HapticFeedback.lightImpact();
     _drawerController.animateTo(
       1.0,
-      duration: const Duration(milliseconds: 300),
-      curve: Curves.easeOutQuart,
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
     );
   }
 
@@ -412,7 +412,7 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
     _drawerCloseTimer?.cancel();
     _drawerController.animateTo(
       0.0,
-      duration: const Duration(milliseconds: 240),
+      duration: const Duration(milliseconds: 190),
       curve: Curves.easeInOutCubic,
     );
   }
@@ -1139,97 +1139,57 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
                   builder: (context, child) {
                     final double t = _drawerController.value;
                     final bool drawerVisible = t > 0.001;
-                    final double cardRadius = 26.0 * t;
-                    final double cardScale = 1.0 - 0.14 * t;
-                    final Matrix4 perspectiveTransform = Matrix4.identity()
+                    final double cardScale = 1.0 - 0.10 * t;
+                    final Matrix4 pushTransform = Matrix4.identity()
                       ..translateByDouble(drawerWidth * t, 0.0, 0.0, 1.0)
-                      ..scaleByDouble(cardScale, cardScale, 1.0, 1.0)
-                      ..setEntry(3, 2, 0.001)
-                      ..rotateY(-0.04 * t);
+                      ..scaleByDouble(cardScale, cardScale, 1.0, 1.0);
 
                     return Stack(
                       children: [
-                        if (drawerVisible)
-                          Positioned(
-                            left: 0,
-                            top: 0,
-                            bottom: 0,
-                            width: drawerWidth,
+                        // Keep drawer mounted via Offstage so frame 1 never stutters inflating widgets
+                        Positioned(
+                          left: 0,
+                          top: 0,
+                          bottom: 0,
+                          width: drawerWidth,
+                          child: Offstage(
+                            offstage: !drawerVisible,
                             child: Transform.translate(
-                              offset: Offset(-24.0 * (1.0 - t), 0),
-                              child: Transform.scale(
-                                scale: 0.96 + (0.04 * t),
-                                alignment: Alignment.centerLeft,
-                                child: Opacity(
-                                  opacity: t.clamp(0.0, 1.0),
-                                  child: RepaintBoundary(
-                                    child: GestureDetector(
-                                      behavior: HitTestBehavior.translucent,
-                                      onHorizontalDragStart:
-                                          _onHorizontalDragStart,
-                                      onHorizontalDragUpdate: (d) {
-                                        if ((d.primaryDelta ?? 0) < 0) {
-                                          _onHorizontalDragUpdate(
-                                            d,
-                                            drawerWidth,
-                                          );
-                                        }
-                                      },
-                                      onHorizontalDragEnd: _onHorizontalDragEnd,
-                                      onHorizontalDragCancel:
-                                          _onHorizontalDragCancel,
-                                      child: _buildMinimalistDrawer(
-                                        context,
-                                        activeTab,
-                                        navPrimary,
-                                        navSecondary,
-                                      ),
-                                    ),
+                              offset: Offset(-18.0 * (1.0 - t), 0),
+                              child: RepaintBoundary(
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.translucent,
+                                  onHorizontalDragStart:
+                                      _onHorizontalDragStart,
+                                  onHorizontalDragUpdate: (d) {
+                                    if ((d.primaryDelta ?? 0) < 0) {
+                                      _onHorizontalDragUpdate(
+                                        d,
+                                        drawerWidth,
+                                      );
+                                    }
+                                  },
+                                  onHorizontalDragEnd: _onHorizontalDragEnd,
+                                  onHorizontalDragCancel:
+                                      _onHorizontalDragCancel,
+                                  child: _buildMinimalistDrawer(
+                                    context,
+                                    activeTab,
+                                    navPrimary,
+                                    navSecondary,
                                   ),
                                 ),
                               ),
                             ),
                           ),
-                        if (drawerVisible)
-                          Positioned.fill(
-                            child: IgnorePointer(
-                              child: Transform.translate(
-                                offset: Offset((drawerWidth - 18.0) * t, 0),
-                                child: Transform.scale(
-                                  scale: 1.0 - 0.19 * t,
-                                  alignment: Alignment.centerLeft,
-                                  child: Container(
-                                    decoration: BoxDecoration(
-                                      color: isDark
-                                          ? AppColors.darkSurfaceCard
-                                              .withValues(alpha: 0.42 * t)
-                                          : Colors.white
-                                              .withValues(alpha: 0.52 * t),
-                                      borderRadius: BorderRadius.circular(
-                                        cardRadius,
-                                      ),
-                                      border: Border.all(
-                                        color: (isDark
-                                                ? AppColors.darkBorder
-                                                : AppColors.borderLight)
-                                            .withValues(alpha: 0.55 * t),
-                                        width: 1,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
+                        ),
                         Transform(
-                          transform: perspectiveTransform,
+                          transform: pushTransform,
                           alignment: Alignment.centerLeft,
                           child: DecoratedBox(
                             decoration: drawerVisible
                                 ? BoxDecoration(
-                                    borderRadius: BorderRadius.circular(
-                                      cardRadius,
-                                    ),
+                                    borderRadius: BorderRadius.circular(20),
                                     border: Border.all(
                                       color: (isDark
                                               ? AppColors.darkBorder
@@ -1237,21 +1197,14 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
                                           .withValues(alpha: t),
                                       width: 1,
                                     ),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: Colors.black.withValues(
-                                          alpha: (isDark ? 0.50 : 0.15) * t,
-                                        ),
-                                        blurRadius: 30,
-                                        offset: const Offset(-10, 14),
-                                      ),
-                                    ],
                                   )
                                 : const BoxDecoration(),
                             child: ClipRRect(
-                              borderRadius: BorderRadius.circular(cardRadius),
+                              borderRadius: drawerVisible
+                                  ? BorderRadius.circular(20)
+                                  : BorderRadius.zero,
                               clipBehavior: drawerVisible
-                                  ? Clip.antiAlias
+                                  ? Clip.hardEdge
                                   : Clip.none,
                               child: Stack(
                                 children: [
@@ -1437,6 +1390,8 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
                         'assets/images/logo.webp',
                         width: 32,
                         height: 32,
+                        cacheWidth: 64,
+                        cacheHeight: 64,
                         fit: BoxFit.contain,
                       ),
                     ),
