@@ -1,4 +1,7 @@
+import 'dart:async' show FutureOr;
+import 'dart:convert' show jsonDecode;
 import 'dart:io' show Platform, HttpClient;
+import 'dart:isolate' show Isolate;
 import 'dart:math' show Random;
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:dio/dio.dart';
@@ -7,6 +10,13 @@ import 'package:flutter/foundation.dart' show kIsWeb, debugPrint;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../ui/shared/dialogs/session_expired_dialog.dart';
+
+FutureOr<dynamic> _decodeJsonInBackground(String text) {
+  if (kIsWeb || text.length < 16384) {
+    return jsonDecode(text);
+  }
+  return Isolate.run(() => jsonDecode(text));
+}
 
 class ApiConstants {
   static const int port = 18484;
@@ -19,6 +29,63 @@ class ApiConstants {
   static String _baseUrl = tunnelUrl;
   static String _deviceId = '';
   static String _deviceName = '';
+
+  static HttpClient? _sharedHttpClient;
+  static const FlutterSecureStorage _sharedStorage = FlutterSecureStorage();
+  static String? _cachedJwtToken;
+
+  static HttpClient _getSharedHttpClient() {
+    return _sharedHttpClient ??= HttpClient()
+      ..connectionTimeout = const Duration(seconds: 8)
+      ..idleTimeout = const Duration(seconds: 30)
+      ..maxConnectionsPerHost = 6
+      ..badCertificateCallback = (cert, host, port) {
+        // Allow tis-rms domain and private/local network ranges on desktop/LAN
+        if (host.contains('tis-rms') ||
+            host == '127.0.0.1' ||
+            host == 'localhost' ||
+            host.startsWith('192.168.') ||
+            host.startsWith('10.') ||
+            host.startsWith('172.')) {
+          return true;
+        }
+        return false;
+      };
+  }
+
+  /// Returns the cached JWT token from memory, reading from secure storage
+  /// / SharedPreferences only on the first call or after [clearCachedToken].
+  static Future<String?> getAuthToken() async {
+    if (_cachedJwtToken != null && _cachedJwtToken!.isNotEmpty) {
+      return _cachedJwtToken;
+    }
+    try {
+      final token = await _sharedStorage
+          .read(key: 'jwt_token')
+          .timeout(const Duration(seconds: 2), onTimeout: () => null);
+      if (token != null && token.isNotEmpty) {
+        _cachedJwtToken = token;
+        return token;
+      }
+    } catch (_) {}
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('jwt_token');
+      if (token != null && token.isNotEmpty) {
+        _cachedJwtToken = token;
+        return token;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  static void setCachedToken(String? token) {
+    _cachedJwtToken = (token != null && token.isNotEmpty) ? token : null;
+  }
+
+  static void clearCachedToken() {
+    _cachedJwtToken = null;
+  }
 
   static String get baseUrl => _baseUrl;
   static String get clientDeviceId => _deviceId;
@@ -192,10 +259,17 @@ class ApiConstants {
 
       if (clearAuth) {
         // Clear stored JWT token whenever user explicitly switches to a different server
-        const FlutterSecureStorage().delete(key: 'jwt_token');
-        const FlutterSecureStorage().delete(key: 'remember_me');
+        clearCachedToken();
+        _sharedStorage.delete(key: 'jwt_token');
+        _sharedStorage.delete(key: 'remember_me');
       }
     }
+  }
+
+  /// Runs [computation] on a background isolate on native platforms, or inline on web.
+  static Future<T> parseInBackground<T>(T Function() computation) async {
+    if (kIsWeb) return computation();
+    return Isolate.run(computation);
   }
 
   /// Creates a Dio client that dynamically uses the active [baseUrl] on every request
@@ -221,24 +295,10 @@ class ApiConstants {
 
     if (!kIsWeb) {
       dio.httpClientAdapter = IOHttpClientAdapter(
-        createHttpClient: () {
-          final client = HttpClient();
-          client.connectionTimeout = const Duration(seconds: 8);
-          client.badCertificateCallback = (cert, host, port) {
-            // Allow tis-rms domain and private/local network ranges on desktop/LAN
-            if (host.contains('tis-rms') ||
-                host == '127.0.0.1' ||
-                host == 'localhost' ||
-                host.startsWith('192.168.') ||
-                host.startsWith('10.') ||
-                host.startsWith('172.')) {
-              return true;
-            }
-            return false;
-          };
-          return client;
-        },
+        createHttpClient: _getSharedHttpClient,
       );
+      dio.transformer = BackgroundTransformer()
+        ..jsonDecodeCallback = _decodeJsonInBackground;
     }
 
     dio.interceptors.add(
@@ -310,10 +370,10 @@ class ApiConstants {
 
           if (hasAuth && (statusCode == 401 || (statusCode == 403 && (isDeactivated || isExpired)))) {
             // Expire / wipe stored JWT token immediately on deactivation or expiration
+            clearCachedToken();
             try {
-              const storage = FlutterSecureStorage();
-              await storage.delete(key: 'jwt_token');
-              await storage.delete(key: 'remember_me');
+              await _sharedStorage.delete(key: 'jwt_token');
+              await _sharedStorage.delete(key: 'remember_me');
             } catch (_) {}
             try {
               final prefs = await SharedPreferences.getInstance();

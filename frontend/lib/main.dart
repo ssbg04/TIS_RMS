@@ -28,6 +28,16 @@ import 'core/services/haptic_service.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // Cap decoded image bitmap cache to keep RAM flat on low/midrange devices
+  if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
+    PaintingBinding.instance.imageCache.maximumSizeBytes = 60 << 20;
+    PaintingBinding.instance.imageCache.maximumSize = 80;
+  } else if (!kIsWeb &&
+      (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
+    PaintingBinding.instance.imageCache.maximumSizeBytes = 100 << 20;
+    PaintingBinding.instance.imageCache.maximumSize = 120;
+  }
+
   if (!kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
     await windowManager.ensureInitialized();
 

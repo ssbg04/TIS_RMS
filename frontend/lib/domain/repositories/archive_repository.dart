@@ -1,5 +1,4 @@
 import 'package:dio/dio.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../../core/network/api_constants.dart';
 import '../entities/archive_model.dart';
 import '../entities/folder_model.dart';
@@ -36,10 +35,8 @@ class ArchivePage {
 
 class ArchiveRepository {
   final Dio _dio = ApiConstants.createDio();
-  final FlutterSecureStorage _storage = const FlutterSecureStorage();
-
   Future<Options> _getAuthOptions() async {
-    final token = await _storage.read(key: 'jwt_token');
+    final token = await ApiConstants.getAuthToken();
     return Options(headers: {'Authorization': 'Bearer $token'});
   }
 

@@ -721,6 +721,7 @@ class _StudentArchivesModalState extends ConsumerState<StudentArchivesModal> {
               focusNode: _searchFocusNode,
               collapsible: false,
               maxWidth: 400,
+              debounceDuration: const Duration(milliseconds: 280),
               onChanged: (val) => setState(() => _searchQuery = val),
               onSubmitted: (val) => setState(() => _searchQuery = val),
             ),

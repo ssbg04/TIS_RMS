@@ -212,9 +212,9 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                               BoxShadow(
                                 color: (isDark ? Colors.black : Colors.green.shade900)
                                     .withValues(alpha: 0.12),
-                                blurRadius: 28,
-                                spreadRadius: 4,
-                                offset: const Offset(0, 8),
+                                blurRadius: 10,
+                                spreadRadius: 2,
+                                offset: const Offset(0, 6),
                               ),
                             ],
                           ),
@@ -222,6 +222,8 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                             'assets/images/logo.webp',
                             width: 140,
                             height: 140,
+                            cacheWidth: 280,
+                            cacheHeight: 280,
                           ),
                         ),
                       ),

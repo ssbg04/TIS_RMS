@@ -110,8 +110,8 @@ class _RecentActivitiesScreenState
                   boxShadow: [
                     BoxShadow(
                       color: Colors.black.withValues(alpha: 0.15),
-                      blurRadius: 20,
-                      offset: const Offset(0, 8),
+                      blurRadius: 10,
+                      offset: const Offset(0, 6),
                     ),
                   ],
                 ),
@@ -739,120 +739,135 @@ class _RecentActivitiesScreenState
 
   Widget _buildList(List<RecentActivity> activities) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final borderColor = isDark ? AppColors.darkBorder : Colors.grey.shade200;
+    final cardColor = isDark ? AppColors.darkSurfaceCard : Colors.white;
 
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 900),
         child: ListView.builder(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-          itemCount: 1,
-          itemBuilder: (context, _) {
-            return Container(
-              decoration: BoxDecoration(
-                color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.03),
-                    blurRadius: 10,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: ListView.separated(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: activities.length,
-                separatorBuilder: (_, _) => Divider(
-                  height: 1,
-                  color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
-                ),
-                itemBuilder: (context, index) {
-                  final a = activities[index];
+          itemCount: activities.length,
+          itemBuilder: (context, index) {
+            final a = activities[index];
+            final isFirst = index == 0;
+            final isLast = index == activities.length - 1;
+            final itemRadius = BorderRadius.vertical(
+              top: isFirst ? const Radius.circular(12) : Radius.zero,
+              bottom: isLast ? const Radius.circular(12) : Radius.zero,
+            );
 
-                  return Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      mouseCursor: SystemMouseCursors.click,
-                      onTap: () => ViewActivityModal.show(
-                        context: context,
-                        title: a.entityType.toUpperCase(),
-                        description: _formatFriendlyDescription(a.description),
-                        date: pht.formatModalDate(a.createdAt),
-                        performedBy: a.performedBy ?? a.username ?? 'System',
-                        action: a.action,
-                        actionColor: _actionColor(a.action),
-                        icon: _actionIcon(a.action, a.entityType),
-                      ),
-                      child: ListTile(
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 12,
-                        ),
-                        leading: Icon(
-                          _actionIcon(a.action, a.entityType),
-                          color: _actionColor(a.action),
-                          size: 26,
-                        ),
-                        title: Padding(
-                          padding: const EdgeInsets.only(bottom: 6.0),
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: _buildActionChip(a.action),
+            return RepaintBoundary(
+              child: ClipRRect(
+                borderRadius: itemRadius,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: cardColor,
+                    border: Border(
+                      left: BorderSide(color: borderColor),
+                      right: BorderSide(color: borderColor),
+                      top: isFirst
+                          ? BorderSide(color: borderColor)
+                          : BorderSide.none,
+                      bottom: isLast
+                          ? BorderSide(color: borderColor)
+                          : BorderSide.none,
+                    ),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          mouseCursor: SystemMouseCursors.click,
+                          onTap: () => ViewActivityModal.show(
+                            context: context,
+                            title: a.entityType.toUpperCase(),
+                            description: _formatFriendlyDescription(
+                              a.description,
+                            ),
+                            date: pht.formatModalDate(a.createdAt),
+                            performedBy:
+                                a.performedBy ?? a.username ?? 'System',
+                            action: a.action,
+                            actionColor: _actionColor(a.action),
+                            icon: _actionIcon(a.action, a.entityType),
                           ),
-                        ),
-                        subtitle: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              _formatFriendlyDescription(a.description),
-                              style: TextStyle(
-                                fontWeight: FontWeight.w500,
-                                fontSize: 13,
-                                color: Theme.of(context).colorScheme.onSurface,
+                          child: ListTile(
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 12,
+                            ),
+                            leading: Icon(
+                              _actionIcon(a.action, a.entityType),
+                              color: _actionColor(a.action),
+                              size: 26,
+                            ),
+                            title: Padding(
+                              padding: const EdgeInsets.only(bottom: 6.0),
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: _buildActionChip(a.action),
                               ),
                             ),
-                            const SizedBox(height: 8),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            subtitle: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  pht.formatRelative(a.createdAt),
+                                  _formatFriendlyDescription(a.description),
                                   style: TextStyle(
-                                    fontSize: 12,
-                                    color: isDark
-                                        ? AppColors.darkTextSecondary
-                                        : Colors.grey.shade600,
+                                    fontWeight: FontWeight.w500,
+                                    fontSize: 13,
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onSurface,
                                   ),
                                 ),
-                                Text(
-                                  'by ${a.performedBy ?? a.username ?? 'System'}',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: isDark
-                                        ? AppColors.darkTextSecondary
-                                        : Colors.grey.shade600,
-                                    fontWeight: FontWeight.w500,
-                                  ),
+                                const SizedBox(height: 8),
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Text(
+                                      pht.formatRelative(a.createdAt),
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: isDark
+                                            ? AppColors.darkTextSecondary
+                                            : Colors.grey.shade600,
+                                      ),
+                                    ),
+                                    Text(
+                                      'by ${a.performedBy ?? a.username ?? 'System'}',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: isDark
+                                            ? AppColors.darkTextSecondary
+                                            : Colors.grey.shade600,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ],
                             ),
-                          ],
-                        ),
-                        trailing: Icon(
-                          Icons.chevron_right_rounded,
-                          size: 20,
-                          color: isDark
-                              ? AppColors.darkTextSecondary.withValues(alpha: 0.5)
-                              : Colors.grey.shade400,
+                            trailing: Icon(
+                              Icons.chevron_right_rounded,
+                              size: 20,
+                              color: isDark
+                                  ? AppColors.darkTextSecondary.withValues(
+                                      alpha: 0.5,
+                                    )
+                                  : Colors.grey.shade400,
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                  );
-                },
+                      if (!isLast) Divider(height: 1, color: borderColor),
+                    ],
+                  ),
+                ),
               ),
             );
           },

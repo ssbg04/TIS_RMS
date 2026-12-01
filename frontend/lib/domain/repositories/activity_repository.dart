@@ -1,15 +1,12 @@
 import 'package:dio/dio.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../../core/network/api_constants.dart';
 import '../entities/dashboard_models.dart';
 
 /// Repository for paginated user history (admin-only).
 class ActivityRepository {
   final Dio _dio = ApiConstants.createDio();
-  final FlutterSecureStorage _storage = const FlutterSecureStorage();
-
   Future<Options> _getAuthOptions() async {
-    final token = await _storage.read(key: 'jwt_token');
+    final token = await ApiConstants.getAuthToken();
     return Options(headers: {'Authorization': 'Bearer $token'});
   }
 
@@ -37,9 +34,13 @@ class ActivityRepository {
         },
         options: options,
       );
-      return PaginatedUserHistory.fromJson(
-        response.data as Map<String, dynamic>,
-      );
+      final data = response.data as Map<String, dynamic>;
+      if (((data['history'] as List?)?.length ?? 0) >= 20) {
+        return await ApiConstants.parseInBackground(
+          () => PaginatedUserHistory.fromJson(data),
+        );
+      }
+      return PaginatedUserHistory.fromJson(data);
     } on DioException catch (e) {
       throw Exception(
         e.response?.data['message'] ?? 'Failed to fetch user history.',

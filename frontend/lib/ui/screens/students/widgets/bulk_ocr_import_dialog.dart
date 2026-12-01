@@ -1468,12 +1468,14 @@ class _BulkOcrImportDialogState extends ConsumerState<BulkOcrImportDialog> {
             ),
         ]),
         const SizedBox(height: 8),
-        ListView.separated(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: fileItems.length,
-          separatorBuilder: (_, unused) => const SizedBox(height: 6),
-          itemBuilder: (_, i) => _buildFileQueueTile(fileItems[i], i),
+        SizedBox(
+          height: (fileItems.length * 70.0)
+              .clamp(64.0, MediaQuery.sizeOf(context).height * 0.42),
+          child: ListView.separated(
+            itemCount: fileItems.length,
+            separatorBuilder: (_, unused) => const SizedBox(height: 6),
+            itemBuilder: (_, i) => _buildFileQueueTile(fileItems[i], i),
+          ),
         ),
       ],
     ]);
@@ -2170,13 +2172,14 @@ class _BulkOcrImportDialogState extends ConsumerState<BulkOcrImportDialog> {
               builder: (ctx, constraints) {
                 final isMobile = constraints.maxWidth < 650;
                 if (isMobile) {
-                  return ListView.separated(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    padding: const EdgeInsets.all(12),
-                    itemCount: _parsedStudentRows.length,
-                    separatorBuilder: (_, unused) => const SizedBox(height: 8),
-                    itemBuilder: (_, i) {
+                  return SizedBox(
+                    height: (_parsedStudentRows.length * 124.0)
+                        .clamp(112.0, MediaQuery.sizeOf(ctx).height * 0.48),
+                    child: ListView.separated(
+                      padding: const EdgeInsets.all(12),
+                      itemCount: _parsedStudentRows.length,
+                      separatorBuilder: (_, unused) => const SizedBox(height: 8),
+                      itemBuilder: (_, i) {
                       final row = _parsedStudentRows[i];
                       final isValid = row.isValid;
                       return Container(
@@ -2302,6 +2305,7 @@ class _BulkOcrImportDialogState extends ConsumerState<BulkOcrImportDialog> {
                         ),
                       );
                     },
+                  ),
                   );
                 }
 
@@ -4008,93 +4012,103 @@ class _BulkOcrImportDialogState extends ConsumerState<BulkOcrImportDialog> {
     final failed = (result['failed'] as num?)?.toInt() ?? 0;
     final rows = (result['results'] as List<dynamic>?) ?? [];
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          _summaryCard('Created', created, AppColors.primaryGreen,
-              Icons.check_circle_outline),
-          const SizedBox(width: 12),
-          _summaryCard(
-              'Skipped', skipped, Colors.orange, Icons.skip_next_rounded),
-          const SizedBox(width: 12),
-          _summaryCard('Failed', failed, AppColors.error, Icons.error_outline),
-        ]),
-        const SizedBox(height: 20),
-        const Text('Import Details',
-            style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 15,
-                color: AppColors.textPrimary)),
-        const SizedBox(height: 10),
-        ListView.separated(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: rows.length,
-          separatorBuilder: (_, unused) => const SizedBox(height: 6),
-          itemBuilder: (_, i) {
-            final row = rows[i] as Map<String, dynamic>;
-            final status = row['status'] as String? ?? 'failed';
-            late Color statusColor;
-            late IconData statusIcon;
-            switch (status) {
-              case 'created':
-                statusColor = AppColors.primaryGreen;
-                statusIcon = Icons.check_circle_outline;
-                break;
-              case 'skipped':
-                statusColor = Colors.orange;
-                statusIcon = Icons.skip_next_rounded;
-                break;
-              default:
-                statusColor = AppColors.error;
-                statusIcon = Icons.error_outline;
-            }
-            return Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: statusColor.withValues(alpha: 0.06),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                    color: statusColor.withValues(alpha: 0.3), width: 1),
-              ),
-              child: Row(children: [
-                Icon(statusIcon, size: 18, color: statusColor),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          row['name']?.toString() ??
-                              row['lrn']?.toString() ??
-                              '',
-                          style: const TextStyle(
-                              fontWeight: FontWeight.w600, fontSize: 13),
-                        ),
-                        if (row['reason'] != null)
-                          Text(row['reason'].toString(),
-                              style: TextStyle(fontSize: 11, color: statusColor)),
-                      ]),
-                ),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: statusColor.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(status.toUpperCase(),
-                      style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          color: statusColor)),
-                ),
-              ]),
-            );
-          },
+    return CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(24, 24, 24, 0),
+          sliver: SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(children: [
+                  _summaryCard('Created', created, AppColors.primaryGreen,
+                      Icons.check_circle_outline),
+                  const SizedBox(width: 12),
+                  _summaryCard(
+                      'Skipped', skipped, Colors.orange, Icons.skip_next_rounded),
+                  const SizedBox(width: 12),
+                  _summaryCard('Failed', failed, AppColors.error, Icons.error_outline),
+                ]),
+                const SizedBox(height: 20),
+                const Text('Import Details',
+                    style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                        color: AppColors.textPrimary)),
+                const SizedBox(height: 10),
+              ],
+            ),
+          ),
         ),
-      ]),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+          sliver: SliverList.separated(
+            itemCount: rows.length,
+            separatorBuilder: (_, unused) => const SizedBox(height: 6),
+            itemBuilder: (_, i) {
+              final row = rows[i] as Map<String, dynamic>;
+              final status = row['status'] as String? ?? 'failed';
+              late Color statusColor;
+              late IconData statusIcon;
+              switch (status) {
+                case 'created':
+                  statusColor = AppColors.primaryGreen;
+                  statusIcon = Icons.check_circle_outline;
+                  break;
+                case 'skipped':
+                  statusColor = Colors.orange;
+                  statusIcon = Icons.skip_next_rounded;
+                  break;
+                default:
+                  statusColor = AppColors.error;
+                  statusIcon = Icons.error_outline;
+              }
+              return Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  color: statusColor.withValues(alpha: 0.06),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                      color: statusColor.withValues(alpha: 0.3), width: 1),
+                ),
+                child: Row(children: [
+                  Icon(statusIcon, size: 18, color: statusColor),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            row['name']?.toString() ??
+                                row['lrn']?.toString() ??
+                                '',
+                            style: const TextStyle(
+                                fontWeight: FontWeight.w600, fontSize: 13),
+                          ),
+                          if (row['reason'] != null)
+                            Text(row['reason'].toString(),
+                                style: TextStyle(fontSize: 11, color: statusColor)),
+                        ]),
+                  ),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: statusColor.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(status.toUpperCase(),
+                        style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            color: statusColor)),
+                  ),
+                ]),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 

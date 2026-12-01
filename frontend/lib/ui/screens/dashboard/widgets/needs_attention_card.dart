@@ -635,67 +635,72 @@ class NeedsAttentionCard extends ConsumerWidget {
                 )
               else
                 Flexible(
-                  child: ListView.separated(
-                    shrinkWrap: true,
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    itemCount: students.length,
-                    separatorBuilder: (_, _) => Divider(
-                      height: 1,
-                      color: isDark ? AppColors.darkBorder : Colors.grey.shade100,
+                  child: SizedBox(
+                    height: (students.length * 68.0 + 16.0).clamp(
+                      84.0,
+                      MediaQuery.sizeOf(ctx).height * 0.55,
                     ),
-                    itemBuilder: (context, i) {
-                      final s = students[i];
-                      return ListTile(
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                        title: Text(
-                          s.name,
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w600,
-                            color: isDark ? Colors.white : AppColors.textPrimary,
-                          ),
-                        ),
-                        subtitle: Text(
-                          'LRN: ${s.lrn != null && s.lrn!.isNotEmpty ? s.lrn : 'N/A'}${s.gradeLevel != null ? ' • Grade ${s.gradeLevel}' : ''}',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
-                          ),
-                        ),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton(
-                              icon: const Icon(Icons.cloud_upload_outlined, size: 20),
-                              tooltip: 'Upload Document',
-                              color: AppColors.primaryGreen,
-                              onPressed: () {
-                                Navigator.of(ctx).pop();
-                                UploadOcrModal.show(
-                                  context,
-                                  prefilledStudentId: s.id,
-                                  prefilledLrn: s.lrn,
-                                );
-                              },
+                    child: ListView.separated(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      itemCount: students.length,
+                      separatorBuilder: (_, _) => Divider(
+                        height: 1,
+                        color: isDark ? AppColors.darkBorder : Colors.grey.shade100,
+                      ),
+                      itemBuilder: (context, i) {
+                        final s = students[i];
+                        return ListTile(
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          title: Text(
+                            s.name,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                              color: isDark ? Colors.white : AppColors.textPrimary,
                             ),
-                            IconButton(
-                              icon: const Icon(Icons.person_outline_rounded, size: 20),
-                              tooltip: 'View Profile',
-                              color: isDark ? Colors.white70 : Colors.black87,
-                              onPressed: () {
-                                Navigator.of(ctx).pop();
-                                showStudentProfileModal(
-                                  context,
-                                  studentId: s.id,
-                                  userRole: userRole,
-                                  hideEnrollmentActions: true,
-                                );
-                              },
+                          ),
+                          subtitle: Text(
+                            'LRN: ${s.lrn != null && s.lrn!.isNotEmpty ? s.lrn : 'N/A'}${s.gradeLevel != null ? ' • Grade ${s.gradeLevel}' : ''}',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
                             ),
-                          ],
-                        ),
-                      );
-                    },
+                          ),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                icon: const Icon(Icons.cloud_upload_outlined, size: 20),
+                                tooltip: 'Upload Document',
+                                color: AppColors.primaryGreen,
+                                onPressed: () {
+                                  Navigator.of(ctx).pop();
+                                  UploadOcrModal.show(
+                                    context,
+                                    prefilledStudentId: s.id,
+                                    prefilledLrn: s.lrn,
+                                  );
+                                },
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.person_outline_rounded, size: 20),
+                                tooltip: 'View Profile',
+                                color: isDark ? Colors.white70 : Colors.black87,
+                                onPressed: () {
+                                  Navigator.of(ctx).pop();
+                                  showStudentProfileModal(
+                                    context,
+                                    studentId: s.id,
+                                    userRole: userRole,
+                                    hideEnrollmentActions: true,
+                                  );
+                                },
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
                   ),
                 ),
             ],

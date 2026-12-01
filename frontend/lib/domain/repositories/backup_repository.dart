@@ -1,5 +1,4 @@
 import 'package:dio/dio.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../../core/network/api_constants.dart';
 import 'dart:io';
 
@@ -11,11 +10,9 @@ class BackupRepository {
       receiveTimeout: const Duration(hours: 2), // Allow up to 2 hours for extracting large zips
     ),
   );
-  final FlutterSecureStorage _storage = const FlutterSecureStorage();
-
   Future<Options> _getAuthOptions() async {
     _dio.options.baseUrl = ApiConstants.baseUrl;
-    final token = await _storage.read(key: 'jwt_token');
+    final token = await ApiConstants.getAuthToken();
     return Options(headers: {'Authorization': 'Bearer $token'});
   }
 

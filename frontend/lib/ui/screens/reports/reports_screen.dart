@@ -50,6 +50,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   bool _isTabToggleVisible = true;
   double _lastScrollOffset = 0.0;
   double _toggleHeight = 48.0;
+  double? _lastMeasuredToggleViewportWidth;
 
   // Search FocusNode for tap-outside unfocus
   final FocusNode _searchFocusNode = FocusNode();
@@ -277,18 +278,22 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
 
     final isAndroid = Theme.of(context).platform == TargetPlatform.android || (!kIsWeb && Platform.isAndroid);
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final renderBox = _toggleKey.currentContext?.findRenderObject() as RenderBox?;
-      if (renderBox != null && renderBox.hasSize) {
-        final height = renderBox.size.height;
-        if (height > 0 && (_toggleHeight - height).abs() > 1.0) {
-          setState(() {
-            _toggleHeight = height;
-          });
+    final viewportWidth = MediaQuery.sizeOf(context).width;
+    if (_toggleHeight <= 0 || _lastMeasuredToggleViewportWidth != viewportWidth) {
+      _lastMeasuredToggleViewportWidth = viewportWidth;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final renderBox = _toggleKey.currentContext?.findRenderObject() as RenderBox?;
+        if (renderBox != null && renderBox.hasSize) {
+          final height = renderBox.size.height;
+          if (height > 0 && (_toggleHeight - height).abs() > 1.0) {
+            setState(() {
+              _toggleHeight = height;
+            });
+          }
         }
-      }
-    });
+      });
+    }
 
     return KeyedSubtree(
       child: GestureDetector(
@@ -944,16 +949,18 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
 
   // â”€â”€ Filter Panel (collapsible) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   Widget _buildFilterPanel(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final yearsAsync = ref.watch(academicYearsProvider);
-    final selectedYearId = ref.watch(selectedAcademicYearIdProvider);
+    return Consumer(
+      builder: (context, ref, _) {
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        final yearsAsync = ref.watch(academicYearsProvider);
+        final selectedYearId = ref.watch(selectedAcademicYearIdProvider);
 
-    final selectedGrade = ref.watch(selectedGradeLevelProvider);
-    final selectedSection = ref.watch(selectedSectionIdProvider);
-    final selectedStatus = ref.watch(selectedStatusFilterProvider);
-    final sections = ref.watch(filteredSectionsProvider);
-    final showOnlyMissingDocs = ref.watch(showOnlyMissingDocsProvider);
-    final isExpanded = ref.watch(filterPanelExpandedProvider);
+        final selectedGrade = ref.watch(selectedGradeLevelProvider);
+        final selectedSection = ref.watch(selectedSectionIdProvider);
+        final selectedStatus = ref.watch(selectedStatusFilterProvider);
+        final sections = ref.watch(filteredSectionsProvider);
+        final showOnlyMissingDocs = ref.watch(showOnlyMissingDocsProvider);
+        final isExpanded = ref.watch(filterPanelExpandedProvider);
 
     void resetAllFilters() {
       HapticFeedback.lightImpact();
@@ -1486,6 +1493,8 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
         ],
       ),
     );
+      },
+    );
   }
 
   InputDecoration _filterDecoration(String label, {IconData? prefixIcon}) {
@@ -1926,7 +1935,6 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     required bool isDesktop,
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final isFilterExpanded = ref.watch(missingDocsFilterExpandedProvider);
     final totalMissingAll = breakdown.fold<int>(0, (sum, item) => sum + item.count);
 
     // Categorize by SHS (grade 11-12) vs JHS (grade 7-10)
@@ -2078,14 +2086,19 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       );
     }
 
-    return Container(
-      width: double.infinity,
-      height: isDesktop ? 300 : null,
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-      decoration: _cardDecoration(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+    return Consumer(
+      builder: (context, ref, _) {
+        final isFilterExpanded =
+            !isDesktop && ref.watch(missingDocsFilterExpandedProvider);
+
+        return Container(
+          width: double.infinity,
+          height: isDesktop ? 300 : null,
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+          decoration: _cardDecoration(),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
           // ── Section Header with show/hide ─────────────────────────────────
           Row(
             children: [
@@ -2202,6 +2215,8 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
             ),
         ],
       ),
+        );
+      },
     );
   }
 
@@ -4091,74 +4106,76 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       ),
     );
 
-    return Container(
-      width: double.infinity,
-      height: isDesktop ? 385 : null,
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-      decoration: _cardDecoration(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Student Status Breakdown',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+    return RepaintBoundary(
+      child: Container(
+        width: double.infinity,
+        height: isDesktop ? 385 : null,
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        decoration: _cardDecoration(),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Student Status Breakdown',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+              ),
             ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'How students are grouped by their current status.',
-            style: TextStyle(
-              color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
-              fontSize: 13,
+            const SizedBox(height: 4),
+            Text(
+              'How students are grouped by their current status.',
+              style: TextStyle(
+                color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
+                fontSize: 13,
+              ),
             ),
-          ),
-          const SizedBox(height: AppSizes.p16),
-          if (total == 0)
-            isDesktop
-                ? Expanded(
-                    child: Center(
-                      child: _emptyWidget('No student data for current filters.'),
-                    ),
-                  )
-                : SizedBox(
-                    height: 220,
-                    child: Center(
-                      child: _emptyWidget('No student data for current filters.'),
-                    ),
-                  )
-          else ...[
-            if (isDesktop)
-              Expanded(
-                child: Center(
-                  child: donutWidget,
-                ),
-              )
-            else
-              donutWidget,
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              children: visibleLegends.map((seg) {
-                final isSelected = selectedStatus == seg.statusValue;
-                final isDimmed = selectedStatus != null && !isSelected;
-                return _buildInteractiveLegendChip(
-                  color: seg.color,
-                  text: '${seg.label} (${seg.count})',
-                  isActive: isSelected,
-                  isDimmed: isDimmed,
-                  tooltip: isSelected
-                      ? 'Tap to show all statuses'
-                      : 'Tap to filter by ${seg.label}',
-                  onTap: () => toggleStatus(seg.statusValue),
-                );
-              }).toList(),
-            ),
+            const SizedBox(height: AppSizes.p16),
+            if (total == 0)
+              isDesktop
+                  ? Expanded(
+                      child: Center(
+                        child: _emptyWidget('No student data for current filters.'),
+                      ),
+                    )
+                  : SizedBox(
+                      height: 220,
+                      child: Center(
+                        child: _emptyWidget('No student data for current filters.'),
+                      ),
+                    )
+            else ...[
+              if (isDesktop)
+                Expanded(
+                  child: Center(
+                    child: donutWidget,
+                  ),
+                )
+              else
+                donutWidget,
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: visibleLegends.map((seg) {
+                  final isSelected = selectedStatus == seg.statusValue;
+                  final isDimmed = selectedStatus != null && !isSelected;
+                  return _buildInteractiveLegendChip(
+                    color: seg.color,
+                    text: '${seg.label} (${seg.count})',
+                    isActive: isSelected,
+                    isDimmed: isDimmed,
+                    tooltip: isSelected
+                        ? 'Tap to show all statuses'
+                        : 'Tap to filter by ${seg.label}',
+                    onTap: () => toggleStatus(seg.statusValue),
+                  );
+                }).toList(),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -4177,8 +4194,9 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     final grades = gradeMap.values.toList()
       ..sort((a, b) => a.grade.compareTo(b.grade));
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
+    return RepaintBoundary(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
         final double minChartWidth = (grades.length * 64.0).clamp(320.0, 1000.0);
         final bool isNarrow = constraints.maxWidth < minChartWidth;
         final double chartWidth = isNarrow ? minChartWidth : constraints.maxWidth;
@@ -4381,23 +4399,21 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                 ),
               ],
               const SizedBox(height: 16),
-              Row(
-                children: [
-                  _buildLegendItem(
-                    isDark ? const Color(0xFF76BA8A) : AppColors.primaryGreen,
-                    'Compliance Rate (%)',
-                  ),
-                ],
-              ),
-            ],
-          ),
-        );
-      },
+                Row(
+                  children: [
+                    _buildLegendItem(
+                      isDark ? const Color(0xFF76BA8A) : AppColors.primaryGreen,
+                      'Compliance Rate (%)',
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
-
-
-
 
   Widget _emptyWidget(String msg) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -4473,14 +4489,15 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       ),
     ];
 
-    return Container(
-      width: double.infinity,
-      height: isDesktop ? 385 : null,
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-      decoration: _cardDecoration(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+    return RepaintBoundary(
+      child: Container(
+        width: double.infinity,
+        height: isDesktop ? 385 : null,
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        decoration: _cardDecoration(),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -4896,6 +4913,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
             },
           ),
         ],
+      ),
       ),
     );
   }

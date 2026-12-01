@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_sizes.dart';
 import '../../../core/navigation/navigation_service.dart';
+import '../../../core/network/api_constants.dart';
 import '../../../core/services/haptic_service.dart';
 import '../../../core/services/sound_service.dart';
 import '../../screens/login/login_screen.dart';
@@ -84,6 +85,7 @@ class SessionExpiredDialog {
                     _isShowing = false;
 
                     // 1. Wipe credentials
+                    ApiConstants.clearCachedToken();
                     try {
                       const storage = FlutterSecureStorage();
                       await storage.delete(key: 'jwt_token');

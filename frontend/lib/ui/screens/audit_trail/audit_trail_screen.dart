@@ -299,6 +299,7 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
                 autofocus: true,
                 collapsible: false,
                 maxWidth: 600,
+                debounceDuration: const Duration(milliseconds: 280),
                 onSubmitted: (val) {
                   Navigator.of(ctx).pop();
                   _applySearch(val);
@@ -359,8 +360,8 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
                   boxShadow: [
                     BoxShadow(
                       color: Colors.black.withValues(alpha: 0.15),
-                      blurRadius: 20,
-                      offset: const Offset(0, 8),
+                      blurRadius: 10,
+                      offset: const Offset(0, 6),
                     ),
                   ],
                 ),

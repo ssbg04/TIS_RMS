@@ -1,4 +1,6 @@
+import 'dart:isolate' show Isolate;
 import 'dart:typed_data';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -25,7 +27,28 @@ Future<SpreadsheetPdfResult> buildPdfFromSpreadsheetBytes(
   List<int>? fileBytes, {
   List<SpreadsheetSheetInput> fallbackSheets = const [],
   int maxPreviewRowsPerSheet = 200,
-}) async {
+}) {
+  if (kIsWeb) {
+    return _buildPdfFromSpreadsheetBytesImpl(
+      fileBytes,
+      fallbackSheets,
+      maxPreviewRowsPerSheet,
+    );
+  }
+  return Isolate.run(
+    () => _buildPdfFromSpreadsheetBytesImpl(
+      fileBytes,
+      fallbackSheets,
+      maxPreviewRowsPerSheet,
+    ),
+  );
+}
+
+Future<SpreadsheetPdfResult> _buildPdfFromSpreadsheetBytesImpl(
+  List<int>? fileBytes,
+  List<SpreadsheetSheetInput> fallbackSheets,
+  int maxPreviewRowsPerSheet,
+) async {
   final doc = pw.Document();
   final sheetSections = <SpreadsheetSheetInput>[];
 

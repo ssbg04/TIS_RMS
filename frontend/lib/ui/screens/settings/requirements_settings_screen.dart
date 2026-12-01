@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -40,6 +41,7 @@ class _RequirementsModalState extends ConsumerState<RequirementsModal>
   final Set<int> _selectedIds = {};
 
   final _searchCtrl = TextEditingController();
+  Timer? _searchDebounce;
   String _searchQuery = '';
 
   @override
@@ -57,6 +59,7 @@ class _RequirementsModalState extends ConsumerState<RequirementsModal>
   void _handleTabChange() {
     if (_tabController.index != _lastTabIndex) {
       _lastTabIndex = _tabController.index;
+      _searchDebounce?.cancel();
       setState(() {
         _multiSelectMode = false;
         _selectedIds.clear();
@@ -70,6 +73,7 @@ class _RequirementsModalState extends ConsumerState<RequirementsModal>
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _tabController.removeListener(_handleTabChange);
     _tabController.dispose();
     _searchCtrl.dispose();
@@ -556,8 +560,24 @@ class _RequirementsModalState extends ConsumerState<RequirementsModal>
                     controller: _searchCtrl,
                     focusNode: _searchFocusNode,
                     textInputAction: TextInputAction.search,
-                    onSubmitted: (_) => _searchFocusNode.unfocus(),
-                    onChanged: (v) => setState(() => _searchQuery = v),
+                    onSubmitted: (v) {
+                      _searchDebounce?.cancel();
+                      _searchFocusNode.unfocus();
+                      setState(() => _searchQuery = v);
+                    },
+                    onChanged: (v) {
+                      _searchDebounce?.cancel();
+                      if (v.isEmpty) {
+                        setState(() => _searchQuery = '');
+                      } else {
+                        _searchDebounce = Timer(
+                          const Duration(milliseconds: 200),
+                          () {
+                            if (mounted) setState(() => _searchQuery = v);
+                          },
+                        );
+                      }
+                    },
                     style: TextStyle(
                       fontSize: 13,
                       color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
@@ -573,6 +593,7 @@ class _RequirementsModalState extends ConsumerState<RequirementsModal>
                           ? IconButton(
                               icon: const Icon(Icons.clear, size: 16),
                               onPressed: () {
+                                _searchDebounce?.cancel();
                                 _searchCtrl.clear();
                                 _searchFocusNode.unfocus();
                                 setState(() => _searchQuery = '');

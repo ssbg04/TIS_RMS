@@ -96,9 +96,7 @@ class PrintQueueModal extends ConsumerStatefulWidget {
                   color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
                 ),
                 const Flexible(
-                  child: SingleChildScrollView(
-                    child: PrintQueueModal(),
-                  ),
+                  child: PrintQueueModal(),
                 ),
               ],
             ),
@@ -332,65 +330,74 @@ class _PrintQueueModalState extends ConsumerState<PrintQueueModal> {
 
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 520),
-      child: Padding(
-        padding: EdgeInsets.all(isMobile ? 16 : AppSizes.p24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const SizedBox(height: 8),
-            _buildTabSelector(),
-            const SizedBox(height: 16),
-
-            if (_selectedTab == 0) ...[
-              // ── Queue Content ──
-              queueAsync.when(
-                loading: () => const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 40),
-                  child: Center(
-                    child: CircularProgressIndicator(
-                        color: AppColors.primaryGreen),
+      child: CustomScrollView(
+        slivers: [
+          SliverPadding(
+            padding: EdgeInsets.all(isMobile ? 16 : AppSizes.p24),
+            sliver: SliverMainAxisGroup(
+              slivers: [
+                const SliverToBoxAdapter(child: SizedBox(height: 8)),
+                SliverToBoxAdapter(child: _buildTabSelector()),
+                const SliverToBoxAdapter(child: SizedBox(height: 16)),
+                if (_selectedTab == 0) ...[
+                  // ── Queue Content ──
+                  queueAsync.when(
+                    loading: () => const SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(vertical: 40),
+                        child: Center(
+                          child: CircularProgressIndicator(
+                              color: AppColors.primaryGreen),
+                        ),
+                      ),
+                    ),
+                    error: (e, _) =>
+                        SliverToBoxAdapter(child: _buildErrorState(e.toString())),
+                    data: (items) => items.isEmpty
+                        ? SliverToBoxAdapter(child: _buildEmptyState())
+                        : _buildQueueList(items),
                   ),
-                ),
-                error: (e, _) => _buildErrorState(e.toString()),
-                data: (items) => items.isEmpty
-                    ? _buildEmptyState()
-                    : _buildQueueList(items),
-              ),
 
-              // ── Footer ──
-              queueAsync.maybeWhen(
-                data: (items) => items.isNotEmpty
-                    ? _buildFooter(items, isMobile)
-                    : const SizedBox.shrink(),
-                orElse: () => const SizedBox.shrink(),
-              ),
-            ] else ...[
-              // ── History Content ──
-              historyAsync.when(
-                loading: () => const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 40),
-                  child: Center(
-                    child: CircularProgressIndicator(
-                        color: AppColors.primaryGreen),
+                  // ── Footer ──
+                  queueAsync.maybeWhen(
+                    data: (items) => items.isNotEmpty
+                        ? SliverToBoxAdapter(child: _buildFooter(items, isMobile))
+                        : const SliverToBoxAdapter(child: SizedBox.shrink()),
+                    orElse: () =>
+                        const SliverToBoxAdapter(child: SizedBox.shrink()),
                   ),
-                ),
-                error: (e, _) => _buildErrorState(e.toString()),
-                data: (items) => items.isEmpty
-                    ? _buildEmptyHistoryState()
-                    : _buildHistoryList(items),
-              ),
+                ] else ...[
+                  // ── History Content ──
+                  historyAsync.when(
+                    loading: () => const SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(vertical: 40),
+                        child: Center(
+                          child: CircularProgressIndicator(
+                              color: AppColors.primaryGreen),
+                        ),
+                      ),
+                    ),
+                    error: (e, _) =>
+                        SliverToBoxAdapter(child: _buildErrorState(e.toString())),
+                    data: (items) => items.isEmpty
+                        ? SliverToBoxAdapter(child: _buildEmptyHistoryState())
+                        : _buildHistoryList(items),
+                  ),
 
-              // ── History Footer ──
-              historyAsync.maybeWhen(
-                data: (items) => items.isNotEmpty
-                    ? _buildHistoryFooter(items)
-                    : const SizedBox.shrink(),
-                orElse: () => const SizedBox.shrink(),
-              ),
-            ],
-          ],
-        ),
+                  // ── History Footer ──
+                  historyAsync.maybeWhen(
+                    data: (items) => items.isNotEmpty
+                        ? SliverToBoxAdapter(child: _buildHistoryFooter(items))
+                        : const SliverToBoxAdapter(child: SizedBox.shrink()),
+                    orElse: () =>
+                        const SliverToBoxAdapter(child: SizedBox.shrink()),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -464,9 +471,7 @@ class _PrintQueueModalState extends ConsumerState<PrintQueueModal> {
 
   Widget _buildQueueList(List<PrintQueueItem> items) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return ListView.separated(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
+    return SliverList.separated(
       itemCount: items.length,
       separatorBuilder: (context, index) =>
           Divider(height: 1, color: isDark ? AppColors.darkBorder : Colors.grey.shade100),
@@ -855,9 +860,7 @@ class _PrintQueueModalState extends ConsumerState<PrintQueueModal> {
 
   Widget _buildHistoryList(List<PrintHistoryItem> items) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return ListView.separated(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
+    return SliverList.separated(
       itemCount: items.length,
       separatorBuilder: (context, index) =>
           Divider(height: 1, color: isDark ? AppColors.darkBorder : Colors.grey.shade100),

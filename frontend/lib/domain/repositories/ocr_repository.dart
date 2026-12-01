@@ -1,6 +1,5 @@
 import 'dart:io';
 import 'package:dio/dio.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../../core/network/api_constants.dart';
 import '../entities/ocr_result_model.dart';
 
@@ -11,10 +10,8 @@ class OcrRepository {
       receiveTimeout: const Duration(seconds: 60),
     ),
   );
-  final FlutterSecureStorage _storage = const FlutterSecureStorage();
-
   Future<Options> _getAuthOptions() async {
-    final token = await _storage.read(key: 'jwt_token');
+    final token = await ApiConstants.getAuthToken();
     return Options(headers: {'Authorization': 'Bearer $token'});
   }
 

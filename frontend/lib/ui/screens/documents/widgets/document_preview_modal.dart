@@ -903,10 +903,15 @@ class _DocumentPreviewDialogState
                     child: Padding(
                       padding: const EdgeInsets.all(16),
                       child: widget.localFile != null
-                          ? Image.file(widget.localFile!, fit: BoxFit.contain)
+                          ? Image.file(
+                              widget.localFile!,
+                              fit: BoxFit.contain,
+                              cacheWidth: 1600,
+                            )
                           : Image.network(
                               _fileUrl,
                               fit: BoxFit.contain,
+                              cacheWidth: 1600,
                               loadingBuilder: (ctx, child, progress) {
                                 if (progress == null) return child;
                                 return Center(

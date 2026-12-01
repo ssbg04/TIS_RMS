@@ -48,6 +48,8 @@ class AbstractBackground extends ConsumerWidget {
     final highContrast = ref.watch(highContrastProvider);
     final mediaQuery = MediaQuery.of(context);
     final isLandscape = mediaQuery.orientation == Orientation.landscape;
+    final cacheW =
+        (mediaQuery.size.width * mediaQuery.devicePixelRatio).round().clamp(480, 1440);
 
     final assetPath = getBackdropAsset(
       isDark: isDark,
@@ -69,27 +71,33 @@ class AbstractBackground extends ConsumerWidget {
       children: [
         // Background image with edge-to-edge coverage and overlay mini blur
         Positioned.fill(
-          child: ClipRect(
-            child: Transform.scale(
-              scale: blurSigma > 0 ? 1.06 : 1.0,
-              child: blurSigma > 0
-                  ? ImageFiltered(
-                      imageFilter: ImageFilter.blur(
-                        sigmaX: blurSigma,
-                        sigmaY: blurSigma,
-                        tileMode: TileMode.clamp,
-                      ),
-                      child: Image.asset(
+          child: RepaintBoundary(
+            child: ClipRect(
+              child: Transform.scale(
+                scale: blurSigma > 0 ? 1.06 : 1.0,
+                child: blurSigma > 0
+                    ? ImageFiltered(
+                        imageFilter: ImageFilter.blur(
+                          sigmaX: blurSigma,
+                          sigmaY: blurSigma,
+                          tileMode: TileMode.clamp,
+                        ),
+                        child: Image.asset(
+                          assetPath,
+                          fit: BoxFit.cover,
+                          alignment: Alignment.center,
+                          cacheWidth: cacheW,
+                          gaplessPlayback: true,
+                        ),
+                      )
+                    : Image.asset(
                         assetPath,
                         fit: BoxFit.cover,
                         alignment: Alignment.center,
+                        cacheWidth: cacheW,
+                        gaplessPlayback: true,
                       ),
-                    )
-                  : Image.asset(
-                      assetPath,
-                      fit: BoxFit.cover,
-                      alignment: Alignment.center,
-                    ),
+              ),
             ),
           ),
         ),

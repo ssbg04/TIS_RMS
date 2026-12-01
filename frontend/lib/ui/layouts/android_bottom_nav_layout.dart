@@ -66,6 +66,9 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
   bool _isExitDialogOpen = false;
   late final AnimationController _drawerController;
   late final AnimationController _pageTransitionController;
+  late final CurvedAnimation _pageFadeCurve;
+  late final CurvedAnimation _pageSlideCurve;
+  late final Animation<Offset> _pageSlideAnimation;
 
   List<Map<String, dynamic>> _tabs = [];
   List<Map<String, dynamic>> _allowedPrimary = [];
@@ -83,6 +86,18 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
       duration: const Duration(milliseconds: 240),
       value: 1.0,
     );
+    _pageFadeCurve = CurvedAnimation(
+      parent: _pageTransitionController,
+      curve: const Interval(0.0, 0.80, curve: Curves.easeOut),
+    );
+    _pageSlideCurve = CurvedAnimation(
+      parent: _pageTransitionController,
+      curve: Curves.easeOutCubic,
+    );
+    _pageSlideAnimation = Tween<Offset>(
+      begin: const Offset(0, 0.015),
+      end: Offset.zero,
+    ).animate(_pageSlideCurve);
     _initTabs();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(heartbeatServiceProvider).onConnectionLost = () {
@@ -390,6 +405,8 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
   @override
   void dispose() {
     _drawerController.dispose();
+    _pageFadeCurve.dispose();
+    _pageSlideCurve.dispose();
     _pageTransitionController.dispose();
     _holdTimer?.cancel();
     _drawerCloseTimer?.cancel();
@@ -706,7 +723,7 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
 
           final mainScaffold = Scaffold(
             resizeToAvoidBottomInset: false,
-            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+            backgroundColor: Colors.transparent,
             appBar: isStudentMultiSelect
                     ? AppBar(
                         systemOverlayStyle: SystemUiOverlayStyle.light,
@@ -725,9 +742,12 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
                         ),
                         title: Consumer(
                           builder: (context, ref, _) {
-                            final selectedIds = ref.watch(studentSelectedIdsProvider);
+                            final selectedCount = ref.watch(
+                              studentSelectedIdsProvider
+                                  .select((ids) => ids.length),
+                            );
                             return Text(
-                              '${selectedIds.length} selected',
+                              '$selectedCount selected',
                               style: const TextStyle(
                                 fontSize: 17,
                                 fontWeight: FontWeight.bold,
@@ -765,8 +785,11 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
                           if (widget.userRole != 'teacher')
                             Consumer(
                               builder: (context, ref, _) {
-                                final selectedIds = ref.watch(studentSelectedIdsProvider);
-                                if (selectedIds.isEmpty) return const SizedBox(width: 4);
+                                final hasSelected = ref.watch(
+                                  studentSelectedIdsProvider
+                                      .select((ids) => ids.isNotEmpty),
+                                );
+                                if (!hasSelected) return const SizedBox(width: 4);
 
                                 return Row(
                                   mainAxisSize: MainAxisSize.min,
@@ -830,27 +853,16 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
                         ],
                       )
                     : AppBar(
-                        toolbarHeight: 62,
-                        titleSpacing: 6,
+                        toolbarHeight: 58,
+                        titleSpacing: 4,
                         systemOverlayStyle: overlayStyle,
-                        backgroundColor: isDark
-                            ? AppColors.darkSurfaceCard.withValues(alpha: 0.94)
-                            : Colors.white.withValues(alpha: 0.96),
+                        backgroundColor: Colors.transparent,
                         foregroundColor: Theme.of(context).colorScheme.onSurface,
                         iconTheme: IconThemeData(color: Theme.of(context).colorScheme.onSurface),
                         elevation: 0,
                         scrolledUnderElevation: 0,
                         surfaceTintColor: Colors.transparent,
-                        bottom: PreferredSize(
-                          preferredSize: const Size.fromHeight(1),
-                          child: Container(
-                            height: 1,
-                            color: isDark
-                                ? Colors.white.withValues(alpha: 0.07)
-                                : Colors.black.withValues(alpha: 0.06),
-                          ),
-                        ),
-                        leadingWidth: 56,
+                        leadingWidth: 52,
                         leading: GestureDetector(
                           behavior: HitTestBehavior.opaque,
                           onHorizontalDragStart: _onHorizontalDragStart,
@@ -861,30 +873,17 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
                           child: Center(
                             child: Tooltip(
                               message: 'Toggle navigation menu',
-                              child: Material(
-                                color: isDark
-                                    ? Colors.white.withValues(alpha: 0.06)
-                                    : Colors.black.withValues(alpha: 0.045),
-                                borderRadius: BorderRadius.circular(11),
-                                child: InkWell(
-                                  borderRadius: BorderRadius.circular(11),
-                                  onTap: _toggleDrawer,
-                                  child: Container(
-                                    width: 38,
-                                    height: 38,
-                                    alignment: Alignment.center,
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(11),
-                                      border: Border.all(
-                                        color: isDark
-                                            ? Colors.white.withValues(alpha: 0.08)
-                                            : Colors.black.withValues(alpha: 0.06),
-                                      ),
-                                    ),
+                              child: InkWell(
+                                customBorder: const CircleBorder(),
+                                onTap: _toggleDrawer,
+                                child: SizedBox(
+                                  width: 40,
+                                  height: 40,
+                                  child: Center(
                                     child: AnimatedIcon(
                                       icon: AnimatedIcons.menu_close,
                                       progress: _drawerController,
-                                      size: 21,
+                                      size: 22,
                                     ),
                                   ),
                                 ),
@@ -922,25 +921,15 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
                                 navigateToStudents: true,
                               ),
                             ),
-                            const SizedBox(width: 6),
-                            Container(
-                              width: 38,
-                              height: 38,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                color: isDark
-                                    ? Colors.white.withValues(alpha: 0.06)
-                                    : Colors.black.withValues(alpha: 0.045),
-                                borderRadius: BorderRadius.circular(11),
-                                border: Border.all(
-                                  color: isDark
-                                      ? Colors.white.withValues(alpha: 0.08)
-                                      : Colors.black.withValues(alpha: 0.06),
-                                ),
+                            const SizedBox(width: 2),
+                            const SizedBox(
+                              width: 40,
+                              height: 40,
+                              child: Center(
+                                child: NotificationIconButton(iconSize: 21),
                               ),
-                              child: const NotificationIconButton(iconSize: 20),
                             ),
-                            const SizedBox(width: 8),
+                            const SizedBox(width: 6),
                             Consumer(
                               builder: (context, ref, _) {
                                 final user = ref.watch(authProvider).valueOrNull;
@@ -967,10 +956,10 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
                               const SizedBox(width: 6),
                               Consumer(
                                 builder: (context, ref, _) {
-                                  final queueAsync = ref.watch(printQueueProvider);
-                                  final count = queueAsync.maybeWhen(
-                                    data: (items) => items.length,
-                                    orElse: () => 0,
+                                  final count = ref.watch(
+                                    printQueueProvider.select(
+                                      (a) => a.valueOrNull?.length ?? 0,
+                                    ),
                                   );
                                   return _headerIconBtn(
                                     isDark: isDark,
@@ -1010,10 +999,10 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
                               const SizedBox(width: 6),
                               Consumer(
                                 builder: (context, ref, _) {
-                                  final queueAsync = ref.watch(printQueueProvider);
-                                  final count = queueAsync.maybeWhen(
-                                    data: (items) => items.length,
-                                    orElse: () => 0,
+                                  final count = ref.watch(
+                                    printQueueProvider.select(
+                                      (a) => a.valueOrNull?.length ?? 0,
+                                    ),
                                   );
                                   return _headerIconBtn(
                                     isDark: isDark,
@@ -1030,17 +1019,20 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
                           if (activeTab == 'Users') ...[
                             Consumer(
                               builder: (context, ref, _) {
-                                final query = ref.watch(userSearchQueryProvider);
+                                final hasQuery = ref.watch(
+                                  userSearchQueryProvider
+                                      .select((q) => q.isNotEmpty),
+                                );
                                 return _headerIconBtn(
                                   isDark: isDark,
-                                  tooltip: query.isNotEmpty
+                                  tooltip: hasQuery
                                       ? 'Clear Search'
                                       : 'Search Users',
-                                  icon: query.isNotEmpty
+                                  icon: hasQuery
                                       ? Icons.close_rounded
                                       : Icons.search_rounded,
                                   onTap: () {
-                                    if (query.isNotEmpty) {
+                                    if (hasQuery) {
                                       ref.read(userSearchQueryProvider.notifier).state = '';
                                     } else {
                                       _showUserSearchDialog(context, ref);
@@ -1068,9 +1060,10 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
                           ],
                         ],
                       ),
-            body: AbstractBackground(
-              child: AnimatedBuilder(
-                animation: _pageTransitionController,
+            body: FadeTransition(
+              opacity: _pageFadeCurve,
+              child: SlideTransition(
+                position: _pageSlideAnimation,
                 child: RepaintBoundary(
                   child: IndexedStack(
                     index: currentIndex,
@@ -1081,25 +1074,6 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
                     }).toList(),
                   ),
                 ),
-                builder: (context, stackChild) {
-                  final t = _pageTransitionController.value;
-                  final glide = Curves.easeOutCubic.transform(t);
-                  final opacity = const Interval(
-                    0.0,
-                    0.80,
-                    curve: Curves.easeOut,
-                  ).transform(t);
-                  return Opacity(
-                    opacity: opacity.clamp(0.0, 1.0),
-                    child: Transform.translate(
-                      offset: Offset(0, 10.0 * (1.0 - glide)),
-                      child: Transform.scale(
-                        scale: 0.97 + (0.03 * glide),
-                        child: stackChild,
-                      ),
-                    ),
-                  );
-                },
               ),
             ),
           );
@@ -1135,7 +1109,9 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
                 ),
                 child: AnimatedBuilder(
                   animation: _drawerController,
-                  child: RepaintBoundary(child: mainScaffold),
+                  child: RepaintBoundary(
+                    child: AbstractBackground(child: mainScaffold),
+                  ),
                   builder: (context, child) {
                     final double t = _drawerController.value;
                     final bool drawerVisible = t > 0.001;
@@ -1274,32 +1250,19 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
   }) {
     return Tooltip(
       message: tooltip,
-      child: Material(
-        color: isDark
-            ? Colors.white.withValues(alpha: 0.06)
-            : Colors.black.withValues(alpha: 0.045),
-        borderRadius: BorderRadius.circular(11),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(11),
-          onTap: onTap,
-          child: Container(
-            width: 38,
-            height: 38,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(11),
-              border: Border.all(
-                color: isDark
-                    ? Colors.white.withValues(alpha: 0.08)
-                    : Colors.black.withValues(alpha: 0.06),
-              ),
-            ),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: SizedBox(
+          width: 40,
+          height: 40,
+          child: Center(
             child: badgeCount > 0
                 ? Badge(
                     label: Text(badgeCount.toString()),
-                    child: Icon(icon, size: 20),
+                    child: Icon(icon, size: 21),
                   )
-                : Icon(icon, size: 20),
+                : Icon(icon, size: 21),
           ),
         ),
       ),
@@ -1358,11 +1321,6 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
     final isDark = theme.brightness == Brightness.dark;
     final onSurface = theme.colorScheme.onSurface;
     final primaryColor = theme.colorScheme.primary;
-    final user = ref.watch(authProvider).valueOrNull;
-    final initials =
-        user != null && user.firstName.isNotEmpty && user.lastName.isNotEmpty
-            ? '${user.firstName[0]}${user.lastName[0]}'.toUpperCase()
-            : 'SA';
     final isSettingsActive = activeTab == 'Settings';
 
     return Material(
@@ -1476,42 +1434,54 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
                           horizontal: 6,
                           vertical: 4,
                         ),
-                        child: Row(
-                          children: [
-                            CircleAvatar(
-                              radius: 17,
-                              backgroundColor: AppColors.primaryGreen,
-                              child: Text(
-                                initials,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    user?.fullName ?? 'Unknown User',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w600,
+                        child: Consumer(
+                          builder: (context, ref, _) {
+                            final user = ref.watch(authProvider).valueOrNull;
+                            final initials = user != null &&
+                                    user.firstName.isNotEmpty &&
+                                    user.lastName.isNotEmpty
+                                ? '${user.firstName[0]}${user.lastName[0]}'
+                                    .toUpperCase()
+                                : 'SA';
+                            return Row(
+                              children: [
+                                CircleAvatar(
+                                  radius: 17,
+                                  backgroundColor: AppColors.primaryGreen,
+                                  child: Text(
+                                    initials,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
                                       fontSize: 13,
-                                      color: onSurface,
                                     ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
                                   ),
-                                  const SizedBox(height: 2),
-                                  const ServerConnectionInline(),
-                                ],
-                              ),
-                            ),
-                          ],
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        user?.fullName ?? 'Unknown User',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 13,
+                                          color: onSurface,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      const SizedBox(height: 2),
+                                      const ServerConnectionInline(),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            );
+                          },
                         ),
                       ),
                     ),

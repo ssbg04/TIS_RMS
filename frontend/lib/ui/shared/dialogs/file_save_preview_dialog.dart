@@ -528,6 +528,7 @@ class _FileSavePreviewDialogState extends State<_FileSavePreviewDialog> {
         widget.imageFile!,
         width: double.infinity,
         fit: BoxFit.contain,
+        cacheWidth: 1600,
         errorBuilder: (_, _, _) => _buildPlaceholderPreview(
           widget.fileType.color,
           Icons.broken_image_outlined,

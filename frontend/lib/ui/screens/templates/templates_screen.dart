@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -33,6 +34,7 @@ class TemplatesModal extends ConsumerStatefulWidget {
 class _TemplatesModalState extends ConsumerState<TemplatesModal> {
   final TextEditingController _searchCtrl = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
+  Timer? _searchDebounce;
   String _searchQuery = '';
   int _selectedFilterIndex = 0; // 0: All, 1: Active, 2: Inactive, 3: JHS, 4: SHS
   final Set<int> _downloadingIds = {};
@@ -44,6 +46,7 @@ class _TemplatesModalState extends ConsumerState<TemplatesModal> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchCtrl.dispose();
     _searchFocusNode.dispose();
     super.dispose();
@@ -323,8 +326,24 @@ class _TemplatesModalState extends ConsumerState<TemplatesModal> {
               controller: _searchCtrl,
               focusNode: _searchFocusNode,
               textInputAction: TextInputAction.search,
-              onSubmitted: (_) => _searchFocusNode.unfocus(),
-              onChanged: (v) => setState(() => _searchQuery = v),
+              onSubmitted: (v) {
+                _searchDebounce?.cancel();
+                _searchFocusNode.unfocus();
+                setState(() => _searchQuery = v);
+              },
+              onChanged: (v) {
+                _searchDebounce?.cancel();
+                if (v.isEmpty) {
+                  setState(() => _searchQuery = '');
+                } else {
+                  _searchDebounce = Timer(
+                    const Duration(milliseconds: 200),
+                    () {
+                      if (mounted) setState(() => _searchQuery = v);
+                    },
+                  );
+                }
+              },
               style: TextStyle(
                 fontSize: 13,
                 color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
@@ -340,6 +359,7 @@ class _TemplatesModalState extends ConsumerState<TemplatesModal> {
                     ? IconButton(
                         icon: const Icon(Icons.clear, size: 16),
                         onPressed: () {
+                          _searchDebounce?.cancel();
                           _searchCtrl.clear();
                           _searchFocusNode.unfocus();
                           setState(() => _searchQuery = '');

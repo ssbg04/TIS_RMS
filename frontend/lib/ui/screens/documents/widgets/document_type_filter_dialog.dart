@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -86,6 +87,7 @@ class DocumentTypeFilterDialog extends ConsumerStatefulWidget {
 class _DocumentTypeFilterDialogState
     extends ConsumerState<DocumentTypeFilterDialog> {
   final _searchController = TextEditingController();
+  Timer? _searchDebounce;
   late String _selectedType;
   String _activeCategory = 'All';
   String _searchText = '';
@@ -103,6 +105,7 @@ class _DocumentTypeFilterDialogState
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchController.dispose();
     super.dispose();
   }
@@ -222,7 +225,7 @@ class _DocumentTypeFilterDialogState
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(alpha: 0.12),
-                blurRadius: 18,
+                blurRadius: 10,
                 offset: const Offset(0, 4),
               ),
             ],
@@ -291,7 +294,24 @@ class _DocumentTypeFilterDialogState
                   children: [
                     TextField(
                       controller: _searchController,
-                      onChanged: (v) => setState(() => _searchText = v),
+                      textInputAction: TextInputAction.search,
+                      onSubmitted: (v) {
+                        _searchDebounce?.cancel();
+                        setState(() => _searchText = v);
+                      },
+                      onChanged: (v) {
+                        _searchDebounce?.cancel();
+                        if (v.isEmpty) {
+                          setState(() => _searchText = '');
+                        } else {
+                          _searchDebounce = Timer(
+                            const Duration(milliseconds: 200),
+                            () {
+                              if (mounted) setState(() => _searchText = v);
+                            },
+                          );
+                        }
+                      },
                       style: TextStyle(fontSize: 13.5, color: textPrimary),
                       decoration: InputDecoration(
                         hintText: 'Search document type...',
@@ -309,6 +329,7 @@ class _DocumentTypeFilterDialogState
                                 icon: const Icon(Icons.clear_rounded, size: 18),
                                 color: textSecondary,
                                 onPressed: () {
+                                  _searchDebounce?.cancel();
                                   _searchController.clear();
                                   setState(() => _searchText = '');
                                 },

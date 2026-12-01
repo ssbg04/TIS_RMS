@@ -64,6 +64,9 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
   final Set<int> _visitedIndices = {};
   Timer? _holdTimer;
   late final AnimationController _pageTransitionController;
+  late final CurvedAnimation _pageFadeCurve;
+  late final CurvedAnimation _pageSlideCurve;
+  late final Animation<Offset> _pageSlideAnimation;
   late bool _isMinimized;
   bool _isExitDialogOpen = false;
 
@@ -76,6 +79,18 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
       duration: const Duration(milliseconds: 220),
       value: 1.0,
     );
+    _pageFadeCurve = CurvedAnimation(
+      parent: _pageTransitionController,
+      curve: const Interval(0.0, 0.85, curve: Curves.easeOut),
+    );
+    _pageSlideCurve = CurvedAnimation(
+      parent: _pageTransitionController,
+      curve: Curves.easeOutCubic,
+    );
+    _pageSlideAnimation = Tween<Offset>(
+      begin: const Offset(0, 0.012),
+      end: Offset.zero,
+    ).animate(_pageSlideCurve);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(heartbeatServiceProvider).onConnectionLost = () {
         if (mounted) {
@@ -116,6 +131,8 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
   @override
   void dispose() {
     _holdTimer?.cancel();
+    _pageFadeCurve.dispose();
+    _pageSlideCurve.dispose();
     _pageTransitionController.dispose();
     super.dispose();
   }
@@ -517,62 +534,64 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
                 child: Row(
                   children: [
                     // Minimalist Collapsible Windows Sidebar
-                    AnimatedContainer(
-                      duration: const Duration(milliseconds: 240),
-                      curve: Curves.easeOutCubic,
-                      width: _isMinimized ? 68 : 248,
-                      clipBehavior: Clip.hardEdge,
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.surface,
-                        border: Border(
-                          right: BorderSide(
-                            color: Theme.of(context).dividerColor,
-                            width: 1,
+                    RepaintBoundary(
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 240),
+                        curve: Curves.easeOutCubic,
+                        width: _isMinimized ? 68 : 248,
+                        clipBehavior: Clip.hardEdge,
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).colorScheme.surface,
+                          border: Border(
+                            right: BorderSide(
+                              color: Theme.of(context).dividerColor,
+                              width: 1,
+                            ),
                           ),
                         ),
-                      ),
-                      child: LayoutBuilder(
-                        builder: (context, constraints) {
-                          final showExpanded =
-                              !_isMinimized && constraints.maxWidth >= 190;
-                          return Column(
-                            children: [
-                              _buildSidebarHeader(context, showExpanded),
-                              const SizedBox(height: 4),
-                              Expanded(
-                                child: ListView.builder(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 4,
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            final showExpanded =
+                                !_isMinimized && constraints.maxWidth >= 190;
+                            return Column(
+                              children: [
+                                _buildSidebarHeader(context, showExpanded),
+                                const SizedBox(height: 4),
+                                Expanded(
+                                  child: ListView.builder(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 4,
+                                    ),
+                                    itemCount: navTabs.length,
+                                    itemBuilder: (context, index) {
+                                      final tab = navTabs[index];
+                                      final isSelected =
+                                          tab['label'] ==
+                                          tabs[currentIndex]['label'];
+                                      final isCategoryHeader =
+                                          index == 0 ||
+                                          navTabs[index - 1]['category'] !=
+                                              tab['category'];
+                                      return _buildNavItem(
+                                        tab,
+                                        isSelected,
+                                        isCategoryHeader,
+                                        showExpanded: showExpanded,
+                                        isFirstItem: index == 0,
+                                      );
+                                    },
                                   ),
-                                  itemCount: navTabs.length,
-                                  itemBuilder: (context, index) {
-                                    final tab = navTabs[index];
-                                    final isSelected =
-                                        tab['label'] ==
-                                        tabs[currentIndex]['label'];
-                                    final isCategoryHeader =
-                                        index == 0 ||
-                                        navTabs[index - 1]['category'] !=
-                                            tab['category'];
-                                    return _buildNavItem(
-                                      tab,
-                                      isSelected,
-                                      isCategoryHeader,
-                                      showExpanded: showExpanded,
-                                      isFirstItem: index == 0,
-                                    );
-                                  },
                                 ),
-                              ),
-                              _buildSidebarFooter(
-                                context,
-                                showExpanded,
-                                activeTab,
-                              ),
-                            ],
-                          );
-                        },
+                                _buildSidebarFooter(
+                                  context,
+                                  showExpanded,
+                                  activeTab,
+                                ),
+                              ],
+                            );
+                          },
+                        ),
                       ),
                     ),
 
@@ -581,37 +600,21 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
                     // ==========================================
                     Expanded(
                       child: AbstractBackground(
-                        child: AnimatedBuilder(
-                          animation: _pageTransitionController,
-                          child: RepaintBoundary(
-                            child: IndexedStack(
-                              index: currentIndex,
-                              children: tabs.asMap().entries.map((entry) {
-                                return _visitedIndices.contains(entry.key)
-                                    ? entry.value['screen'] as Widget
-                                    : const SizedBox.shrink();
-                              }).toList(),
+                        child: FadeTransition(
+                          opacity: _pageFadeCurve,
+                          child: SlideTransition(
+                            position: _pageSlideAnimation,
+                            child: RepaintBoundary(
+                              child: IndexedStack(
+                                index: currentIndex,
+                                children: tabs.asMap().entries.map((entry) {
+                                  return _visitedIndices.contains(entry.key)
+                                      ? entry.value['screen'] as Widget
+                                      : const SizedBox.shrink();
+                                }).toList(),
+                              ),
                             ),
                           ),
-                          builder: (context, stackChild) {
-                            final t = _pageTransitionController.value;
-                            final glide = Curves.easeOutCubic.transform(t);
-                            final opacity = const Interval(
-                              0.0,
-                              0.85,
-                              curve: Curves.easeOut,
-                            ).transform(t);
-                            return Opacity(
-                              opacity: opacity.clamp(0.0, 1.0),
-                              child: Transform.translate(
-                                offset: Offset(0, 10.0 * (1.0 - glide)),
-                                child: Transform.scale(
-                                  scale: 0.99 + (0.01 * glide),
-                                  child: stackChild,
-                                ),
-                              ),
-                            );
-                          },
                         ),
                       ),
                     ),
@@ -676,6 +679,8 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
                 'assets/images/logo.webp',
                 width: 28,
                 height: 28,
+                cacheWidth: 56,
+                cacheHeight: 56,
                 fit: BoxFit.contain,
               ),
             ),
@@ -744,6 +749,16 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
     );
   }
 
+  ({String fullName, String initials}) _watchUserIdentity(WidgetRef ref) {
+    final user = ref.watch(authProvider).valueOrNull;
+    final fullName = user?.fullName ?? 'Unknown User';
+    final initials =
+        user != null && user.firstName.isNotEmpty && user.lastName.isNotEmpty
+            ? '${user.firstName[0]}${user.lastName[0]}'.toUpperCase()
+            : 'SA';
+    return (fullName: fullName, initials: initials);
+  }
+
   Widget _buildSidebarFooter(
     BuildContext context,
     bool showExpanded,
@@ -753,12 +768,6 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
     final isDark = theme.brightness == Brightness.dark;
     final onSurface = theme.colorScheme.onSurface;
     final primaryColor = theme.colorScheme.primary;
-    final user = ref.watch(authProvider).valueOrNull;
-    final fullName = user?.fullName ?? 'Unknown User';
-    final initials =
-        user != null && user.firstName.isNotEmpty && user.lastName.isNotEmpty
-            ? '${user.firstName[0]}${user.lastName[0]}'.toUpperCase()
-            : 'SA';
     final isSettingsActive = activeTab == 'Settings';
 
     return Column(
@@ -770,37 +779,48 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
             padding: const EdgeInsets.fromLTRB(12, 10, 10, 12),
             child: Row(
               children: [
-                CircleAvatar(
-                  radius: 17,
-                  backgroundColor: AppColors.primaryGreen,
-                  child: Text(
-                    initials,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        fullName,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 13,
-                          color: onSurface,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 2),
-                      const ServerConnectionInline(),
-                    ],
+                  child: Consumer(
+                    builder: (context, ref, _) {
+                      final identity = _watchUserIdentity(ref);
+                      return Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 17,
+                            backgroundColor: AppColors.primaryGreen,
+                            child: Text(
+                              identity.initials,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  identity.fullName,
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 13,
+                                    color: onSurface,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                const SizedBox(height: 2),
+                                const ServerConnectionInline(),
+                              ],
+                            ),
+                          ),
+                        ],
+                      );
+                    },
                   ),
                 ),
                 const SizedBox(width: 4),
@@ -935,12 +955,17 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
                   ),
                 ),
                 const SizedBox(height: 8),
-                ServerStatusAvatar(
-                  initials: initials,
-                  tooltipName: fullName,
-                  roleLabel: widget.userRole,
-                  radius: 17,
-                  showStatusDot: true,
+                Consumer(
+                  builder: (context, ref, _) {
+                    final identity = _watchUserIdentity(ref);
+                    return ServerStatusAvatar(
+                      initials: identity.initials,
+                      tooltipName: identity.fullName,
+                      roleLabel: widget.userRole,
+                      radius: 17,
+                      showStatusDot: true,
+                    );
+                  },
                 ),
                 const SizedBox(height: 6),
                 Tooltip(

@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io' show Platform;
-import 'dart:ui' show ImageFilter;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:window_manager/window_manager.dart';
 import 'package:flutter/material.dart';
@@ -509,6 +508,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
           FocusScope.of(context).unfocus();
         },
         child: Scaffold(
+        resizeToAvoidBottomInset: false,
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: Column(
         children: [
@@ -593,6 +593,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
                                             'assets/images/logo.webp',
                                             width: 112,
                                             height: 112,
+                                            cacheWidth: 224,
+                                            cacheHeight: 224,
                                           ),
                                         ),
                                         const SizedBox(height: AppSizes.p24),
@@ -671,16 +673,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
                   }
 
                   // Mobile: Centered Minimalist Layout
-                  return SafeArea(
-                    child: Center(
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 20,
-                          vertical: 24,
-                        ),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 400),
-                          child: Column(
+                  return Padding(
+                    padding: EdgeInsets.only(
+                      bottom: MediaQuery.viewInsetsOf(context).bottom,
+                    ),
+                    child: SafeArea(
+                      child: Center(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 24,
+                          ),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 400),
+                            child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               FadeTransition(
@@ -695,6 +701,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
                                           'assets/images/logo.webp',
                                           width: 72,
                                           height: 72,
+                                          cacheWidth: 144,
+                                          cacheHeight: 144,
                                         ),
                                       ),
                                       const SizedBox(height: 12),
@@ -745,6 +753,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
                         ),
                       ),
                     ),
+                    ),
                   );
                 },
               ),
@@ -764,32 +773,25 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
     required EdgeInsets padding,
     required Widget child,
   }) {
+    final surfaceColor = isDark
+        ? AppColors.darkSurfaceCard.withValues(alpha: 0.93)
+        : AppColors.surfaceWhite.withValues(alpha: 0.94);
+
     return Container(
+      padding: padding,
       decoration: BoxDecoration(
+        color: surfaceColor,
         borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: cardBorder),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.30 : 0.07),
-            blurRadius: 24,
-            offset: const Offset(0, 10),
+            color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.08),
+            blurRadius: 10,
+            offset: const Offset(0, 6),
           ),
         ],
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(22),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-          child: Container(
-            padding: padding,
-            decoration: BoxDecoration(
-              color: cardColor,
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: cardBorder),
-            ),
-            child: child,
-          ),
-        ),
-      ),
+      child: child,
     );
   }
 

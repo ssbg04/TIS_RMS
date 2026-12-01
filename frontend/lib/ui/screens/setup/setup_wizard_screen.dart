@@ -292,8 +292,8 @@ class _SetupWizardScreenState extends State<SetupWizardScreen>
                                       boxShadow: [
                                         BoxShadow(
                                           color: AppColors.primaryGreen.withValues(alpha: 0.12),
-                                          blurRadius: 18,
-                                          offset: const Offset(0, 6),
+                                          blurRadius: 10,
+                                          offset: const Offset(0, 4),
                                         ),
                                       ],
                                     ),
@@ -301,6 +301,8 @@ class _SetupWizardScreenState extends State<SetupWizardScreen>
                                     child: Image.asset(
                                       'assets/images/logo.webp',
                                       fit: BoxFit.contain,
+                                      cacheWidth: 160,
+                                      cacheHeight: 160,
                                       errorBuilder: (context, error, stackTrace) => const Icon(
                                         Icons.school_rounded,
                                         size: 40,

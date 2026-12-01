@@ -405,6 +405,7 @@ class _RecycleBinModalState extends ConsumerState<RecycleBinModal> {
                 hint: 'Search recycle bin...',
                 controller: _searchController,
                 focusNode: _searchFocusNode,
+                debounceDuration: const Duration(milliseconds: 280),
                 onChanged: (v) => setState(() {}),
                 maxWidth: isMobile ? constraints.maxWidth : 300,
               ),

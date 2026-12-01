@@ -1,6 +1,5 @@
 import 'package:dio/dio.dart';
 import 'dart:async';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:socket_io_client/socket_io_client.dart' as IO;
 import '../../core/network/api_constants.dart';
 import '../entities/student_model.dart';
@@ -65,7 +64,6 @@ class OcrEnrollmentRecord {
 
 class StudentRepository {
   final Dio _dio = ApiConstants.createDio();
-  final FlutterSecureStorage _storage = const FlutterSecureStorage();
 
   IO.Socket? _socket;
   final StreamController<void> _studentUpdateController =
@@ -78,7 +76,7 @@ class StudentRepository {
   }
 
   Future<Options> _getAuthOptions() async {
-    final token = await _storage.read(key: 'jwt_token');
+    final token = await ApiConstants.getAuthToken();
     return Options(headers: {'Authorization': 'Bearer $token'});
   }
 
@@ -90,7 +88,7 @@ class StudentRepository {
   // Initialize WebSocket for Real-Time LAN Sync
   // ----------------------------------------------------------------
   void _initRealTimeSocket() async {
-    final token = await _storage.read(key: 'jwt_token');
+    final token = await ApiConstants.getAuthToken();
 
     // Assumes your ApiConstants.baseUrl looks like 'http://192.168.1.10:3000/api'
     // Sockets usually connect to the root domain 'http://192.168.1.10:3000'
@@ -162,7 +160,13 @@ class StudentRepository {
       if (response.data is! Map) {
         throw Exception('Server returned an unexpected response. Please verify connection.');
       }
-      return StudentPage.fromJson(response.data as Map<String, dynamic>);
+      final data = response.data as Map<String, dynamic>;
+      if (((data['students'] as List?)?.length ?? 0) >= 25) {
+        return await ApiConstants.parseInBackground(
+          () => StudentPage.fromJson(data),
+        );
+      }
+      return StudentPage.fromJson(data);
     } catch (e) {
       throw Exception(_extractErrorMessage(e, 'Failed to fetch students.'));
     }

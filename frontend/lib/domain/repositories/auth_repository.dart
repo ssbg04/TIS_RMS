@@ -45,6 +45,7 @@ class AuthRepository {
       throw Exception('Server did not return an authentication token.');
     }
 
+    ApiConstants.setCachedToken(token);
     await _storage.write(key: _tokenKey, value: token);
     await _storage.write(
       key: _rememberMeKey,
@@ -148,6 +149,7 @@ class AuthRepository {
         throw Exception('Server did not return an authentication token.');
       }
 
+      ApiConstants.setCachedToken(token);
       await _storage.write(key: _tokenKey, value: token);
       await _storage.write(key: _rememberMeKey, value: 'true');
       final prefs = await SharedPreferences.getInstance();
@@ -179,7 +181,7 @@ class AuthRepository {
   /// Registers this device for token-based biometric sign-in
   Future<String> registerBiometrics() async {
     try {
-      final token = await _storage.read(key: _tokenKey);
+      final token = await getToken();
       final response = await _dio.post(
         '/auth/biometric/register',
         options: Options(headers: {'Authorization': 'Bearer $token'}),
@@ -207,7 +209,7 @@ class AuthRepository {
   /// Disables biometric sign-in on server for this device
   Future<void> disableBiometrics({String? token}) async {
     try {
-      final jwt = await _storage.read(key: _tokenKey);
+      final jwt = await getToken();
       await _dio.post(
         '/auth/biometric/disable',
         options: Options(headers: {'Authorization': 'Bearer $jwt'}),
@@ -281,21 +283,11 @@ class AuthRepository {
   }
 
   Future<String?> getToken() async {
-    try {
-      final token = await _storage
-          .read(key: _tokenKey)
-          .timeout(const Duration(seconds: 2), onTimeout: () => null);
-      if (token != null && token.isNotEmpty) return token;
-    } catch (_) {}
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      return prefs.getString(_tokenKey);
-    } catch (_) {
-      return null;
-    }
+    return ApiConstants.getAuthToken();
   }
 
   Future<void> logout() async {
+    ApiConstants.clearCachedToken();
     await _storage.delete(key: _tokenKey);
     await _storage.delete(key: _rememberMeKey);
     final prefs = await SharedPreferences.getInstance();

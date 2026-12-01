@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
@@ -32,10 +33,12 @@ class _DocumentRequirementsViewState
     extends ConsumerState<DocumentRequirementsView> {
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
+  Timer? _searchDebounce;
   String _searchQuery = '';
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchController.dispose();
     _searchFocusNode.dispose();
     super.dispose();
@@ -58,31 +61,33 @@ class _DocumentRequirementsViewState
         ),
       ),
       data: (settings) {
-        // Collect all actively enrolled students to calculate missing statistics.
+        // Collect all actively enrolled students once per build, split by JHS/SHS,
+        // and pre-normalize missing document names so requirement rows avoid repeated work.
         // Archived, graduated, transferred, or dropped students are strictly excluded.
         final allEnrolled = enrolledStudentsAsync.asData?.value ?? [];
-        final students = allEnrolled
-            .where((s) => s.status.toLowerCase() == 'enrolled')
-            .toList();
-
-        // Filter requirements by local search
-        final filteredJhs = settings.jhs.where((r) {
-          if (_searchQuery.isEmpty) return true;
-          return r.name.toLowerCase().contains(_searchQuery.toLowerCase()) ||
-              (r.description?.toLowerCase().contains(_searchQuery.toLowerCase()) ?? false);
-        }).toList();
-
-        final filteredShs = settings.shs.where((r) {
-          if (_searchQuery.isEmpty) return true;
-          return r.name.toLowerCase().contains(_searchQuery.toLowerCase()) ||
-              (r.description?.toLowerCase().contains(_searchQuery.toLowerCase()) ?? false);
-        }).toList();
-
-        // Calculate compliance stats
+        final List<StudentModel> jhsStudents = [];
+        final List<StudentModel> shsStudents = [];
+        final Map<int, List<String>> normalizedMissingDocsByStudent = {};
         int totalMissingDocsCount = 0;
         final Set<int> studentsWithMissingDocs = {};
 
-        for (final s in students) {
+        for (final s in allEnrolled) {
+          if (s.status.toLowerCase() != 'enrolled') continue;
+
+          final grade = s.latestGradeLevel;
+          if (grade == null || grade <= 10) {
+            jhsStudents.add(s);
+          }
+          if (grade == null || grade >= 11) {
+            shsStudents.add(s);
+          }
+
+          if (s.missingDocuments.isNotEmpty) {
+            normalizedMissingDocsByStudent[s.id] = s.missingDocuments
+                .map((doc) => doc.toLowerCase().trim())
+                .toList(growable: false);
+          }
+
           if (s.missingDocumentsCount > 0 || s.missingDocuments.isNotEmpty) {
             totalMissingDocsCount += s.missingDocumentsCount > 0
                 ? s.missingDocumentsCount
@@ -90,6 +95,22 @@ class _DocumentRequirementsViewState
             studentsWithMissingDocs.add(s.id);
           }
         }
+
+        // Filter requirements by local search
+        final lowerQuery = _searchQuery.toLowerCase();
+        final filteredJhs = lowerQuery.isEmpty
+            ? settings.jhs
+            : settings.jhs.where((r) {
+                return r.name.toLowerCase().contains(lowerQuery) ||
+                    (r.description?.toLowerCase().contains(lowerQuery) ?? false);
+              }).toList();
+
+        final filteredShs = lowerQuery.isEmpty
+            ? settings.shs
+            : settings.shs.where((r) {
+                return r.name.toLowerCase().contains(lowerQuery) ||
+                    (r.description?.toLowerCase().contains(lowerQuery) ?? false);
+              }).toList();
 
         return RefreshIndicator(
           color: AppColors.primaryGreen,
@@ -131,9 +152,9 @@ class _DocumentRequirementsViewState
                   icon: Icons.school_rounded,
                   badgeColor: AppColors.primaryGreen,
                   requirements: filteredJhs,
-                  students: students,
+                  categoryStudents: jhsStudents,
+                  normalizedMissingDocsByStudent: normalizedMissingDocsByStudent,
                   isDark: isDark,
-                  isJhs: true,
                 ),
                 const SizedBox(height: 20),
 
@@ -144,9 +165,9 @@ class _DocumentRequirementsViewState
                   icon: Icons.history_edu_rounded,
                   badgeColor: const Color(0xFF1565C0),
                   requirements: filteredShs,
-                  students: students,
+                  categoryStudents: shsStudents,
+                  normalizedMissingDocsByStudent: normalizedMissingDocsByStudent,
                   isDark: isDark,
-                  isJhs: false,
                 ),
                 const SizedBox(height: 24),
               ],
@@ -427,8 +448,28 @@ class _DocumentRequirementsViewState
             controller: _searchController,
             focusNode: _searchFocusNode,
             textInputAction: TextInputAction.search,
-            onSubmitted: (_) => _searchFocusNode.unfocus(),
-            onChanged: (val) => setState(() => _searchQuery = val.trim()),
+            onSubmitted: (val) {
+              _searchDebounce?.cancel();
+              _searchFocusNode.unfocus();
+              final trimmed = val.trim();
+              if (_searchQuery != trimmed) {
+                setState(() => _searchQuery = trimmed);
+              }
+            },
+            onChanged: (val) {
+              _searchDebounce?.cancel();
+              final trimmed = val.trim();
+              if (trimmed.isEmpty) {
+                if (_searchQuery.isNotEmpty) {
+                  setState(() => _searchQuery = '');
+                }
+                return;
+              }
+              _searchDebounce = Timer(const Duration(milliseconds: 250), () {
+                if (!mounted) return;
+                setState(() => _searchQuery = trimmed);
+              });
+            },
             decoration: InputDecoration(
               hintText: 'Search requirements (e.g. SF9, PSA, SF10)...',
               hintStyle: TextStyle(
@@ -467,6 +508,7 @@ class _DocumentRequirementsViewState
                         color: isDark ? Colors.white60 : Colors.grey.shade600,
                       ),
                       onPressed: () {
+                        _searchDebounce?.cancel();
                         _searchController.clear();
                         _searchFocusNode.unfocus();
                         setState(() => _searchQuery = '');
@@ -495,9 +537,9 @@ class _DocumentRequirementsViewState
     required IconData icon,
     required Color badgeColor,
     required List<DocumentRequirementModel> requirements,
-    required List<StudentModel> students,
+    required List<StudentModel> categoryStudents,
+    required Map<int, List<String>> normalizedMissingDocsByStudent,
     required bool isDark,
-    required bool isJhs,
   }) {
     if (requirements.isEmpty && _searchQuery.isNotEmpty) {
       return const SizedBox.shrink();
@@ -578,23 +620,23 @@ class _DocumentRequirementsViewState
               ),
             )
           else
-            ListView.separated(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: requirements.length,
-              separatorBuilder: (ctx, i) => Divider(
-                height: 1,
-                color: isDark ? AppColors.darkBorder : Colors.grey.shade100,
-              ),
-              itemBuilder: (context, index) {
-                final req = requirements[index];
-                return _buildRequirementRow(
-                  req: req,
-                  students: students,
-                  isDark: isDark,
-                  isJhs: isJhs,
-                );
-              },
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (int index = 0; index < requirements.length; index++) ...[
+                  if (index > 0)
+                    Divider(
+                      height: 1,
+                      color: isDark ? AppColors.darkBorder : Colors.grey.shade100,
+                    ),
+                  _buildRequirementRow(
+                    req: requirements[index],
+                    categoryStudents: categoryStudents,
+                    normalizedMissingDocsByStudent: normalizedMissingDocsByStudent,
+                    isDark: isDark,
+                  ),
+                ],
+              ],
             ),
         ],
       ),
@@ -606,28 +648,19 @@ class _DocumentRequirementsViewState
   // ══════════════════════════════════════════════════════════════════════════
   Widget _buildRequirementRow({
     required DocumentRequirementModel req,
-    required List<StudentModel> students,
+    required List<StudentModel> categoryStudents,
+    required Map<int, List<String>> normalizedMissingDocsByStudent,
     required bool isDark,
-    required bool isJhs,
   }) {
-    // Filter relevant students based on JHS (grades 7-10) vs SHS (grades 11-12)
-    final categoryStudents = students.where((s) {
-      final grade = s.latestGradeLevel;
-      if (grade == null) return true;
-      if (isJhs) return grade <= 10;
-      return grade >= 11;
-    }).toList();
-
-    // Find students missing this specific document requirement
+    // Find students missing this specific document requirement using pre-indexed lookups
+    final cleanReqName = req.name.toLowerCase().trim();
     final missingStudents = categoryStudents.where((s) {
-      final cleanReqName = req.name.toLowerCase().trim();
-      final hasMissing = s.missingDocuments.any((doc) {
-        final cleanDoc = doc.toLowerCase().trim();
-        return cleanDoc == cleanReqName ||
-            cleanDoc.contains(cleanReqName) ||
-            cleanReqName.contains(cleanDoc);
-      });
-      return hasMissing;
+      final docs = normalizedMissingDocsByStudent[s.id];
+      if (docs == null || docs.isEmpty) return false;
+      return docs.any((cleanDoc) =>
+          cleanDoc == cleanReqName ||
+          cleanDoc.contains(cleanReqName) ||
+          cleanReqName.contains(cleanDoc));
     }).toList();
 
     final isEnabled = req.isEnabled;
@@ -964,10 +997,12 @@ class _DocumentRequirementsViewState
 
               // Student List
               Flexible(
-                child: ListView.separated(
-                  shrinkWrap: true,
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  itemCount: missingStudents.length,
+                child: SizedBox(
+                  height: (missingStudents.length * 72.0 + 16.0)
+                      .clamp(88.0, MediaQuery.sizeOf(ctx).height * 0.55),
+                  child: ListView.separated(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                    itemCount: missingStudents.length,
                   separatorBuilder: (ctx, i) => Divider(
                     height: 1,
                     color: isDark ? AppColors.darkBorder : Colors.grey.shade100,
@@ -1024,6 +1059,7 @@ class _DocumentRequirementsViewState
                       ),
                     );
                   },
+                ),
                 ),
               ),
             ],

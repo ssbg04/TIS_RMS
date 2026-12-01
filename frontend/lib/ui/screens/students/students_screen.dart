@@ -1203,7 +1203,12 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
                           isAndroid: isAndroid,
                           totalStudents: pageAsync.value?.total ?? 0,
                         ),
-                        const SizedBox(height: 6),
+                        SizedBox(
+                          height: (isAndroid ||
+                                  MediaQuery.of(context).size.width < 800)
+                              ? 12
+                              : 6,
+                        ),
                       ],
 
                       // ── Data Table / Cards ──
@@ -1312,29 +1317,31 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
 
     return RepaintBoundary(
       child: Container(
-        height: 52,
+        height: isMobileOrAndroid ? 40 : 52,
         margin: EdgeInsets.symmetric(
           horizontal: isMobileOrAndroid ? 16 : AppSizes.p24,
-          vertical: 8,
+          vertical: isMobileOrAndroid ? 6 : 8,
         ),
-        padding: EdgeInsets.symmetric(horizontal: isMobile ? 8 : 12),
-        decoration: BoxDecoration(
-          color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: isDark ? AppColors.darkBorder : AppColors.borderLight,
-            width: 1.0,
-          ),
-          boxShadow: isMobileOrAndroid
-              ? null
-              : [
+        padding: isMobileOrAndroid
+            ? EdgeInsets.zero
+            : EdgeInsets.symmetric(horizontal: isMobile ? 8 : 12),
+        decoration: isMobileOrAndroid
+            ? null
+            : BoxDecoration(
+                color: isDark ? AppColors.darkSurfaceCard : Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: isDark ? AppColors.darkBorder : AppColors.borderLight,
+                  width: 1.0,
+                ),
+                boxShadow: [
                   BoxShadow(
                     color: Colors.black.withValues(alpha: 0.05),
                     blurRadius: 8,
                     offset: const Offset(0, 2),
                   ),
                 ],
-        ),
+              ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
@@ -1819,18 +1826,6 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
     final isMobileOrAndroid =
         isMobile || defaultTargetPlatform == TargetPlatform.android;
 
-    // Resolve academic year label for the enrolled tab
-    final years = ref.watch(academicYearsListProvider).asData?.value ?? [];
-    AcademicYearModel? activeYear;
-    try {
-      activeYear = years.firstWhere((y) => y.status.toLowerCase() == 'active');
-    } catch (_) {
-      activeYear = years.isNotEmpty ? years.first : null;
-    }
-    final tabLabel = activeYear != null && activeYear.yearRange.isNotEmpty
-        ? (isMobile ? activeYear.yearRange : 'S.Y. ${activeYear.yearRange}')
-        : (isMobile ? 'Active S.Y.' : 'Active School Year');
-
     final isEnrolled = _viewTab == StudentViewTab.enrolled;
 
     return Container(
@@ -1847,15 +1842,32 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _buildSegmentedTabItem(
-            icon: Icons.school_outlined,
-            activeIcon: Icons.school_rounded,
-            label: tabLabel,
-            isSelected: isEnrolled,
-            isDark: isDark,
-            isMobile: isMobile,
-            isMobileOrAndroid: isMobileOrAndroid,
-            onTap: () => _applyViewTab(StudentViewTab.enrolled),
+          Consumer(
+            builder: (context, ref, _) {
+              final activeYearRange = ref.watch(
+                academicYearsListProvider.select((async) {
+                  final years = async.asData?.value ?? [];
+                  if (years.isEmpty) return '';
+                  for (final y in years) {
+                    if (y.status.toLowerCase() == 'active') return y.yearRange;
+                  }
+                  return years.first.yearRange;
+                }),
+              );
+              final tabLabel = activeYearRange.isNotEmpty
+                  ? (isMobile ? activeYearRange : 'S.Y. $activeYearRange')
+                  : (isMobile ? 'Active S.Y.' : 'Active School Year');
+              return _buildSegmentedTabItem(
+                icon: Icons.school_outlined,
+                activeIcon: Icons.school_rounded,
+                label: tabLabel,
+                isSelected: isEnrolled,
+                isDark: isDark,
+                isMobile: isMobile,
+                isMobileOrAndroid: isMobileOrAndroid,
+                onTap: () => _applyViewTab(StudentViewTab.enrolled),
+              );
+            },
           ),
           const SizedBox(width: 2),
           _buildSegmentedTabItem(
@@ -2377,7 +2389,9 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
                 border: Border.all(
                   color: (_showMultiSelect && isSelected)
                       ? AppColors.primaryGreen
-                      : (isDark ? AppColors.darkBorder : AppColors.borderLight),
+                      : (isDark
+                            ? Colors.white.withValues(alpha: 0.08)
+                            : AppColors.borderLight),
                   width: (_showMultiSelect && isSelected) ? 1.5 : 1.0,
                 ),
                 boxShadow: [
@@ -2468,7 +2482,7 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        // Row 1: Name + 4Ps + Status
+                        // Row 1: Full student name + subtle chevron
                         Row(
                           children: [
                             Expanded(
@@ -2486,47 +2500,20 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
                               ),
                             ),
                             const SizedBox(width: 6),
-                            if (s.is4ps) ...[
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 5,
-                                  vertical: 1.5,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: (isDark
-                                          ? const Color(0xFF8B8ED8)
-                                          : AppColors.fourPs)
-                                      .withValues(alpha: isDark ? 0.2 : 0.08),
-                                  borderRadius: BorderRadius.circular(4),
-                                  border: Border.all(
-                                    color: (isDark
-                                            ? const Color(0xFF8B8ED8)
-                                            : AppColors.fourPs)
-                                        .withValues(
-                                            alpha: isDark ? 0.6 : 0.35),
-                                  ),
-                                ),
-                                child: Text(
-                                  '4Ps',
-                                  style: TextStyle(
-                                    color: isDark
-                                        ? const Color(0xFF8B8ED8)
-                                        : AppColors.fourPs,
-                                    fontSize: 9.5,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                            ],
-                            _StatusChip(status: s.status),
+                            Icon(
+                              Icons.chevron_right_rounded,
+                              size: 18,
+                              color: isDark
+                                  ? AppColors.darkTextSecondary
+                                  : AppColors.textSecondary,
+                            ),
                           ],
                         ),
                         const SizedBox(height: 2),
 
-                        // Row 2: LRN • GradeSection
+                        // Row 2: Compact LRN • GradeSection
                         Text(
-                          'LRN: ${s.lrn.isNotEmpty ? s.lrn : "N/A"} • ${s.gradeSection}',
+                          '${s.lrn.isNotEmpty ? s.lrn : "N/A"} • ${s.gradeSection}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -2536,26 +2523,70 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
                                 : AppColors.textSecondary,
                           ),
                         ),
-                        const SizedBox(height: 5),
+                        const SizedBox(height: 6),
 
-                        // Row 3: Document completion badge (hover/hold tooltip + tap bottom sheet)
-                        _buildMissingDocsBadge(
-                          context,
-                          s,
-                          isDark: isDark,
-                          isMobile: true,
+                        // Row 3: Compliance pill on left, Status + 4Ps chips on right
+                        SizedBox(
+                          width: double.infinity,
+                          child: Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 6,
+                            runSpacing: 4,
+                            children: [
+                              _buildMissingDocsBadge(
+                                context,
+                                s,
+                                isDark: isDark,
+                                isMobile: true,
+                              ),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (s.is4ps) ...[
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 5,
+                                        vertical: 1.5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: (isDark
+                                                ? const Color(0xFF8B8ED8)
+                                                : AppColors.fourPs)
+                                            .withValues(
+                                              alpha: isDark ? 0.2 : 0.08,
+                                            ),
+                                        borderRadius: BorderRadius.circular(4),
+                                        border: Border.all(
+                                          color: (isDark
+                                                  ? const Color(0xFF8B8ED8)
+                                                  : AppColors.fourPs)
+                                              .withValues(
+                                                alpha: isDark ? 0.6 : 0.35,
+                                              ),
+                                        ),
+                                      ),
+                                      child: Text(
+                                        '4Ps',
+                                        style: TextStyle(
+                                          color: isDark
+                                              ? const Color(0xFF8B8ED8)
+                                              : AppColors.fourPs,
+                                          fontSize: 9.5,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                  ],
+                                  _StatusChip(status: s.status),
+                                ],
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                     ),
-                  ),
-                  const SizedBox(width: 6),
-
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    size: 18,
-                    color: isDark
-                        ? AppColors.darkTextSecondary
-                        : AppColors.textSecondary,
                   ),
                 ],
               ),
@@ -3250,91 +3281,98 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
     final isEnrolledTab = _viewTab == StudentViewTab.enrolled;
 
     if (isEnrolledTab) {
-      final years = ref.watch(academicYearsListProvider).asData?.value ?? [];
-      AcademicYearModel? activeYear;
-      try {
-        activeYear = years.firstWhere((y) => y.status.toLowerCase() == 'active');
-      } catch (_) {
-        activeYear = years.isNotEmpty ? years.first : null;
-      }
-      final syTitle = activeYear != null && activeYear.yearRange.isNotEmpty
-          ? 'S.Y. ${activeYear.yearRange}'
-          : 'Active School Year';
+      return Consumer(
+        builder: (context, ref, _) {
+          final activeYearRange = ref.watch(
+            academicYearsListProvider.select((async) {
+              final years = async.asData?.value ?? [];
+              if (years.isEmpty) return '';
+              for (final y in years) {
+                if (y.status.toLowerCase() == 'active') return y.yearRange;
+              }
+              return years.first.yearRange;
+            }),
+          );
+          final syTitle = activeYearRange.isNotEmpty
+              ? 'S.Y. $activeYearRange'
+              : 'Active School Year';
 
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  color: isDark ? AppColors.darkSurface2 : const Color(0xFFF1F5F9),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  Icons.school_outlined,
-                  size: 48,
-                  color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'No Students in $syTitle',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                query.status.isNotEmpty || query.gradeLevel.isNotEmpty || query.section.isNotEmpty || query.search.isNotEmpty
-                    ? 'No students match your selected filters in $syTitle.'
-                    : 'There are no students enrolled in $syTitle yet.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
-                  fontSize: 13,
-                ),
-              ),
-              if (widget.userRole != 'teacher') ...[
-                const SizedBox(height: 20),
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 8,
-                  alignment: WrapAlignment.center,
-                  children: [
-                    OutlinedButton.icon(
-                      onPressed: () => _openModal(),
-                      icon: const Icon(Icons.person_add_rounded, size: 18),
-                      label: const Text('Add Student'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.primaryGreen,
-                        side: const BorderSide(color: AppColors.primaryGreen),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                      ),
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
+                      color: isDark ? AppColors.darkSurface2 : const Color(0xFFF1F5F9),
+                      shape: BoxShape.circle,
                     ),
-                    ElevatedButton.icon(
-                      onPressed: () => _applyViewTab(StudentViewTab.all),
-                      icon: const Icon(Icons.people_alt_rounded, size: 18),
-                      label: const Text('Enroll Existing Student (All Students)'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primaryGreen,
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                      ),
+                    child: Icon(
+                      Icons.school_outlined,
+                      size: 48,
+                      color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'No Students in $syTitle',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    query.status.isNotEmpty || query.gradeLevel.isNotEmpty || query.section.isNotEmpty || query.search.isNotEmpty
+                        ? 'No students match your selected filters in $syTitle.'
+                        : 'There are no students enrolled in $syTitle yet.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
+                      fontSize: 13,
+                    ),
+                  ),
+                  if (widget.userRole != 'teacher') ...[
+                    const SizedBox(height: 20),
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 8,
+                      alignment: WrapAlignment.center,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: () => _openModal(),
+                          icon: const Icon(Icons.person_add_rounded, size: 18),
+                          label: const Text('Add Student'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.primaryGreen,
+                            side: const BorderSide(color: AppColors.primaryGreen),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                          ),
+                        ),
+                        ElevatedButton.icon(
+                          onPressed: () => _applyViewTab(StudentViewTab.all),
+                          icon: const Icon(Icons.people_alt_rounded, size: 18),
+                          label: const Text('Enroll Existing Student (All Students)'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.primaryGreen,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
-                ),
-              ],
-            ],
-          ),
-        ),
+                ],
+              ),
+            ),
+          );
+        },
       );
     }
 

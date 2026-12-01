@@ -1,15 +1,12 @@
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../../core/network/api_constants.dart';
 import '../entities/report_models.dart';
 
 class ReportRepository {
   final Dio _dio = ApiConstants.createDio();
-  final FlutterSecureStorage _storage = const FlutterSecureStorage();
-
   Future<Options> _authOptions() async {
-    final token = await _storage.read(key: 'jwt_token');
+    final token = await ApiConstants.getAuthToken();
     return Options(headers: {'Authorization': 'Bearer $token'});
   }
 
@@ -49,7 +46,10 @@ class ReportRepository {
         queryParameters: queryParams.isNotEmpty ? queryParams : null,
         options: await _authOptions(),
       );
-      return ReportStats.fromJson(res.data as Map<String, dynamic>);
+      final data = res.data as Map<String, dynamic>;
+      return await ApiConstants.parseInBackground(
+        () => ReportStats.fromJson(data),
+      );
     } on DioException catch (e) {
       throw Exception(e.response?.data['message'] ?? 'Failed to fetch stats.');
     }
@@ -115,7 +115,10 @@ class ReportRepository {
         queryParameters: queryParams.isNotEmpty ? queryParams : null,
         options: await _authOptions(),
       );
-      return TransparencyBoardData.fromJson(res.data as Map<String, dynamic>);
+      final data = res.data as Map<String, dynamic>;
+      return await ApiConstants.parseInBackground(
+        () => TransparencyBoardData.fromJson(data),
+      );
     } on DioException catch (e) {
       throw Exception(
         e.response?.data['message'] ??
