@@ -4,6 +4,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_sizes.dart';
 import '../../../shared/modals/custom_modal.dart';
 import '../../../shared/widgets/app_button_loader.dart';
+import '../../../shared/widgets/adaptive_side_sheet.dart';
 import '../../../providers/student_provider.dart';
 import '../../../providers/setup_provider.dart';
 import '../../../providers/auth_provider.dart';
@@ -453,26 +454,24 @@ class _EditEnrollmentModalState extends ConsumerState<EditEnrollmentModal> {
       }
     }
 
-    return CustomModal(
-      title: _currentEnrollment == null ? 'Add Enrollment' : 'Edit Enrollment',
-      icon: _currentEnrollment == null
-          ? Icons.add_box_outlined
-          : Icons.edit_document,
-      maxWidth: 520,
-      onClose: () => Navigator.of(context).pop(),
-      content: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: dialogHeight),
-        child: Column(
-          children: [
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 8,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
+    final isSideSheet = isInsideAdaptiveSideSheet(context);
+    final modalTitle =
+        _currentEnrollment == null ? 'Add Enrollment' : 'Edit Enrollment';
+    final modalIcon = _currentEnrollment == null
+        ? Icons.add_box_outlined
+        : Icons.edit_document;
+
+    final bodyColumn = Column(
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 8,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
                     if (_currentEnrollment != null) ...[
                       Container(
                         padding: const EdgeInsets.symmetric(
@@ -1253,7 +1252,66 @@ class _EditEnrollmentModalState extends ConsumerState<EditEnrollmentModal> {
               ),
             ),
           ],
-        ),
+        );
+
+    if (isSideSheet) {
+      return Column(
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 20,
+              vertical: 12,
+            ),
+            color: AppColors.primaryGreen,
+            child: Row(
+              children: [
+                Icon(modalIcon, color: Colors.white, size: 22),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    modalTitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(
+                    Icons.close,
+                    color: Colors.white,
+                    size: 20,
+                  ),
+                  onPressed: () => Navigator.of(context).pop(),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: Container(
+              color: isDark
+                  ? AppColors.darkSurfaceCard
+                  : AppColors.pageBackground,
+              child: bodyColumn,
+            ),
+          ),
+        ],
+      );
+    }
+
+    return CustomModal(
+      title: modalTitle,
+      icon: modalIcon,
+      maxWidth: 520,
+      onClose: () => Navigator.of(context).pop(),
+      content: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: dialogHeight),
+        child: bodyColumn,
       ),
     );
   }

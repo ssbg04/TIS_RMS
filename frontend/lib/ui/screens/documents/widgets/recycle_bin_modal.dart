@@ -7,6 +7,7 @@ import 'package:frontend/ui/shared/dialogs/error_dialog.dart';
 import 'package:frontend/ui/shared/dialogs/success_dialog.dart';
 import 'package:frontend/ui/shared/inputs/app_search_bar.dart';
 import 'package:frontend/ui/shared/modals/custom_modal.dart';
+import 'package:frontend/ui/shared/widgets/adaptive_side_sheet.dart';
 import 'package:frontend/ui/shared/widgets/app_error_state.dart';
 import 'package:frontend/domain/repositories/document_repository.dart'
     show TrashDocumentModel;
@@ -46,16 +47,11 @@ class _RecycleBinModalState extends ConsumerState<RecycleBinModal> {
     final isDark = context.isDark;
     final screenW = MediaQuery.of(context).size.width;
     final isMobile = screenW < 700;
+    final isSideSheet = isInsideAdaptiveSideSheet(context);
     final trashAsync = ref.watch(trashDocumentsProvider);
 
-    return CustomModal(
-      title: 'Recycle Bin',
-      icon: Icons.delete_outline,
-      maxWidth: 800,
-      content: ConstrainedBox(
-        constraints: const BoxConstraints(maxHeight: 800),
-        child: Column(
-          children: [
+    final bodyColumn = Column(
+      children: [
             // Top Bar: Multi-Select Header OR Search & Controls Header
             trashAsync.maybeWhen(
               data: (items) {
@@ -359,7 +355,62 @@ class _RecycleBinModalState extends ConsumerState<RecycleBinModal> {
               ),
             ),
           ],
+        );
+
+    if (isSideSheet) {
+      return ColoredBox(
+        color: isDark ? AppColors.darkSurfaceCard : AppColors.pageBackground,
+        child: Column(
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+              color: AppColors.primaryGreen,
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.delete_outline,
+                    color: Colors.white,
+                    size: 22,
+                  ),
+                  const SizedBox(width: 10),
+                  const Expanded(
+                    child: Text(
+                      'Recycle Bin',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(
+                      Icons.close,
+                      color: Colors.white,
+                      size: 20,
+                    ),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(),
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(child: bodyColumn),
+          ],
         ),
+      );
+    }
+
+    return CustomModal(
+      title: 'Recycle Bin',
+      icon: Icons.delete_outline,
+      maxWidth: 800,
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 800),
+        child: bodyColumn,
       ),
     );
   }

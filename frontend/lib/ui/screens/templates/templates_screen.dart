@@ -17,6 +17,7 @@ import '../../shared/dialogs/success_dialog.dart';
 import '../../shared/inputs/custom_text_field.dart';
 import '../../shared/widgets/app_button_loader.dart';
 import '../../shared/widgets/app_error_state.dart';
+import '../../shared/widgets/adaptive_side_sheet.dart';
 
 class TemplatesModal extends ConsumerStatefulWidget {
   const TemplatesModal({super.key});
@@ -105,18 +106,18 @@ class _TemplatesModalState extends ConsumerState<TemplatesModal> {
   }
 
   void _showCreateOrEditModal({DocumentTemplateModel? template}) {
-    showDialog(
+    showAdaptiveSideSheet<void>(
       context: context,
+      fallbackAsDialog: true,
+      width: 460,
       builder: (_) => _TemplateFormDialog(template: template),
     );
   }
 
   void _showVersionHistory(DocumentTemplateModel template) {
-    showModalBottomSheet<void>(
+    showAdaptiveSideSheet<void>(
       context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
+      width: 460,
       builder: (_) => _TemplateVersionHistorySheet(templateId: template.id),
     );
   }
@@ -947,20 +948,16 @@ class _TemplateFormDialogState extends ConsumerState<_TemplateFormDialog> {
       allReqs.addAll(reqsAsync.value!.shs);
     }
 
-    return Dialog(
-      backgroundColor: isDark ? AppColors.darkSurfaceCard : Colors.white,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 520),
-        child: Padding(
-          padding: const EdgeInsets.all(22),
-          child: Form(
-            key: _formKey,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
+    final isSideSheet = isInsideAdaptiveSideSheet(context);
+    final formBody = Padding(
+      padding: const EdgeInsets.all(22),
+      child: Form(
+        key: _formKey,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
                   // Title
                   Row(
                     children: [
@@ -1186,7 +1183,15 @@ class _TemplateFormDialogState extends ConsumerState<_TemplateFormDialog> {
               ),
             ),
           ),
-        ),
+        );
+
+    if (isSideSheet) return formBody;
+    return Dialog(
+      backgroundColor: isDark ? AppColors.darkSurfaceCard : Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520),
+        child: formBody,
       ),
     );
   }
@@ -1266,19 +1271,20 @@ class _TemplateVersionHistorySheetState
     final currentUser = ref.watch(authProvider).asData?.value;
     final isAdmin = currentUser?.role == 'admin' || currentUser?.role == 'superadmin';
 
-    return DraggableScrollableSheet(
-      initialChildSize: 0.6,
-      minChildSize: 0.4,
-      maxChildSize: 0.92,
-      expand: false,
-      builder: (ctx, scrollController) {
-        return Container(
-          decoration: BoxDecoration(
-            color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-          ),
-          child: Column(
-            children: [
+    final isSideSheet = isInsideAdaptiveSideSheet(context);
+
+    Widget buildSheetBody(BuildContext ctx, ScrollController? scrollController) {
+      return Container(
+        decoration: isSideSheet
+            ? null
+            : BoxDecoration(
+                color: isDark ? AppColors.darkSurfaceCard : Colors.white,
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(20)),
+              ),
+        child: Column(
+          children: [
+            if (!isSideSheet)
               // Handle
               Padding(
                 padding: const EdgeInsets.only(top: 10, bottom: 4),
@@ -1290,7 +1296,9 @@ class _TemplateVersionHistorySheetState
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
-              ),
+              )
+            else
+              const SizedBox(height: 10),
 
               // Header
               Padding(
@@ -1516,7 +1524,18 @@ class _TemplateVersionHistorySheetState
             ],
           ),
         );
-      },
+    }
+
+    if (isSideSheet) {
+      return buildSheetBody(context, null);
+    }
+
+    return DraggableScrollableSheet(
+      initialChildSize: 0.6,
+      minChildSize: 0.4,
+      maxChildSize: 0.92,
+      expand: false,
+      builder: buildSheetBody,
     );
   }
 }

@@ -26,6 +26,7 @@ import '../../../shared/dialogs/success_dialog.dart';
 import '../../../providers/template_provider.dart';
 import '../../templates/templates_screen.dart';
 // Native dialog implementation replacing wolt_modal_sheet
+import '../../../shared/widgets/adaptive_side_sheet.dart';
 import 'upload_modal_header.dart';
 
 // ────────────────────────────────────────────────────────────
@@ -119,13 +120,48 @@ class UploadOcrModal extends ConsumerStatefulWidget {
     VoidCallback? onUploadSuccess,
   }) {
     final stepNotifier = ValueNotifier<int>(0);
-    return showDialog<void>(
+    return showAdaptiveSideSheet<void>(
       context: context,
-      barrierDismissible: true,
+      width: 560,
+      fallbackAsDialog: true,
       builder: (modalContext) {
         final isDark = Theme.of(modalContext).brightness == Brightness.dark;
         final size = MediaQuery.of(modalContext).size;
         final isSmall = size.width < 600;
+        final isSideSheet = isInsideAdaptiveSideSheet(modalContext);
+
+        final header = Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+          child: ValueListenableBuilder<int>(
+            valueListenable: stepNotifier,
+            builder: (ctx, step, _) => UploadModalHeaderWidget(step: step),
+          ),
+        );
+        final divider = Divider(
+          height: 1,
+          color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+        );
+        final body = SingleChildScrollView(
+          child: UploadOcrModal(
+            prefilledStudentId: prefilledStudentId,
+            prefilledLrn: prefilledLrn,
+            prefilledRequirementId: prefilledRequirementId,
+            prefilledDocumentType: prefilledDocumentType,
+            preloadedFiles: preloadedFiles,
+            stepNotifier: stepNotifier,
+            onUploadSuccess: onUploadSuccess,
+          ),
+        );
+
+        if (isSideSheet) {
+          return Column(
+            children: [
+              header,
+              divider,
+              Expanded(child: body),
+            ],
+          );
+        }
 
         return Dialog(
           backgroundColor: isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite,
@@ -142,30 +178,9 @@ class UploadOcrModal extends ConsumerStatefulWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
-                  child: ValueListenableBuilder<int>(
-                    valueListenable: stepNotifier,
-                    builder: (ctx, step, _) => UploadModalHeaderWidget(step: step),
-                  ),
-                ),
-                Divider(
-                  height: 1,
-                  color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
-                ),
-                Flexible(
-                  child: SingleChildScrollView(
-                    child: UploadOcrModal(
-                      prefilledStudentId: prefilledStudentId,
-                      prefilledLrn: prefilledLrn,
-                      prefilledRequirementId: prefilledRequirementId,
-                      prefilledDocumentType: prefilledDocumentType,
-                      preloadedFiles: preloadedFiles,
-                      stepNotifier: stepNotifier,
-                      onUploadSuccess: onUploadSuccess,
-                    ),
-                  ),
-                ),
+                header,
+                divider,
+                Flexible(child: body),
               ],
             ),
           ),

@@ -7,6 +7,7 @@ import '../../../providers/dashboard_provider.dart';
 import '../../documents/widgets/student_profile_modal.dart';
 import '../../documents/widgets/upload_ocr_modal.dart';
 import '../../../../domain/entities/dashboard_models.dart';
+import '../../../shared/widgets/adaptive_side_sheet.dart';
 
 /// "Needs Attention" operational card for Dashboard.
 /// Dynamically monitors missing mandatory document requirements from the backend
@@ -553,101 +554,19 @@ class NeedsAttentionCard extends ConsumerWidget {
     required String userRole,
     required bool isDark,
   }) {
-    showModalBottomSheet(
+    final isSideSheet = useWindowsRightSideSheet(context);
+    showAdaptiveSideSheet<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      width: 440,
       builder: (ctx) {
-        return Container(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.of(context).size.height * 0.75,
+        final listWidget = ListView.separated(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          itemCount: students.length,
+          separatorBuilder: (_, _) => Divider(
+            height: 1,
+            color: isDark ? AppColors.darkBorder : Colors.grey.shade100,
           ),
-          decoration: BoxDecoration(
-            color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox(height: 10),
-              Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: isDark ? Colors.white24 : Colors.grey.shade300,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(7),
-                      decoration: BoxDecoration(
-                        color: Colors.orange.withValues(alpha: 0.15),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        Icons.warning_amber_rounded,
-                        size: 20,
-                        color: Colors.orange.shade800,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              color: isDark ? Colors.white : AppColors.textPrimary,
-                            ),
-                          ),
-                          Text(
-                            '${students.length} ${students.length <= 1 ? "student" : "students"} currently missing this record',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.close),
-                      onPressed: () => Navigator.of(ctx).pop(),
-                    ),
-                  ],
-                ),
-              ),
-              const Divider(height: 16),
-              if (students.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.all(32),
-                  child: Center(child: Text('No students missing this requirement.')),
-                )
-              else
-                Flexible(
-                  child: SizedBox(
-                    height: (students.length * 68.0 + 16.0).clamp(
-                      84.0,
-                      MediaQuery.sizeOf(ctx).height * 0.55,
-                    ),
-                    child: ListView.separated(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                      itemCount: students.length,
-                      separatorBuilder: (_, _) => Divider(
-                        height: 1,
-                        color: isDark ? AppColors.darkBorder : Colors.grey.shade100,
-                      ),
-                      itemBuilder: (context, i) {
+          itemBuilder: (context, i) {
                         final s = students[i];
                         return ListTile(
                           contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -700,7 +619,113 @@ class NeedsAttentionCard extends ConsumerWidget {
                           ),
                         );
                       },
+        );
+
+        return Container(
+          constraints: isSideSheet
+              ? null
+              : BoxConstraints(
+                  maxHeight: MediaQuery.of(context).size.height * 0.75,
+                ),
+          decoration: isSideSheet
+              ? null
+              : BoxDecoration(
+                  color: isDark ? AppColors.darkSurfaceCard : Colors.white,
+                  borderRadius:
+                      const BorderRadius.vertical(top: Radius.circular(20)),
+                ),
+          child: Column(
+            mainAxisSize: isSideSheet ? MainAxisSize.max : MainAxisSize.min,
+            children: [
+              if (!isSideSheet) ...[
+                const SizedBox(height: 10),
+                Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: isDark ? Colors.white24 : Colors.grey.shade300,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ] else
+                const SizedBox(height: 16),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(7),
+                      decoration: BoxDecoration(
+                        color: Colors.orange.withValues(alpha: 0.15),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        Icons.warning_amber_rounded,
+                        size: 20,
+                        color: Colors.orange.shade800,
+                      ),
                     ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              color:
+                                  isDark ? Colors.white : AppColors.textPrimary,
+                            ),
+                          ),
+                          Text(
+                            '${students.length} ${students.length <= 1 ? "student" : "students"} currently missing this record',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: isDark
+                                  ? AppColors.darkTextSecondary
+                                  : AppColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close),
+                      onPressed: () => Navigator.of(ctx).pop(),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(height: 16),
+              if (students.isEmpty)
+                isSideSheet
+                    ? const Expanded(
+                        child: Padding(
+                          padding: EdgeInsets.all(32),
+                          child: Center(
+                              child: Text('No students missing this requirement.')),
+                        ),
+                      )
+                    : const Padding(
+                        padding: EdgeInsets.all(32),
+                        child: Center(
+                            child: Text('No students missing this requirement.')),
+                      )
+              else if (isSideSheet)
+                Expanded(child: listWidget)
+              else
+                Flexible(
+                  child: SizedBox(
+                    height: (students.length * 68.0 + 16.0).clamp(
+                      84.0,
+                      MediaQuery.sizeOf(ctx).height * 0.55,
+                    ),
+                    child: listWidget,
                   ),
                 ),
             ],

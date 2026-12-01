@@ -20,6 +20,7 @@ import '../documents/widgets/student_profile_modal.dart';
 import 'package:fl_chart/fl_chart.dart';
 import '../../shared/widgets/app_skeleton_loader.dart';
 import '../../shared/widgets/app_error_state.dart';
+import '../../shared/widgets/adaptive_side_sheet.dart';
 import 'widgets/reports_skeleton_loader.dart';
 import 'widgets/transparency_board_section.dart';
 
@@ -2481,33 +2482,41 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
             !d.toUpperCase().startsWith('[SHS]'))
         .toList();
 
-    showModalBottomSheet<void>(
+    final isSideSheet = useWindowsRightSideSheet(context);
+    showAdaptiveSideSheet<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      width: 460,
       builder: (ctx) {
         return Container(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.of(context).size.height * 0.8,
-          ),
-          decoration: BoxDecoration(
-            color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Center(
-                child: Container(
-                  margin: const EdgeInsets.only(top: 12, bottom: 8),
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: isDark ? Colors.white24 : Colors.grey.shade300,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
+          constraints: isSideSheet
+              ? null
+              : BoxConstraints(
+                  maxHeight: MediaQuery.of(context).size.height * 0.8,
                 ),
-              ),
+          decoration: isSideSheet
+              ? null
+              : BoxDecoration(
+                  color: isDark ? AppColors.darkSurfaceCard : Colors.white,
+                  borderRadius:
+                      const BorderRadius.vertical(top: Radius.circular(20)),
+                ),
+          child: Column(
+            mainAxisSize: isSideSheet ? MainAxisSize.max : MainAxisSize.min,
+            children: [
+              if (!isSideSheet)
+                Center(
+                  child: Container(
+                    margin: const EdgeInsets.only(top: 12, bottom: 8),
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: isDark ? Colors.white24 : Colors.grey.shade300,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                )
+              else
+                const SizedBox(height: 8),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
                 child: Row(
@@ -2544,6 +2553,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
               ),
               const Divider(height: 1),
               Flexible(
+                fit: isSideSheet ? FlexFit.tight : FlexFit.loose,
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.all(20),
                   child: Column(
@@ -2658,10 +2668,10 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
 
   void _showComplianceFilterModal(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    showModalBottomSheet<void>(
+    final isSideSheet = useWindowsRightSideSheet(context);
+    showAdaptiveSideSheet<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      width: 460,
       builder: (ctx) {
         return Consumer(
           builder: (modalCtx, ref, _) {
@@ -2691,27 +2701,35 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
             }
 
             return Container(
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.of(context).size.height * 0.85,
-              ),
-              decoration: BoxDecoration(
-                color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Center(
-                    child: Container(
-                      margin: const EdgeInsets.only(top: 12, bottom: 8),
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: isDark ? Colors.white24 : Colors.grey.shade300,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
+              constraints: isSideSheet
+                  ? null
+                  : BoxConstraints(
+                      maxHeight: MediaQuery.of(context).size.height * 0.85,
                     ),
-                  ),
+              decoration: isSideSheet
+                  ? null
+                  : BoxDecoration(
+                      color: isDark ? AppColors.darkSurfaceCard : Colors.white,
+                      borderRadius:
+                          const BorderRadius.vertical(top: Radius.circular(20)),
+                    ),
+              child: Column(
+                mainAxisSize: isSideSheet ? MainAxisSize.max : MainAxisSize.min,
+                children: [
+                  if (!isSideSheet)
+                    Center(
+                      child: Container(
+                        margin: const EdgeInsets.only(top: 12, bottom: 8),
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: isDark ? Colors.white24 : Colors.grey.shade300,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    )
+                  else
+                    const SizedBox(height: 8),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 8, 12, 12),
                     child: Row(
@@ -2780,6 +2798,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                   ),
                   const Divider(height: 1),
                   Flexible(
+                    fit: isSideSheet ? FlexFit.tight : FlexFit.loose,
                     child: SingleChildScrollView(
                       padding: const EdgeInsets.all(20),
                       child: Column(
@@ -4985,10 +5004,10 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     Set<String> selected,
   ) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    showModalBottomSheet<void>(
+    final isSideSheet = useWindowsRightSideSheet(context);
+    showAdaptiveSideSheet<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      width: 460,
       builder: (ctx) {
         return Consumer(
           builder: (bottomSheetCtx, ref, _) {
@@ -5003,27 +5022,35 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
             );
 
             return Container(
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.of(context).size.height * 0.75,
-              ),
-              decoration: BoxDecoration(
-                color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Center(
-                    child: Container(
-                      margin: const EdgeInsets.only(top: 12, bottom: 8),
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: isDark ? Colors.white24 : Colors.grey.shade300,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
+              constraints: isSideSheet
+                  ? null
+                  : BoxConstraints(
+                      maxHeight: MediaQuery.of(context).size.height * 0.75,
                     ),
-                  ),
+              decoration: isSideSheet
+                  ? null
+                  : BoxDecoration(
+                      color: isDark ? AppColors.darkSurfaceCard : Colors.white,
+                      borderRadius:
+                          const BorderRadius.vertical(top: Radius.circular(20)),
+                    ),
+              child: Column(
+                mainAxisSize: isSideSheet ? MainAxisSize.max : MainAxisSize.min,
+                children: [
+                  if (!isSideSheet)
+                    Center(
+                      child: Container(
+                        margin: const EdgeInsets.only(top: 12, bottom: 8),
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: isDark ? Colors.white24 : Colors.grey.shade300,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    )
+                  else
+                    const SizedBox(height: 8),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 8, 12, 12),
                     child: Row(
@@ -5090,6 +5117,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                   ),
                   const Divider(height: 1),
                   Flexible(
+                    fit: isSideSheet ? FlexFit.tight : FlexFit.loose,
                     child: ListView.separated(
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       itemCount: allYears.length,
@@ -5181,37 +5209,45 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     Set<String> selected,
   ) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    showModalBottomSheet<void>(
+    final isSideSheet = useWindowsRightSideSheet(context);
+    showAdaptiveSideSheet<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      width: 460,
       builder: (ctx) {
         return Consumer(
           builder: (bottomSheetCtx, ref, _) {
             final currentSelected = ref.watch(yearlyComparisonSelectedStatusesProvider);
 
             return Container(
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.of(context).size.height * 0.7,
-              ),
-              decoration: BoxDecoration(
-                color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Center(
-                    child: Container(
-                      margin: const EdgeInsets.only(top: 12, bottom: 8),
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: isDark ? Colors.white24 : Colors.grey.shade300,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
+              constraints: isSideSheet
+                  ? null
+                  : BoxConstraints(
+                      maxHeight: MediaQuery.of(context).size.height * 0.7,
                     ),
-                  ),
+              decoration: isSideSheet
+                  ? null
+                  : BoxDecoration(
+                      color: isDark ? AppColors.darkSurfaceCard : Colors.white,
+                      borderRadius:
+                          const BorderRadius.vertical(top: Radius.circular(20)),
+                    ),
+              child: Column(
+                mainAxisSize: isSideSheet ? MainAxisSize.max : MainAxisSize.min,
+                children: [
+                  if (!isSideSheet)
+                    Center(
+                      child: Container(
+                        margin: const EdgeInsets.only(top: 12, bottom: 8),
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: isDark ? Colors.white24 : Colors.grey.shade300,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    )
+                  else
+                    const SizedBox(height: 8),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 8, 12, 12),
                     child: Row(
@@ -5271,6 +5307,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                   ),
                   const Divider(height: 1),
                   Flexible(
+                    fit: isSideSheet ? FlexFit.tight : FlexFit.loose,
                     child: ListView.separated(
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       itemCount: options.length,

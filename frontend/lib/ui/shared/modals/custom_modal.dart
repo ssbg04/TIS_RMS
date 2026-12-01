@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/services/haptic_service.dart';
+import '../widgets/adaptive_side_sheet.dart';
 
 class CustomModal extends StatelessWidget {
   final String title;
@@ -30,8 +31,10 @@ class CustomModal extends StatelessWidget {
     VoidCallback? onClose,
   }) {
     HapticService.medium();
-    return showDialog<T>(
+    return showAdaptiveSideSheet<T>(
       context: context,
+      width: maxWidth.clamp(420.0, 560.0),
+      fallbackAsDialog: true,
       barrierColor: Colors.black.withValues(alpha: 0.45),
       builder: (ctx) => CustomModal(
         title: title,
@@ -48,6 +51,66 @@ class CustomModal extends StatelessWidget {
   Widget build(BuildContext context) {
     final screenW = MediaQuery.of(context).size.width;
     final isMobile = screenW < 700;
+    final isSideSheet = isInsideAdaptiveSideSheet(context);
+
+    final body = Column(
+      mainAxisSize: isSideSheet ? MainAxisSize.max : MainAxisSize.min,
+      children: [
+        // ── Modal header ──
+        Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: 20,
+            vertical: 10,
+          ),
+          decoration: BoxDecoration(
+            color: AppColors.primaryGreen,
+            borderRadius: isSideSheet
+                ? null
+                : const BorderRadius.vertical(top: Radius.circular(12)),
+          ),
+          child: Row(
+            children: [
+              if (icon != null) ...[
+                Icon(icon, color: Colors.white, size: 22),
+                const SizedBox(width: 10),
+              ],
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              ...?headerActions,
+              IconButton(
+                icon: const Icon(
+                  Icons.close,
+                  color: Colors.white,
+                  size: 20,
+                ),
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(),
+                onPressed: onClose ?? () => Navigator.of(context).pop(),
+              ),
+            ],
+          ),
+        ),
+        // ── Modal body ──
+        if (isSideSheet)
+          Expanded(child: content)
+        else
+          Flexible(child: content),
+      ],
+    );
+
+    if (isSideSheet) {
+      return body;
+    }
 
     return Dialog(
       backgroundColor: Colors.transparent,
@@ -61,55 +124,7 @@ class CustomModal extends StatelessWidget {
           color: Theme.of(context).brightness == Brightness.dark
               ? AppColors.darkSurfaceCard
               : AppColors.pageBackground,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // ── Modal header ──
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 10,
-                ),
-                decoration: const BoxDecoration(
-                  color: AppColors.primaryGreen,
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(12)),
-                ),
-                child: Row(
-                  children: [
-                    if (icon != null) ...[
-                      Icon(icon, color: Colors.white, size: 22),
-                      const SizedBox(width: 10),
-                    ],
-                    Expanded(
-                      child: Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    if (headerActions != null) ...headerActions!,
-                    IconButton(
-                      icon: const Icon(
-                        Icons.close,
-                        color: Colors.white,
-                        size: 20,
-                      ),
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(),
-                      onPressed: onClose ?? () => Navigator.of(context).pop(),
-                    ),
-                  ],
-                ),
-              ),
-              // ── Modal body ──
-              Flexible(child: content),
-            ],
-          ),
+          child: body,
         ),
       ),
     );

@@ -17,6 +17,7 @@ import 'ocr_enrollment_validation_modal.dart';
 import 'student_form_helpers.dart';
 import '../../../shared/widgets/app_button_loader.dart';
 import '../../../shared/widgets/ocr_scanning_animation.dart';
+import '../../../shared/widgets/adaptive_side_sheet.dart';
 
 class EditStudentModal extends ConsumerStatefulWidget {
   final StudentModel student;
@@ -841,8 +842,10 @@ class _EditStudentModalState extends ConsumerState<EditStudentModal> {
 
           final addButton = ElevatedButton.icon(
             onPressed: () {
-              showDialog(
+              showAdaptiveSideSheet(
                 context: context,
+                width: 480,
+                fallbackAsDialog: true,
                 barrierColor: Colors.black.withValues(alpha: 0.45),
                 builder: (ctx) => EditEnrollmentModal(
                   studentId: widget.student.id,
@@ -1089,8 +1092,10 @@ class _EditStudentModalState extends ConsumerState<EditStudentModal> {
                                   size: 18, color: Colors.blue),
                               tooltip: 'Edit Enrollment',
                               onPressed: () {
-                                showDialog(
+                                showAdaptiveSideSheet(
                                   context: context,
+                                  width: 480,
+                                  fallbackAsDialog: true,
                                   barrierColor:
                                       Colors.black.withValues(alpha: 0.45),
                                   builder: (ctx) => EditEnrollmentModal(

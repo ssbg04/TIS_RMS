@@ -9,6 +9,7 @@ import '../../../providers/student_provider.dart';
 import 'requirements_settings_modal.dart';
 import 'student_profile_modal.dart';
 import 'upload_ocr_modal.dart';
+import '../../../shared/widgets/adaptive_side_sheet.dart';
 import '../../../shared/widgets/app_error_state.dart';
 import '../../templates/templates_screen.dart';
 
@@ -918,22 +919,15 @@ class _DocumentRequirementsViewState
     required List<StudentModel> missingStudents,
     required bool isDark,
   }) {
-    showModalBottomSheet(
+    showAdaptiveSideSheet(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      fallbackAsDialog: false,
       builder: (ctx) {
-        return Container(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.of(context).size.height * 0.75,
-          ),
-          decoration: BoxDecoration(
-            color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
+        final isSideSheet = isInsideAdaptiveSideSheet(ctx);
+        final content = Column(
+          mainAxisSize: isSideSheet ? MainAxisSize.max : MainAxisSize.min,
+          children: [
+            if (!isSideSheet) ...[
               // Handle
               const SizedBox(height: 10),
               Container(
@@ -945,122 +939,148 @@ class _DocumentRequirementsViewState
                 ),
               ),
               const SizedBox(height: 12),
+            ] else
+              const SizedBox(height: 16),
 
-              // Title
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: Colors.orange.withValues(alpha: 0.15),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        Icons.warning_amber_rounded,
-                        size: 20,
-                        color: Colors.orange.shade800,
-                      ),
+            // Title
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: Colors.orange.withValues(alpha: 0.15),
+                      shape: BoxShape.circle,
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Missing: $reqName',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              color: isDark ? Colors.white : AppColors.textPrimary,
-                            ),
-                          ),
-                          Text(
-                            '${missingStudents.length} students have not submitted this requirement',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
+                    child: Icon(
+                      Icons.warning_amber_rounded,
+                      size: 20,
+                      color: Colors.orange.shade800,
                     ),
-                    IconButton(
-                      icon: const Icon(Icons.close),
-                      onPressed: () => Navigator.of(ctx).pop(),
-                    ),
-                  ],
-                ),
-              ),
-              const Divider(height: 20),
-
-              // Student List
-              Flexible(
-                child: SizedBox(
-                  height: (missingStudents.length * 72.0 + 16.0)
-                      .clamp(88.0, MediaQuery.sizeOf(ctx).height * 0.55),
-                  child: ListView.separated(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    itemCount: missingStudents.length,
-                  separatorBuilder: (ctx, i) => Divider(
-                    height: 1,
-                    color: isDark ? AppColors.darkBorder : Colors.grey.shade100,
                   ),
-                  itemBuilder: (context, i) {
-                    final student = missingStudents[i];
-                    return ListTile(
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      title: Text(
-                        student.listDisplayName,
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                          color: isDark ? Colors.white : AppColors.textPrimary,
-                        ),
-                      ),
-                      subtitle: Text(
-                        'LRN: ${student.lrn} • ${student.gradeSection}',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
-                        ),
-                      ),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            icon: const Icon(Icons.cloud_upload_outlined, size: 20),
-                            tooltip: 'Upload $reqName',
-                            color: AppColors.primaryGreen,
-                            onPressed: () {
-                              Navigator.of(ctx).pop();
-                              UploadOcrModal.show(
-                                context,
-                                prefilledStudentId: student.id,
-                                prefilledLrn: student.lrn,
-                              );
-                            },
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Missing: $reqName',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: isDark ? Colors.white : AppColors.textPrimary,
                           ),
-                          IconButton(
-                            icon: const Icon(Icons.person_outline_rounded, size: 20),
-                            tooltip: 'View Profile',
-                            color: isDark ? Colors.white70 : Colors.black87,
-                            onPressed: () {
-                              Navigator.of(ctx).pop();
-                              showStudentProfileModal(
-                                context,
-                                studentId: student.id,
-                                userRole: widget.userRole,
-                              );
-                            },
+                        ),
+                        Text(
+                          '${missingStudents.length} students have not submitted this requirement',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
                           ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-                ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close),
+                    onPressed: () => Navigator.of(ctx).pop(),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 20),
+
+            // Student List
+            Flexible(
+              fit: isSideSheet ? FlexFit.tight : FlexFit.loose,
+              child: isSideSheet
+                  ? _buildMissingStudentsList(ctx, reqName, missingStudents, isDark)
+                  : SizedBox(
+                      height: (missingStudents.length * 72.0 + 16.0)
+                          .clamp(88.0, MediaQuery.sizeOf(ctx).height * 0.55),
+                      child: _buildMissingStudentsList(ctx, reqName, missingStudents, isDark),
+                    ),
+            ),
+          ],
+        );
+
+        if (isSideSheet) return content;
+
+        return Container(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(context).size.height * 0.75,
+          ),
+          decoration: BoxDecoration(
+            color: isDark ? AppColors.darkSurfaceCard : Colors.white,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+          ),
+          child: content,
+        );
+      },
+    );
+  }
+
+  Widget _buildMissingStudentsList(
+    BuildContext ctx,
+    String reqName,
+    List<StudentModel> missingStudents,
+    bool isDark,
+  ) {
+    return ListView.separated(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      itemCount: missingStudents.length,
+      separatorBuilder: (ctx, i) => Divider(
+        height: 1,
+        color: isDark ? AppColors.darkBorder : Colors.grey.shade100,
+      ),
+      itemBuilder: (context, i) {
+        final student = missingStudents[i];
+        return ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          title: Text(
+            student.listDisplayName,
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+              color: isDark ? Colors.white : AppColors.textPrimary,
+            ),
+          ),
+          subtitle: Text(
+            'LRN: ${student.lrn} • ${student.gradeSection}',
+            style: TextStyle(
+              fontSize: 11.5,
+              color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
+            ),
+          ),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                icon: const Icon(Icons.cloud_upload_outlined, size: 20),
+                tooltip: 'Upload $reqName',
+                color: AppColors.primaryGreen,
+                onPressed: () {
+                  Navigator.of(ctx).pop();
+                  UploadOcrModal.show(
+                    context,
+                    prefilledStudentId: student.id,
+                    prefilledLrn: student.lrn,
+                  );
+                },
+              ),
+              IconButton(
+                icon: const Icon(Icons.person_outline_rounded, size: 20),
+                tooltip: 'View Profile',
+                color: isDark ? Colors.white70 : Colors.black87,
+                onPressed: () {
+                  Navigator.of(ctx).pop();
+                  showStudentProfileModal(
+                    context,
+                    studentId: student.id,
+                    userRole: widget.userRole,
+                  );
+                },
               ),
             ],
           ),

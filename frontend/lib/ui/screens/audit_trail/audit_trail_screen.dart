@@ -14,6 +14,7 @@ import '../../shared/modals/view_activity_modal.dart';
 import '../../shared/widgets/app_pagination.dart';
 import '../../shared/widgets/app_error_state.dart';
 import '../../shared/widgets/app_skeleton_loader.dart';
+import '../../shared/widgets/adaptive_side_sheet.dart';
 import '../../shared/inputs/app_search_bar.dart';
 
 enum AuditTab { activities, users, sessions }
@@ -336,43 +337,21 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
             : '';
     String tempRole = _selectedTab == AuditTab.users ? usrQuery.role : '';
 
-    await showDialog(
+    final isSideSheet = useWindowsRightSideSheet(context);
+    await showAdaptiveSideSheet<void>(
       context: context,
+      fallbackAsDialog: true,
+      width: 440,
       barrierColor: Colors.black.withValues(alpha: 0.35),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) {
           final isActivities = _selectedTab == AuditTab.activities;
           final isUsers = _selectedTab == AuditTab.users;
 
-          return Dialog(
-            backgroundColor: Colors.transparent,
-            insetPadding: EdgeInsets.symmetric(
-              horizontal: 20,
-              vertical: MediaQuery.of(context).size.height < 600 ? 16 : 40,
-            ),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: isDark
-                        ? Colors.white.withValues(alpha: 0.08)
-                        : Colors.grey.shade200,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.15),
-                      blurRadius: 10,
-                      offset: const Offset(0, 6),
-                    ),
-                  ],
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
+          final content = Column(
+            mainAxisSize: isSideSheet ? MainAxisSize.max : MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
                     // Header
                     Padding(
                       padding: const EdgeInsets.fromLTRB(20, 16, 16, 12),
@@ -422,6 +401,7 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
 
                     // Body
                     Flexible(
+                      fit: isSideSheet ? FlexFit.tight : FlexFit.loose,
                       child: SingleChildScrollView(
                         padding: const EdgeInsets.all(20),
                         child: Column(
@@ -691,7 +671,36 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
                       ),
                     ),
                   ],
+                );
+
+          if (isSideSheet) return content;
+
+          return Dialog(
+            backgroundColor: Colors.transparent,
+            insetPadding: EdgeInsets.symmetric(
+              horizontal: 20,
+              vertical: MediaQuery.of(context).size.height < 600 ? 16 : 40,
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: isDark ? AppColors.darkSurfaceCard : Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: isDark
+                        ? Colors.white.withValues(alpha: 0.08)
+                        : Colors.grey.shade200,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.15),
+                      blurRadius: 10,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
                 ),
+                child: content,
               ),
             ),
           );

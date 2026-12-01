@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../shared/widgets/adaptive_side_sheet.dart';
 import '../../../shared/widgets/app_error_state.dart';
 import '../../../../core/services/haptic_service.dart';
 import '../../../../domain/entities/student_model.dart';
@@ -35,8 +36,10 @@ void showStudentProfileModal(
 }) {
   final screenW = MediaQuery.of(context).size.width;
   final isMobile = screenW < 700;
-  showDialog(
+  showAdaptiveSideSheet(
     context: context,
+    width: 480,
+    fallbackAsDialog: true,
     barrierColor: Colors.black.withValues(alpha: 0.45),
     builder: (ctx) => _StudentProfileDialogShell(
       initialStudentId: studentId,
@@ -110,37 +113,27 @@ class _StudentProfileDialogShellState
         : EdgeInsets.zero;
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isSideSheet = isInsideAdaptiveSideSheet(context);
     final hasDelete =
         (widget.onDelete != null || widget.onDeleteById != null) &&
             widget.userRole.toLowerCase() != 'teacher';
 
-    return Dialog(
-      backgroundColor: Colors.transparent,
-      insetPadding: widget.isMobile
-          ? const EdgeInsets.all(12)
-          : const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          width: widget.isMobile ? double.infinity : 740,
-          height: widget.isMobile
-              ? MediaQuery.of(context).size.height * 0.92
-              : 720,
-          color: isDark ? AppColors.darkPageBackground : AppColors.pageBackground,
-          child: Stack(
-            children: [
-              Column(
-                children: [
-                  // ── Modal header ──
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 10,
-                    ),
-                    decoration: const BoxDecoration(
-                      color: AppColors.primaryGreen,
-                      borderRadius: BorderRadius.vertical(top: Radius.circular(12)),
-                    ),
+    final stackContent = Stack(
+      children: [
+        Column(
+          children: [
+            // ── Modal header ──
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 10,
+              ),
+              decoration: BoxDecoration(
+                color: AppColors.primaryGreen,
+                borderRadius: isSideSheet
+                    ? BorderRadius.zero
+                    : const BorderRadius.vertical(top: Radius.circular(12)),
+              ),
                     child: Row(
                       children: [
                         const Icon(
@@ -209,7 +202,9 @@ class _StudentProfileDialogShellState
                           color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
                         ),
                       ),
-                      borderRadius: const BorderRadius.vertical(bottom: Radius.circular(12)),
+                      borderRadius: isSideSheet
+                          ? BorderRadius.zero
+                          : const BorderRadius.vertical(bottom: Radius.circular(12)),
                     ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -335,7 +330,29 @@ class _StudentProfileDialogShellState
                 ],
               ),
             ],
-          ),
+          );
+
+    if (isSideSheet) {
+      return ColoredBox(
+        color: isDark ? AppColors.darkPageBackground : AppColors.pageBackground,
+        child: stackContent,
+      );
+    }
+
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: widget.isMobile
+          ? const EdgeInsets.all(12)
+          : const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          width: widget.isMobile ? double.infinity : 740,
+          height: widget.isMobile
+              ? MediaQuery.of(context).size.height * 0.92
+              : 720,
+          color: isDark ? AppColors.darkPageBackground : AppColors.pageBackground,
+          child: stackContent,
         ),
       ),
     );

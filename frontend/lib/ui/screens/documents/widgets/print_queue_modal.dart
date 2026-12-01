@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:printing/printing.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../shared/widgets/adaptive_side_sheet.dart';
 import '../../../shared/widgets/app_error_state.dart';
 import '../../../../core/constants/app_sizes.dart';
 import '../../../../domain/repositories/document_repository.dart'
@@ -18,13 +19,81 @@ class PrintQueueModal extends ConsumerStatefulWidget {
   const PrintQueueModal({super.key});
 
   static void show(BuildContext context) {
-    showDialog<void>(
+    showAdaptiveSideSheet<void>(
       context: context,
-      barrierDismissible: true,
+      width: 500,
+      fallbackAsDialog: true,
       builder: (modalContext) {
         final isDark = Theme.of(modalContext).brightness == Brightness.dark;
         final size = MediaQuery.of(modalContext).size;
         final isSmall = size.width < 600;
+        final isSideSheet = isInsideAdaptiveSideSheet(modalContext);
+
+        final header = Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 12, 12),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: AppColors.primaryGreen.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(
+                  Icons.print_rounded,
+                  color: AppColors.primaryGreen,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Print List',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.bold,
+                        color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+                      ),
+                    ),
+                    Text(
+                      'Staged documents for batch printing and pickup.',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                icon: Icon(
+                  Icons.close,
+                  color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
+                ),
+                onPressed: () => Navigator.of(modalContext).pop(),
+              ),
+            ],
+          ),
+        );
+
+        final divider = Divider(
+          height: 1,
+          color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+        );
+
+        if (isSideSheet) {
+          return Column(
+            children: [
+              header,
+              divider,
+              const Expanded(child: PrintQueueModal()),
+            ],
+          );
+        }
 
         return Dialog(
           backgroundColor: isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite,
@@ -41,60 +110,8 @@ class PrintQueueModal extends ConsumerStatefulWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 12, 12),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: AppColors.primaryGreen.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: const Icon(
-                          Icons.print_rounded,
-                          color: AppColors.primaryGreen,
-                          size: 20,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              'Print List',
-                              style: TextStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.bold,
-                                color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
-                              ),
-                            ),
-                            Text(
-                              'Staged documents for batch printing and pickup.',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      IconButton(
-                        icon: Icon(
-                          Icons.close,
-                          color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
-                        ),
-                        onPressed: () => Navigator.of(modalContext).pop(),
-                      ),
-                    ],
-                  ),
-                ),
-                Divider(
-                  height: 1,
-                  color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
-                ),
+                header,
+                divider,
                 const Flexible(
                   child: PrintQueueModal(),
                 ),
@@ -328,9 +345,9 @@ class _PrintQueueModalState extends ConsumerState<PrintQueueModal> {
     final historyAsync = ref.watch(printHistoryProvider);
     final isMobile = MediaQuery.of(context).size.width < 600;
 
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 520),
-      child: CustomScrollView(
+    final isSideSheet = isInsideAdaptiveSideSheet(context);
+
+    final scrollView = CustomScrollView(
         slivers: [
           SliverPadding(
             padding: EdgeInsets.all(isMobile ? 16 : AppSizes.p24),
@@ -398,7 +415,13 @@ class _PrintQueueModalState extends ConsumerState<PrintQueueModal> {
             ),
           ),
         ],
-      ),
+      );
+
+    if (isSideSheet) return scrollView;
+
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 520),
+      child: scrollView,
     );
   }
 

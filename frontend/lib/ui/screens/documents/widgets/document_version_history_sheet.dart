@@ -9,19 +9,19 @@ import '../../../../domain/entities/document_version_model.dart';
 import '../../../../domain/repositories/document_repository.dart';
 import '../../../shared/dialogs/error_dialog.dart';
 import '../../../shared/dialogs/success_dialog.dart';
+import '../../../shared/widgets/adaptive_side_sheet.dart';
 import 'document_preview_modal.dart';
 
-/// Shows a bottom sheet listing all versions of a document.
+/// Shows a bottom sheet (or right-side inspector panel on Windows desktop)
+/// listing all versions of a document.
 /// Each version can be downloaded or opened in the preview modal.
 Future<void> showDocumentVersionHistory(
   BuildContext context, {
   required DocumentModel document,
 }) {
-  return showModalBottomSheet<void>(
+  return showAdaptiveSideSheet<void>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    backgroundColor: Colors.transparent,
+    fallbackAsDialog: false,
     builder: (ctx) => _VersionHistorySheet(document: document),
   );
 }
@@ -36,6 +36,7 @@ class _VersionHistorySheet extends StatefulWidget {
 
 class _VersionHistorySheetState extends State<_VersionHistorySheet> {
   final _repo = DocumentRepository();
+  final _scrollController = ScrollController();
   List<DocumentVersionModel>? _versions;
   String? _error;
   final Set<int> _loading = {};
@@ -44,6 +45,12 @@ class _VersionHistorySheetState extends State<_VersionHistorySheet> {
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -117,6 +124,56 @@ class _VersionHistorySheetState extends State<_VersionHistorySheet> {
     final bgColor = isDark ? AppColors.darkSurfaceCard : Colors.white;
     final textPrimary = isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
     final textSecondary = isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
+    final isSideSheet = isInsideAdaptiveSideSheet(context);
+
+    Widget buildHeader(BuildContext ctx) {
+      return Padding(
+        padding: EdgeInsets.fromLTRB(20, isSideSheet ? 16 : 8, 16, isSideSheet ? 12 : 8),
+        child: Row(
+          children: [
+            Icon(Icons.history_rounded, color: AppColors.primaryGreen, size: 22),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Version History',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: textPrimary,
+                    ),
+                  ),
+                  Text(
+                    widget.document.fileName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, color: textSecondary),
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              icon: Icon(Icons.close, color: textSecondary),
+              onPressed: () => Navigator.of(ctx).pop(),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (isSideSheet) {
+      return Column(
+        children: [
+          buildHeader(context),
+          Divider(height: 1, color: isDark ? AppColors.darkBorder : Colors.grey.shade200),
+          Expanded(
+            child: _buildBody(_scrollController, textPrimary, textSecondary, isDark),
+          ),
+        ],
+      );
+    }
 
     return DraggableScrollableSheet(
       initialChildSize: 0.55,
@@ -143,41 +200,7 @@ class _VersionHistorySheetState extends State<_VersionHistorySheet> {
                   ),
                 ),
               ),
-              // Header
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 16, 8),
-                child: Row(
-                  children: [
-                    Icon(Icons.history_rounded, color: AppColors.primaryGreen, size: 22),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Version History',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              color: textPrimary,
-                            ),
-                          ),
-                          Text(
-                            widget.document.fileName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 12, color: textSecondary),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      icon: Icon(Icons.close, color: textSecondary),
-                      onPressed: () => Navigator.of(ctx).pop(),
-                    ),
-                  ],
-                ),
-              ),
+              buildHeader(ctx),
               Divider(height: 1, color: isDark ? AppColors.darkBorder : Colors.grey.shade200),
               // Content
               Expanded(

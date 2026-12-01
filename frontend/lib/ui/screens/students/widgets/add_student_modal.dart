@@ -19,12 +19,23 @@ import 'student_form_helpers.dart';
 import 'bulk_ocr_import_dialog.dart';
 import '../../../shared/widgets/app_button_loader.dart';
 import '../../../shared/widgets/ocr_scanning_animation.dart';
+import '../../../shared/widgets/adaptive_side_sheet.dart';
 
 class AddStudentModal extends ConsumerStatefulWidget {
   final bool isDialog;
   const AddStudentModal({super.key, this.isDialog = false});
 
   static Future<bool?> show(BuildContext context) {
+    if (useWindowsRightSideSheet(context)) {
+      return showAdaptiveSideSheet<bool>(
+        context: context,
+        width: 480,
+        isDismissible: false,
+        fallbackAsDialog: true,
+        barrierColor: Colors.black.withValues(alpha: 0.45),
+        builder: (_) => const AddStudentModal(isDialog: true),
+      );
+    }
     return Navigator.of(context).push<bool>(
       MaterialPageRoute(builder: (_) => const AddStudentModal()),
     );

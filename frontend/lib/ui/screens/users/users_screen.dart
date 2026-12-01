@@ -21,6 +21,7 @@ import '../../shared/dialogs/error_dialog.dart';
 import '../../shared/dialogs/success_dialog.dart';
 import '../../shared/dialogs/confirm_dialog.dart';
 import '../../shared/modals/custom_modal.dart';
+import '../../shared/widgets/adaptive_side_sheet.dart';
 import '../../../core/services/sound_service.dart';
 import '../../../core/services/haptic_service.dart';
 import 'package:data_table_2/data_table_2.dart';
@@ -1141,26 +1142,37 @@ class AddEditUserModal {
     void Function(SystemUser)? onResetPassword,
     void Function(SystemUser)? onToggleStatus,
   }) {
+    HapticService.medium();
     if (user != null) {
-      return CustomModal.show<bool>(
+      return showAdaptiveSideSheet<bool>(
         context: context,
-        title: initialEditMode ? 'Edit User Profile' : 'User Profile Details',
-        icon: initialEditMode ? Icons.edit_outlined : Icons.person_outline,
-        maxWidth: 540,
-        content: _UserDetailAndEditModalContent(
-          user: user,
-          initialEditMode: initialEditMode,
-          onResetPassword: onResetPassword,
-          onToggleStatus: onToggleStatus,
+        fallbackAsDialog: true,
+        width: 460,
+        barrierColor: Colors.black.withValues(alpha: 0.45),
+        builder: (_) => CustomModal(
+          title: initialEditMode ? 'Edit User Profile' : 'User Profile Details',
+          icon: initialEditMode ? Icons.edit_outlined : Icons.person_outline,
+          maxWidth: 540,
+          content: _UserDetailAndEditModalContent(
+            user: user,
+            initialEditMode: initialEditMode,
+            onResetPassword: onResetPassword,
+            onToggleStatus: onToggleStatus,
+          ),
         ),
       );
     } else {
-      return CustomModal.show<bool>(
+      return showAdaptiveSideSheet<bool>(
         context: context,
-        title: 'Add New User',
-        icon: Icons.person_add_outlined,
-        maxWidth: 540,
-        content: const _AddUserModalContent(),
+        fallbackAsDialog: true,
+        width: 460,
+        barrierColor: Colors.black.withValues(alpha: 0.45),
+        builder: (_) => const CustomModal(
+          title: 'Add New User',
+          icon: Icons.person_add_outlined,
+          maxWidth: 540,
+          content: _AddUserModalContent(),
+        ),
       );
     }
   }

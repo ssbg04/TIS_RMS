@@ -25,6 +25,7 @@ import '../../../core/network/api_constants.dart';
 import '../../../core/network/server_discovery.dart';
 import '../../../core/services/biometric_auth_service.dart';
 import '../../shared/inputs/password_strength_indicator.dart';
+import '../../shared/widgets/adaptive_side_sheet.dart';
 import 'widgets/two_factor_verify_modal.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -299,19 +300,25 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
 
   Future<String?> _showAccountPickerModal(List<String> users) async {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return showModalBottomSheet<String>(
+    final isSideSheet = useWindowsRightSideSheet(context);
+    return showAdaptiveSideSheet<String>(
       context: context,
-      backgroundColor: isDark ? AppColors.darkSurfaceCard : Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+      width: 400,
+      builder: (ctx) => Container(
+        decoration: isSideSheet
+            ? null
+            : BoxDecoration(
+                color: isDark ? AppColors.darkSurfaceCard : Colors.white,
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(20)),
+              ),
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+            child: Column(
+              mainAxisSize: isSideSheet ? MainAxisSize.max : MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
               Row(
                 children: [
                   const Icon(Icons.fingerprint_rounded,
@@ -352,6 +359,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
               ),
             ],
           ),
+        ),
         ),
       ),
     );

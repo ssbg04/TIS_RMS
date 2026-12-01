@@ -13,6 +13,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/setup_provider.dart';
 import '../../../domain/entities/setup_models.dart';
 import '../../shared/dialogs/document_properties_dialog.dart';
+import '../../shared/widgets/adaptive_side_sheet.dart';
 import '../../shared/widgets/app_pagination.dart';
 import '../../shared/widgets/app_error_state.dart';
 import '../../shared/widgets/app_empty_state.dart';
@@ -1505,7 +1506,12 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
         } else if (value == 'manage_templates') {
           TemplatesModal.open(context);
         } else if (value == 'recycle_bin') {
-          showDialog(context: context, builder: (_) => const RecycleBinModal());
+          showAdaptiveSideSheet(
+            context: context,
+            width: 520,
+            fallbackAsDialog: true,
+            builder: (_) => const RecycleBinModal(),
+          );
         } else if (value == 'download_guide') {
           showDialog(
             context: context,

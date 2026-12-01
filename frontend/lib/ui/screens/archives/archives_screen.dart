@@ -13,6 +13,7 @@ import '../../shared/inputs/app_search_bar.dart';
 import '../../shared/widgets/app_pagination.dart';
 import '../../shared/widgets/app_error_state.dart';
 import '../../shared/widgets/app_skeleton_loader.dart';
+import '../../shared/widgets/adaptive_side_sheet.dart';
 import '../../providers/archives_provider.dart';
 import '../../providers/document_provider.dart';
 import '../../shared/dialogs/success_dialog.dart';
@@ -1045,8 +1046,10 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
                   const BoxConstraints(minWidth: 36, minHeight: 36),
               tooltip: 'Download Guide',
               onPressed: () {
-                showDialog(
+                showAdaptiveSideSheet<void>(
                   context: context,
+                  fallbackAsDialog: true,
+                  width: 420,
                   builder: (_) => const DownloadGuideDialog(),
                 );
               },

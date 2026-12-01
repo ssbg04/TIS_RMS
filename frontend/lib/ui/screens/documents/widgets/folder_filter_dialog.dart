@@ -4,6 +4,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../domain/entities/setup_models.dart';
 import '../../../providers/setup_provider.dart';
 import '../../../providers/document_provider.dart';
+import '../../../shared/widgets/adaptive_side_sheet.dart';
 
 class FolderFilterDialog extends ConsumerStatefulWidget {
   final DocumentQueryParams initialQuery;
@@ -17,25 +18,32 @@ class FolderFilterDialog extends ConsumerStatefulWidget {
     BuildContext context, {
     required DocumentQueryParams query,
   }) {
-    return showDialog(
+    return showAdaptiveSideSheet(
       context: context,
+      width: 400,
+      fallbackAsDialog: true,
       barrierColor: Colors.black.withValues(alpha: 0.35),
-      builder: (ctx) => Dialog(
-        backgroundColor: Colors.transparent,
-        insetPadding: EdgeInsets.symmetric(
-          horizontal: 20,
-          vertical: MediaQuery.of(context).size.height < 600 ? 16 : 40,
-        ),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: 460,
-            maxHeight: MediaQuery.of(context).size.height * 0.88,
+      builder: (ctx) {
+        if (isInsideAdaptiveSideSheet(ctx)) {
+          return FolderFilterDialog(initialQuery: query);
+        }
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding: EdgeInsets.symmetric(
+            horizontal: 20,
+            vertical: MediaQuery.of(context).size.height < 600 ? 16 : 40,
           ),
-          child: FolderFilterDialog(
-            initialQuery: query,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: 460,
+              maxHeight: MediaQuery.of(context).size.height * 0.88,
+            ),
+            child: FolderFilterDialog(
+              initialQuery: query,
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -98,22 +106,11 @@ class _FolderFilterDialogState extends ConsumerState<FolderFilterDialog> {
           : AcademicYearModel(id: 0, yearRange: '', status: ''),
     );
     final activeYearRange = activeYear?.yearRange ?? '';
+    final isSideSheet = isInsideAdaptiveSideSheet(context);
 
-    return Container(
-      decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.1),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
+    final column = Column(
+      mainAxisSize: isSideSheet ? MainAxisSize.max : MainAxisSize.min,
+      children: [
           // Header
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 20, 16, 16),
@@ -148,6 +145,7 @@ class _FolderFilterDialogState extends ConsumerState<FolderFilterDialog> {
 
           // Body
           Flexible(
+            fit: isSideSheet ? FlexFit.tight : FlexFit.loose,
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(24),
               child: Column(
@@ -236,7 +234,9 @@ class _FolderFilterDialogState extends ConsumerState<FolderFilterDialog> {
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
             decoration: BoxDecoration(
               color: isDark ? AppColors.darkSurface2 : Colors.grey.shade50,
-              borderRadius: const BorderRadius.vertical(bottom: Radius.circular(16)),
+              borderRadius: isSideSheet
+                  ? BorderRadius.zero
+                  : const BorderRadius.vertical(bottom: Radius.circular(16)),
               border: Border(
                 top: BorderSide(
                   color: isDark ? AppColors.darkBorder : AppColors.borderLight,
@@ -269,7 +269,23 @@ class _FolderFilterDialogState extends ConsumerState<FolderFilterDialog> {
             ),
           ),
         ],
+      );
+
+    if (isSideSheet) return column;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkSurfaceCard : Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.1),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
+      child: column,
     );
   }
 
