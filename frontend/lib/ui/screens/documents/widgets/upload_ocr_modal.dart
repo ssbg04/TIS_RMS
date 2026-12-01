@@ -14,6 +14,7 @@ import '../../../../core/constants/app_sizes.dart';
 import '../../../../core/network/api_constants.dart';
 import '../../../providers/document_provider.dart';
 import '../../../providers/student_provider.dart';
+import '../../../providers/system_settings_provider.dart';
 import '../../../shared/inputs/custom_text_field.dart';
 import '../../../shared/buttons/primary_button.dart';
 import '../../../shared/dialogs/error_dialog.dart';
@@ -63,6 +64,14 @@ class _UploadEntry {
   int? suggestedStudentId;
   String? suggestedStudentLrn;
   String? suggestedStudentName;
+
+  // Single-Type Batch Mode (per-file student match)
+  String studentMatchStatus = 'unmatched'; // 'matched', 'ambiguous', 'unmatched'
+  String? studentMatchSource; // 'filename_lrn', 'filename_name', 'ocr_lrn', 'ocr_name', 'manual'
+  List<Map<String, dynamic>> studentCandidates = [];
+  int? matchedStudentId;
+  String? matchedStudentLrn;
+  String? matchedStudentName;
 
   _UploadEntry({
     required this.file,
@@ -184,8 +193,28 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
   bool _isDragOver = false;
   Timer? _dragResetTimer;
 
+  // Single-Type Batch Mode (1 document type -> auto-match students)
+  bool _isBatchByTypeMode = false;
+  int? _batchRequirementId;
+  String? _batchDocumentType;
+
   // Requirements strip expand/collapse state
   bool _requirementsExpanded = false;
+
+  int get _queueLimit {
+    final map = ref.read(systemSettingsProvider).asData?.value ?? {};
+    return (int.tryParse(map['upload_queue_limit'] ?? '30') ?? 30).clamp(5, 200);
+  }
+
+  int get _concurrencyLimit {
+    final map = ref.read(systemSettingsProvider).asData?.value ?? {};
+    return (int.tryParse(map['upload_concurrency_limit'] ?? '2') ?? 2).clamp(1, 4);
+  }
+
+  bool get _autoSaveExact {
+    final map = ref.read(systemSettingsProvider).asData?.value ?? {};
+    return (map['upload_auto_save_exact'] ?? 'false') == 'true';
+  }
 
   int _safeFileSize(File file) {
     try {
@@ -351,16 +380,63 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
         })
         .toList();
 
+    if (_isBatchByTypeMode && _batchRequirementId == null) {
+      if (!mounted) return;
+      showErrorDialog(
+        context,
+        'Select Document Type',
+        'Please select the document type first before adding files.',
+      );
+      return;
+    }
+
+    _enqueueEntries(newEntries);
+  }
+
+  void _enqueueEntries(List<_UploadEntry> incoming) {
+    if (incoming.isEmpty) return;
+
+    final limit = _queueLimit;
+    final available = limit - _entries.length;
+    if (available <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Queue limit reached ($limit files max). You can adjust this in Settings > Upload & Queue.',
+          ),
+          backgroundColor: Colors.orange.shade700,
+        ),
+      );
+      return;
+    }
+
+    final accepted = incoming.take(available).toList();
+    if (incoming.length > available) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Added $available of ${incoming.length} files (Queue limit: $limit files).',
+          ),
+          backgroundColor: Colors.orange.shade700,
+        ),
+      );
+    }
+
+    if (_isBatchByTypeMode && _batchRequirementId != null) {
+      for (final entry in accepted) {
+        entry.selectedRequirementId = _batchRequirementId;
+        entry.selectedDocumentType = _batchDocumentType;
+      }
+    }
+
     setState(() {
-      _entries.addAll(newEntries);
+      _entries.addAll(accepted);
       if (_entries.isNotEmpty) {
         _currentStep = 1;
         widget.stepNotifier?.value = _currentStep;
       }
     });
-    for (final entry in newEntries) {
-      _identifyEntry(entry);
-    }
+    _identifyEntriesBounded(accepted);
   }
 
   void _handleDroppedFiles(List<dynamic> xFiles) {
@@ -397,16 +473,15 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
     }
 
     if (newEntries.isNotEmpty) {
-      setState(() {
-        _entries.addAll(newEntries);
-        if (_entries.isNotEmpty) {
-          _currentStep = 1;
-          widget.stepNotifier?.value = _currentStep;
-        }
-      });
-      for (final entry in newEntries) {
-        _identifyEntry(entry);
+      if (_isBatchByTypeMode && _batchRequirementId == null) {
+        showErrorDialog(
+          context,
+          'Select Document Type',
+          'Please select the document type first before dropping files.',
+        );
+        return;
       }
+      _enqueueEntries(newEntries);
     }
   }
 
@@ -677,15 +752,7 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
           fileSize: sizeLabel,
         );
         _applyAutoDetect(entry, requirements);
-
-        setState(() {
-          _entries.add(entry);
-          if (_entries.isNotEmpty) {
-            _currentStep = 1;
-            widget.stepNotifier?.value = _currentStep;
-          }
-        });
-        _identifyEntry(entry);
+        _enqueueEntries([entry]);
       } else if (hasImages) {
         final newEntries = <_UploadEntry>[];
         for (int i = 0; i < result.images!.length; i++) {
@@ -711,14 +778,7 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
         }
 
         if (newEntries.isNotEmpty) {
-          setState(() {
-            _entries.addAll(newEntries);
-            _currentStep = 1;
-            widget.stepNotifier?.value = _currentStep;
-          });
-          for (final entry in newEntries) {
-            _identifyEntry(entry);
-          }
+          _enqueueEntries(newEntries);
         }
       }
     } catch (e) {
@@ -751,9 +811,38 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
 
   // ── Hybrid backend identification (Filename -> PDF Text -> OCR) ──
   Future<void> _identifyAllPending() async {
-    for (final entry in _entries) {
-      if (entry.status == UploadStatus.pending) {
-        await _identifyEntry(entry);
+    final pending = _entries.where((e) => e.status == UploadStatus.pending).toList();
+    await _identifyEntriesBounded(pending);
+  }
+
+  Future<void> _identifyEntriesBounded(List<_UploadEntry> entries) async {
+    if (entries.isEmpty) return;
+    final concurrency = _concurrencyLimit;
+    int nextIndex = 0;
+
+    Future<void> worker() async {
+      while (mounted && nextIndex < entries.length) {
+        final idx = nextIndex++;
+        final entry = entries[idx];
+        if (entry.status == UploadStatus.pending) {
+          await _identifyEntry(entry);
+        }
+      }
+    }
+
+    final workerCount = entries.length < concurrency ? entries.length : concurrency;
+    await Future.wait(List.generate(workerCount, (_) => worker()));
+
+    // Auto-save 100% LRN / unique exact-name matches if enabled in Settings
+    if (mounted && _isBatchByTypeMode && _autoSaveExact && !_isUploading) {
+      final exactMatched = entries
+          .where((e) =>
+              e.status == UploadStatus.pending &&
+              e.studentMatchStatus == 'matched' &&
+              e.matchedStudentId != null)
+          .toList();
+      if (exactMatched.isNotEmpty) {
+        await _uploadEntriesBatch(exactMatched);
       }
     }
   }
@@ -778,12 +867,16 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
           filename: entry.fileName,
         ),
       };
-      if (_matchedStudentId != null) {
-        map['studentId'] = _matchedStudentId;
-      }
-      final lrnText = _lrnController.text.trim();
-      if (lrnText.length == 12) {
-        map['lrn'] = lrnText;
+      if (_isBatchByTypeMode) {
+        map['skipTypeDetection'] = 'true';
+      } else {
+        if (_matchedStudentId != null) {
+          map['studentId'] = _matchedStudentId;
+        }
+        final lrnText = _lrnController.text.trim();
+        if (lrnText.length == 12) {
+          map['lrn'] = lrnText;
+        }
       }
 
       final res = await dio.post('/documents/identify', data: FormData.fromMap(map));
@@ -795,6 +888,7 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
       final confLevel = (data['confidenceLevel'] as String?) ?? 'low';
       final method = (data['detectionMethod'] as String?) ?? 'filename';
       final identity = (data['identity'] as Map<String, dynamic>?) ?? {};
+      final studentMatch = data['studentMatch'] as Map<String, dynamic>?;
 
       final requirements = ref.read(documentRequirementsProvider).value ?? [];
       dynamic matchedReq;
@@ -823,8 +917,24 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
         entry.suggestedStudentLrn = identity['suggestedStudentLrn'] as String?;
         entry.suggestedStudentName = identity['suggestedStudentName'] as String?;
 
-        // Respect prefilled requirement or manual admin override
-        if (widget.prefilledRequirementId == null && !entry.userOverridden) {
+        if (_isBatchByTypeMode && studentMatch != null) {
+          entry.studentMatchStatus =
+              (studentMatch['matchStatus'] as String?) ?? 'unmatched';
+          entry.studentMatchSource = studentMatch['matchSource'] as String?;
+          final matched = studentMatch['matchedStudent'] as Map<String, dynamic>?;
+          if (matched != null) {
+            entry.matchedStudentId = matched['id'] as int?;
+            entry.matchedStudentLrn = matched['lrn'] as String?;
+            entry.matchedStudentName = matched['fullName'] as String?;
+          }
+          final rawCandidates = studentMatch['candidates'] as List<dynamic>? ?? [];
+          entry.studentCandidates = rawCandidates
+              .whereType<Map<String, dynamic>>()
+              .toList();
+          entry.selectedRequirementId = _batchRequirementId;
+          entry.selectedDocumentType = _batchDocumentType;
+        } else if (widget.prefilledRequirementId == null && !entry.userOverridden) {
+          // Respect prefilled requirement or manual admin override
           if (confLevel == 'high' && matchedReq != null) {
             entry.selectedRequirementId = matchedReq.id as int;
             entry.selectedDocumentType = matchedReq.name as String;
@@ -953,8 +1063,124 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
     }
   }
 
-  // ── Sequential upload ─────────────────────────────────────────
+  // ── Batch / Sequential upload ─────────────────────────────────
+  Future<void> _uploadEntriesBatch(List<_UploadEntry> entriesToUpload) async {
+    if (entriesToUpload.isEmpty || _batchRequirementId == null) return;
+    setState(() => _isUploading = true);
+
+    try {
+      final storage = const FlutterSecureStorage();
+      final token = await storage.read(key: 'jwt_token');
+      final dio = ApiConstants.createDio(BaseOptions(
+        headers: {'Authorization': 'Bearer $token'},
+      ));
+
+      final concurrency = _concurrencyLimit;
+      int nextIndex = 0;
+      final uploadedStudentIds = <int>{};
+
+      Future<void> worker() async {
+        while (mounted && nextIndex < entriesToUpload.length) {
+          final idx = nextIndex++;
+          final entry = entriesToUpload[idx];
+          final targetStudentId = entry.matchedStudentId;
+          if (targetStudentId == null) continue;
+
+          if (mounted) setState(() => entry.status = UploadStatus.uploading);
+
+          try {
+            final ext = entry.fileName.split('.').last;
+            final docType = _batchDocumentType ?? entry.selectedDocumentType ?? 'Document';
+            final newFileName = '$docType.$ext';
+
+            final formData = FormData.fromMap({
+              'studentId': targetStudentId,
+              'documentType': docType,
+              'requirementId': _batchRequirementId,
+              'originalFileName': entry.fileName,
+              if (entry.studentMatchSource != null) 'detectionMethod': entry.studentMatchSource,
+              'detectedConfidence': entry.confidence,
+              'document': await MultipartFile.fromFile(
+                entry.file.path,
+                filename: newFileName,
+              ),
+            });
+
+            await dio.post(
+              '/documents/upload',
+              data: formData,
+              onSendProgress: (sent, total) {
+                if (total > 0 && mounted) {
+                  setState(() => entry.progress = sent / total);
+                }
+              },
+            );
+
+            uploadedStudentIds.add(targetStudentId);
+            if (mounted) setState(() => entry.status = UploadStatus.done);
+          } on DioException catch (e) {
+            if (mounted) {
+              setState(() {
+                entry.status = UploadStatus.error;
+                entry.errorMessage =
+                    e.response?.data?['message'] ?? 'Upload failed';
+              });
+            }
+          } catch (_) {
+            if (mounted) {
+              setState(() {
+                entry.status = UploadStatus.error;
+                entry.errorMessage = 'Unexpected error';
+              });
+            }
+          }
+        }
+      }
+
+      final workerCount = entriesToUpload.length < concurrency ? entriesToUpload.length : concurrency;
+      await Future.wait(List.generate(workerCount, (_) => worker()));
+
+      if (mounted) {
+        if (uploadedStudentIds.isNotEmpty) {
+          ref.invalidate(documentPageProvider);
+          ref.invalidate(foldersProvider);
+          ref.invalidate(studentFoldersProvider);
+          for (final sid in uploadedStudentIds) {
+            ref.invalidate(missingRequirementsProvider(sid));
+            ref.invalidate(studentDocumentsProvider(sid));
+            ref.invalidate(studentDetailProvider(sid));
+            ref.invalidate(studentActivitiesProvider(sid));
+          }
+          widget.onUploadSuccess?.call();
+        }
+        setState(() => _isUploading = false);
+      }
+    } catch (_) {
+      if (mounted) setState(() => _isUploading = false);
+    }
+  }
+
   Future<void> _startUpload() async {
+    if (_isBatchByTypeMode) {
+      if (_batchRequirementId == null) {
+        showErrorDialog(context, 'Missing Document Type', 'Please select a document type for this batch.');
+        return;
+      }
+      final ready = _entries
+          .where((e) => e.status == UploadStatus.pending && e.matchedStudentId != null)
+          .toList();
+      if (ready.isEmpty) {
+        showErrorDialog(
+          context,
+          'No Matched Students',
+          'Please match at least one file to a student before uploading.',
+        );
+        return;
+      }
+      await _uploadEntriesBatch(ready);
+      return;
+    }
+
     final lrn = _lrnController.text.trim();
     if (lrn.isEmpty || lrn.length != 12) {
       showErrorDialog(context, 'Invalid LRN', 'A valid 12-digit LRN is required.');
@@ -1423,12 +1649,258 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (widget.prefilledStudentId == null) _buildUploadModeToggle(isDark),
           requirementsAsync.when(
-            loading: () => _buildStudentSelectorSection([], isDark),
-            error: (_, _) => _buildStudentSelectorSection([], isDark),
-            data: (reqs) => _buildStudentSelectorSection(reqs, isDark),
+            loading: () => _isBatchByTypeMode
+                ? _buildBatchTypeSelectorSection([], isDark)
+                : _buildStudentSelectorSection([], isDark),
+            error: (_, _) => _isBatchByTypeMode
+                ? _buildBatchTypeSelectorSection([], isDark)
+                : _buildStudentSelectorSection([], isDark),
+            data: (reqs) => _isBatchByTypeMode
+                ? _buildBatchTypeSelectorSection(reqs, isDark)
+                : _buildStudentSelectorSection(reqs, isDark),
           ),
           dropArea,
+        ],
+      ),
+    );
+  }
+
+  Widget _buildUploadModeToggle(bool isDark) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkSurface2 : Colors.grey.shade100,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: GestureDetector(
+              onTap: () {
+                if (_isBatchByTypeMode) {
+                  setState(() => _isBatchByTypeMode = false);
+                }
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
+                decoration: BoxDecoration(
+                  color: !_isBatchByTypeMode
+                      ? AppColors.primaryGreen
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(7),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.person_outline_rounded,
+                      size: 16,
+                      color: !_isBatchByTypeMode
+                          ? Colors.white
+                          : (isDark ? AppColors.darkTextSecondary : AppColors.textSecondary),
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        'Single Student',
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: !_isBatchByTypeMode
+                              ? Colors.white
+                              : (isDark ? AppColors.darkTextSecondary : AppColors.textSecondary),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: GestureDetector(
+              onTap: () {
+                if (!_isBatchByTypeMode) {
+                  setState(() => _isBatchByTypeMode = true);
+                }
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
+                decoration: BoxDecoration(
+                  color: _isBatchByTypeMode
+                      ? AppColors.primaryGreen
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(7),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.auto_awesome_motion_rounded,
+                      size: 16,
+                      color: _isBatchByTypeMode
+                          ? Colors.white
+                          : (isDark ? AppColors.darkTextSecondary : AppColors.textSecondary),
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        '1 Type → Auto-Match',
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: _isBatchByTypeMode
+                              ? Colors.white
+                              : (isDark ? AppColors.darkTextSecondary : AppColors.textSecondary),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBatchTypeSelectorSection(List<dynamic> requirements, bool isDark) {
+    final enabledReqs = requirements
+        .where((r) => r is DocumentRequirementModel ? r.isEnabled : true)
+        .toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        DropdownButtonFormField<int>(
+          initialValue: _batchRequirementId,
+          isExpanded: true,
+          decoration: InputDecoration(
+            labelText: 'Select Document Type for Entire Batch',
+            prefixIcon: const Icon(Icons.description_outlined, size: 20),
+            filled: true,
+            fillColor: isDark ? AppColors.darkSurface2 : Colors.grey.shade50,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          ),
+          items: enabledReqs.map((r) {
+            final id = r.id as int;
+            final name = r.name as String;
+            final cat = (r is DocumentRequirementModel && r.category.isNotEmpty)
+                ? '${r.category} · '
+                : '';
+            return DropdownMenuItem<int>(
+              value: id,
+              child: Text(
+                '$cat$name',
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 13),
+              ),
+            );
+          }).toList(),
+          onChanged: (val) {
+            if (val == null) return;
+            final req = enabledReqs.cast<dynamic>().firstWhere(
+                  (r) => r.id == val,
+                  orElse: () => null,
+                );
+            setState(() {
+              _batchRequirementId = val;
+              _batchDocumentType = req?.name as String?;
+            });
+          },
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Icon(
+              Icons.info_outline_rounded,
+              size: 14,
+              color: AppColors.primaryGreen,
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                'Name files with LRN or Student Name (e.g. 109283746512.pdf or Dela_Cruz_Juan.pdf). Queue limit: $_queueLimit files · $_concurrencyLimit workers.',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+      ],
+    );
+  }
+
+  Widget _buildBatchSummaryHeader(bool isDark) {
+    final matchedCount = _entries.where((e) => e.studentMatchStatus == 'matched').length;
+    final ambiguousCount = _entries.where((e) => e.studentMatchStatus == 'ambiguous').length;
+    final unmatchedCount = _entries.where((e) => e.studentMatchStatus == 'unmatched' && !e.isIdentifying).length;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.primaryGreen.withValues(alpha: isDark ? 0.12 : 0.06),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: AppColors.primaryGreen.withValues(alpha: 0.3),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.auto_awesome_motion_rounded, size: 18, color: AppColors.primaryGreen),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Batch Type: ${_batchDocumentType ?? "Not selected"}',
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.primaryGreen,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              Text(
+                '${_entries.length}/$_queueLimit queued',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 10,
+            runSpacing: 4,
+            children: [
+              Text('✓ $matchedCount matched', style: const TextStyle(fontSize: 11.5, color: Colors.green, fontWeight: FontWeight.w600)),
+              if (ambiguousCount > 0)
+                Text('? $ambiguousCount ambiguous', style: const TextStyle(fontSize: 11.5, color: Colors.orange, fontWeight: FontWeight.w600)),
+              if (unmatchedCount > 0)
+                Text('! $unmatchedCount unmatched', style: const TextStyle(fontSize: 11.5, color: Colors.red, fontWeight: FontWeight.w600)),
+            ],
+          ),
         ],
       ),
     );
@@ -1459,7 +1931,10 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _buildStudentSelectorSection(requirements, isDark),
+                  if (_isBatchByTypeMode)
+                    _buildBatchSummaryHeader(isDark)
+                  else
+                    _buildStudentSelectorSection(requirements, isDark),
                   ..._entries.asMap().entries.map((entry) {
                     final idx = entry.key;
                     final item = entry.value;
@@ -1830,15 +2305,20 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
 
           // Document detection panel + requirement dropdown (pending state only)
           if (!isDone && !isError && !isUploading) ...[
-            if (item.hasIdentified || item.isIdentifying) ...[
+            if (_isBatchByTypeMode) ...[
               const SizedBox(height: 10),
-              _buildDetectionPanel(item, requirements, isDark),
-            ],
-            const SizedBox(height: 10),
-            _buildRequirementDropdown(idx, item, requirements),
-            if (linkedTemplate != null) ...[
-              const SizedBox(height: 8),
-              _buildTemplateBanner(linkedTemplate, isDark),
+              _buildBatchStudentMatchPanel(item, isDark),
+            ] else ...[
+              if (item.hasIdentified || item.isIdentifying) ...[
+                const SizedBox(height: 10),
+                _buildDetectionPanel(item, requirements, isDark),
+              ],
+              const SizedBox(height: 10),
+              _buildRequirementDropdown(idx, item, requirements),
+              if (linkedTemplate != null) ...[
+                const SizedBox(height: 8),
+                _buildTemplateBanner(linkedTemplate, isDark),
+              ],
             ],
           ],
         ],
@@ -1855,6 +2335,302 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
       default:
         return 'Filename';
     }
+  }
+
+  String _matchSourceLabel(String? source) {
+    switch (source) {
+      case 'filename_lrn':
+        return 'LRN in filename';
+      case 'filename_name':
+        return 'Name in filename';
+      case 'ocr_lrn':
+        return 'LRN in document';
+      case 'ocr_name':
+        return 'Name in document';
+      case 'manual':
+        return 'Selected manually';
+      default:
+        return 'Matched';
+    }
+  }
+
+  Future<void> _pickStudentForEntry(_UploadEntry entry) async {
+    final searchCtrl = TextEditingController();
+    List<Map<String, dynamic>> results = [];
+    bool loading = false;
+    bool initialized = false;
+
+    Future<void> runSearch(String query, StateSetter setDlgState) async {
+      setDlgState(() => loading = true);
+      try {
+        final storage = const FlutterSecureStorage();
+        final token = await storage.read(key: 'jwt_token');
+        final dio = ApiConstants.createDio(BaseOptions(
+          headers: {'Authorization': 'Bearer $token'},
+        ));
+        final res = await dio.get('/students', queryParameters: {
+          if (query.trim().isNotEmpty) 'search': query.trim(),
+          'limit': 15,
+        });
+        final list = (res.data['students'] as List<dynamic>? ?? [])
+            .whereType<Map<String, dynamic>>()
+            .toList();
+        setDlgState(() {
+          results = list;
+          loading = false;
+        });
+      } catch (_) {
+        setDlgState(() => loading = false);
+      }
+    }
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) {
+          if (!initialized) {
+            initialized = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              runSearch('', setDlgState);
+            });
+          }
+          return AlertDialog(
+            title: Text(
+              'Assign Student · ${entry.fileName}',
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+              overflow: TextOverflow.ellipsis,
+            ),
+            content: SizedBox(
+              width: 420,
+              height: 360,
+              child: Column(
+                children: [
+                  TextField(
+                    controller: searchCtrl,
+                    decoration: InputDecoration(
+                      hintText: 'Search by LRN or student name...',
+                      prefixIcon: const Icon(Icons.search, size: 18),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    ),
+                    onChanged: (v) => runSearch(v, setDlgState),
+                  ),
+                  const SizedBox(height: 10),
+                  Expanded(
+                    child: loading
+                        ? const Center(child: CircularProgressIndicator(color: AppColors.primaryGreen))
+                        : results.isEmpty
+                            ? const Center(child: Text('No matching students found.'))
+                            : ListView.separated(
+                                itemCount: results.length,
+                                separatorBuilder: (_, _) => const Divider(height: 1),
+                                itemBuilder: (_, i) {
+                                  final s = results[i];
+                                  final name = '${s['first_name'] ?? ''} ${s['last_name'] ?? ''}'.trim();
+                                  final lrn = (s['lrn'] ?? '').toString();
+                                  return ListTile(
+                                    dense: true,
+                                    title: Text(name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                                    subtitle: Text('LRN: $lrn', style: const TextStyle(fontSize: 11.5)),
+                                    onTap: () {
+                                      setState(() {
+                                        entry.matchedStudentId = s['id'] as int;
+                                        entry.matchedStudentLrn = lrn;
+                                        entry.matchedStudentName = name;
+                                        entry.studentMatchStatus = 'matched';
+                                        entry.studentMatchSource = 'manual';
+                                      });
+                                      Navigator.of(ctx).pop();
+                                    },
+                                  );
+                                },
+                              ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('CLOSE'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    searchCtrl.dispose();
+  }
+
+  Widget _buildBatchStudentMatchPanel(_UploadEntry item, bool isDark) {
+    if (item.isIdentifying) {
+      return Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: isDark ? AppColors.darkSurface2 : Colors.grey.shade50,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+          ),
+        ),
+        child: Row(
+          children: [
+            const SizedBox(
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primaryGreen),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Matching student from filename / content...',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (item.studentMatchStatus == 'matched' && item.matchedStudentId != null) {
+      return Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: AppColors.primaryGreen.withValues(alpha: isDark ? 0.14 : 0.06),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: AppColors.primaryGreen.withValues(alpha: 0.35)),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.person_pin_circle_outlined, size: 18, color: AppColors.primaryGreen),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.matchedStudentName ?? 'Student #${item.matchedStudentId}',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(
+                    'LRN: ${item.matchedStudentLrn ?? "—"} · ${_matchSourceLabel(item.studentMatchSource)}',
+                    style: const TextStyle(fontSize: 11, color: AppColors.primaryGreen, fontWeight: FontWeight.w500),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+            TextButton(
+              onPressed: () => _pickStudentForEntry(item),
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: const Text('Change', style: TextStyle(fontSize: 11.5)),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (item.studentMatchStatus == 'ambiguous' && item.studentCandidates.isNotEmpty) {
+      return Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: Colors.orange.withValues(alpha: isDark ? 0.14 : 0.06),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: Colors.orange.withValues(alpha: 0.4)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.help_outline_rounded, size: 16, color: Colors.orange),
+                const SizedBox(width: 6),
+                const Expanded(
+                  child: Text(
+                    'Multiple students matched — pick the correct student:',
+                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Colors.orange),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => _pickStudentForEntry(item),
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: const Text('Search', style: TextStyle(fontSize: 11.5)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: item.studentCandidates.map((c) {
+                final fullName = (c['fullName'] ?? '').toString();
+                final lrn = (c['lrn'] ?? '').toString();
+                return ActionChip(
+                  label: Text('$fullName ($lrn)', style: const TextStyle(fontSize: 11)),
+                  onPressed: () {
+                    setState(() {
+                      item.matchedStudentId = c['id'] as int;
+                      item.matchedStudentLrn = lrn;
+                      item.matchedStudentName = fullName;
+                      item.studentMatchStatus = 'matched';
+                      item.studentMatchSource = 'manual';
+                    });
+                  },
+                );
+              }).toList(),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: Colors.red.withValues(alpha: isDark ? 0.12 : 0.05),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.red.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.person_search_outlined, size: 18, color: Colors.red),
+          const SizedBox(width: 8),
+          const Expanded(
+            child: Text(
+              'No student matched from filename or content',
+              style: TextStyle(fontSize: 12, color: Colors.red, fontWeight: FontWeight.w500),
+            ),
+          ),
+          OutlinedButton(
+            onPressed: () => _pickStudentForEntry(item),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.primaryGreen,
+              side: const BorderSide(color: AppColors.primaryGreen),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: const Text('Select Student', style: TextStyle(fontSize: 11.5)),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildDetectionPanel(
@@ -2697,11 +3473,22 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
                           fontWeight: FontWeight.bold)),
                 ),
                 SizedBox(
-                  width: isSmall ? double.infinity : 200,
+                  width: isSmall ? double.infinity : 220,
                   child: PrimaryButton(
-                    label: pendingCnt > 1
-                        ? 'UPLOAD $pendingCnt FILES'
-                        : 'UPLOAD',
+                    label: _isBatchByTypeMode
+                        ? (() {
+                            final matchedPending = _entries
+                                .where((e) =>
+                                    e.status == UploadStatus.pending &&
+                                    e.matchedStudentId != null)
+                                .length;
+                            return matchedPending > 0
+                                ? 'SAVE MATCHED ($matchedPending)'
+                                : 'SAVE MATCHED';
+                          })()
+                        : (pendingCnt > 1
+                            ? 'UPLOAD $pendingCnt FILES'
+                            : 'UPLOAD'),
                     isLoading: _isUploading,
                     onPressed:
                         _entries.isEmpty || _isUploading ? null : () => _startUpload(),

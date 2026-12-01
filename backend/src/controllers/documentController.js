@@ -1770,6 +1770,7 @@ exports.identifyDocument = async (req, res) => {
         }
         const studentId = req.body.studentId ? parseInt(req.body.studentId, 10) : null;
         const lrn = req.body.lrn ? String(req.body.lrn).trim() : null;
+        const skipTypeDetection = req.body.skipTypeDetection === 'true' || req.body.skipTypeDetection === true;
 
         const result = await documentIdentificationService.identifyDocument({
             filePath: file.path,
@@ -1778,6 +1779,7 @@ exports.identifyDocument = async (req, res) => {
             fileSize: file.size || 0,
             studentId: !isNaN(studentId) ? studentId : null,
             lrn,
+            skipTypeDetection,
         });
 
         res.json({ success: true, ...result });

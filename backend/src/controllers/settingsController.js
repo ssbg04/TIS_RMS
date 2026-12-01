@@ -12,6 +12,9 @@ exports.getSettings = (req, res) => {
             enrollment_grace_period_days: '30',
             remind_teachers_due_date_enabled: 'false',
             remind_teachers_due_date_days: '3',
+            upload_queue_limit: '30',
+            upload_concurrency_limit: '2',
+            upload_auto_save_exact: 'false',
             cloudflare_tunnel_enabled: process.env.CLOUDFLARE_TUNNEL_ENABLED !== 'false' ? 'true' : 'false'
         };
         for (const row of rows) {

@@ -79,6 +79,7 @@ enum SettingsCategory {
   profile,
   autoEnroll,
   reminders,
+  uploadQueue,
   appearance,
   about,
 }
@@ -758,6 +759,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               category: SettingsCategory.reminders,
               isDark: isDark,
             ),
+            _buildSidebarNavItem(
+              icon: Icons.queue_outlined,
+              title: 'Upload & Queue',
+              category: SettingsCategory.uploadQueue,
+              isDark: isDark,
+            ),
             _buildSidebarActionTile(
               icon: Icons.folder_copy_outlined,
               title: 'Document Requirements',
@@ -987,6 +994,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           icon: Icons.mark_email_read_outlined,
           child: _buildTeacherRemindersSection(isDark),
         );
+      case SettingsCategory.uploadQueue:
+        return _buildSectionCard(
+          title: 'Batch Upload & Queue Limit',
+          subtitle: 'Configure max queued documents and worker concurrency for DepEd hardware.',
+          icon: Icons.queue_outlined,
+          child: _buildUploadQueueSection(isDark),
+        );
       case SettingsCategory.appearance:
         return _buildSectionCard(
           title: 'Appearance & Feedback',
@@ -1077,6 +1091,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 title: 'Remind Teachers',
                 subtitle: 'Teacher deadline email reminders',
                 onTap: () => _openSubpage(context, SettingsCategory.reminders, user),
+                isDark: isDark,
+              ),
+              _buildMobileTileDivider(isDark),
+              _buildMobileTile(
+                icon: Icons.queue_outlined,
+                title: 'Upload & Queue',
+                subtitle: 'Batch queue limit & concurrency',
+                onTap: () => _openSubpage(context, SettingsCategory.uploadQueue, user),
                 isDark: isDark,
               ),
             ], isDark),
@@ -1343,6 +1365,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         subtitle = 'Teacher deadline email reminders';
         icon = Icons.mark_email_read_outlined;
         builder = (isDark) => _buildTeacherRemindersSection(isDark);
+        break;
+      case SettingsCategory.uploadQueue:
+        title = 'Upload & Queue';
+        subtitle = 'Batch queue limit & concurrency';
+        icon = Icons.queue_outlined;
+        builder = (isDark) => _buildUploadQueueSection(isDark);
         break;
       case SettingsCategory.appearance:
         title = 'Appearance & Feedback';
@@ -2141,6 +2169,203 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             );
           },
         );
+  }
+
+  Widget _buildUploadQueueSection(bool isDark) {
+    return Consumer(
+      builder: (context, ref, _) {
+        final sysSettingsAsync = ref.watch(systemSettingsProvider);
+        final settingsMap = sysSettingsAsync.asData?.value ?? {};
+        final queueLimit =
+            int.tryParse(settingsMap['upload_queue_limit'] ?? '30') ?? 30;
+        final concurrencyLimit =
+            int.tryParse(settingsMap['upload_concurrency_limit'] ?? '2') ?? 2;
+        final autoSaveExact =
+            (settingsMap['upload_auto_save_exact'] ?? 'false') == 'true';
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.primaryGreen.withValues(alpha: 0.06),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: AppColors.primaryGreen.withValues(alpha: 0.2),
+                ),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    Icons.memory_rounded,
+                    size: 16,
+                    color: AppColors.primaryGreen,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Recommended for DepEd DCP units (4–8 GB RAM): Queue Limit 30 files and 2 Concurrent Workers to prevent OCR memory spikes and SQLite write locks.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: isDark ? AppColors.darkTextPrimary : AppColors.primaryGreen,
+                        height: 1.4,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSizes.p16),
+            Text(
+              'Batch Upload Queue Limit',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Maximum number of documents that can be queued in one batch upload:',
+              style: TextStyle(
+                fontSize: 12,
+                color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade600,
+              ),
+            ),
+            const SizedBox(height: AppSizes.p12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [10, 20, 30, 50, 100].map((limit) {
+                final isSelected = queueLimit == limit;
+                return ChoiceChip(
+                  label: Text(
+                    limit == 30 ? '$limit Files (Recommended)' : '$limit Files',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+                      color: isSelected
+                          ? Colors.white
+                          : (isDark ? AppColors.darkTextPrimary : AppColors.textPrimary),
+                    ),
+                  ),
+                  selected: isSelected,
+                  selectedColor: AppColors.primaryGreen,
+                  backgroundColor: isDark ? AppColors.darkSurface2 : Colors.grey.shade100,
+                  showCheckmark: false,
+                  onSelected: (_) {
+                    ref
+                        .read(systemSettingsProvider.notifier)
+                        .updateSetting('upload_queue_limit', limit.toString());
+                  },
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: AppSizes.p20),
+            Text(
+              'Concurrent Processing Workers',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'How many files are identified/uploaded at the same time:',
+              style: TextStyle(
+                fontSize: 12,
+                color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade600,
+              ),
+            ),
+            const SizedBox(height: AppSizes.p12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                (1, '1 Worker (4GB RAM Safe)'),
+                (2, '2 Workers (Recommended)'),
+                (3, '3 Workers (Fast PC)'),
+              ].map((item) {
+                final workers = item.$1;
+                final label = item.$2;
+                final isSelected = concurrencyLimit == workers;
+                return ChoiceChip(
+                  label: Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+                      color: isSelected
+                          ? Colors.white
+                          : (isDark ? AppColors.darkTextPrimary : AppColors.textPrimary),
+                    ),
+                  ),
+                  selected: isSelected,
+                  selectedColor: AppColors.primaryGreen,
+                  backgroundColor: isDark ? AppColors.darkSurface2 : Colors.grey.shade100,
+                  showCheckmark: false,
+                  onSelected: (_) {
+                    ref
+                        .read(systemSettingsProvider.notifier)
+                        .updateSetting('upload_concurrency_limit', workers.toString());
+                  },
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: AppSizes.p16),
+            Divider(color: isDark ? AppColors.darkBorder : Colors.grey.shade200),
+            const SizedBox(height: AppSizes.p12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                const Icon(
+                  Icons.bolt_rounded,
+                  color: AppColors.primaryGreen,
+                  size: 22,
+                ),
+                const SizedBox(width: AppSizes.p12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Auto-Save Exact Student Matches',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: Theme.of(context).colorScheme.onSurface,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Automatically upload & save files in Single-Type Batch mode when LRN or unique full name matches 100%',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Switch(
+                  value: autoSaveExact,
+                  activeThumbColor: AppColors.primaryGreen,
+                  onChanged: (val) {
+                    ref
+                        .read(systemSettingsProvider.notifier)
+                        .updateSetting('upload_auto_save_exact', val ? 'true' : 'false');
+                  },
+                ),
+              ],
+            ),
+          ],
+        );
+      },
+    );
   }
 
   Widget _buildAppearanceSection(bool isDark) {

@@ -507,6 +507,198 @@ function verifyStudentIdentity({ text, originalFilename, studentId, lrn }) {
     };
 }
 
+const FILENAME_NOISE_WORDS = new Set([
+    'sf9', 'sf10', 'sf', 'form', '137', '138', 'psa', 'nso', 'birth', 'certificate',
+    'live', 'good', 'moral', 'character', 'gmc', 'medical', 'med', 'health',
+    '2x2', 'photo', 'picture', 'id', 'card', 'report', 'permanent', 'record',
+    'copy', 'scanned', 'scan', 'final', 'signed', 'doc', 'document', 'page',
+    'jhs', 'shs', 'school', 'student', 'learner', 'file',
+]);
+
+function formatStudentMatchItem(s) {
+    const fullName = [s.first_name, s.middle_name, s.last_name].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+    return {
+        id: s.id,
+        lrn: s.lrn,
+        firstName: s.first_name,
+        middleName: s.middle_name || null,
+        lastName: s.last_name,
+        fullName,
+        status: s.status || 'active',
+    };
+}
+
+function matchStudentsByTokens(tokens, students) {
+    if (!tokens || tokens.length < 2) return [];
+    const tokenSet = new Set(tokens);
+    const matches = [];
+
+    for (const student of students) {
+        const firstTokens = normalizeText(student.first_name).split(' ').filter(t => t.length >= 2);
+        const lastTokens = normalizeText(student.last_name).split(' ').filter(t => t.length >= 2);
+        if (firstTokens.length === 0 || lastTokens.length === 0) continue;
+
+        const allFirstMatch = firstTokens.every(t => tokenSet.has(t));
+        const allLastMatch = lastTokens.every(t => tokenSet.has(t));
+        if (allFirstMatch && allLastMatch) {
+            matches.push(student);
+        }
+    }
+    return matches;
+}
+
+function resolveStudentFromDocument({ text = '', originalFilename = '' }) {
+    // 1. Filename 12-digit LRN (fastest, 100% deterministic)
+    const fileLrnMatch = originalFilename ? originalFilename.match(/\b(\d{12})\b/) : null;
+    if (fileLrnMatch) {
+        const student = db.prepare(
+            'SELECT id, lrn, first_name, middle_name, last_name, status FROM students WHERE lrn = ?'
+        ).get(fileLrnMatch[1]);
+        if (student) {
+            const formatted = formatStudentMatchItem(student);
+            return {
+                matchStatus: 'matched',
+                matchSource: 'filename_lrn',
+                confidence: 100,
+                detectedLrn: student.lrn,
+                detectedStudentName: formatted.fullName,
+                matchedStudent: formatted,
+                candidates: [],
+                message: `Matched by LRN in filename (${student.lrn})`,
+            };
+        }
+    }
+
+    // 2. Filename student name match (strip extension, LRN, and document keywords)
+    const baseName = stripExtension(originalFilename);
+    const cleanedTokens = normalizeText(baseName)
+        .split(' ')
+        .filter(t => t.length >= 2 && !/^\d{12}$/.test(t) && !FILENAME_NOISE_WORDS.has(t));
+
+    let allStudents = null;
+    const getStudents = () => {
+        if (!allStudents) {
+            allStudents = db.prepare(
+                "SELECT id, lrn, first_name, middle_name, last_name, status FROM students WHERE COALESCE(status, 'active') != 'archived'"
+            ).all();
+        }
+        return allStudents;
+    };
+
+    if (cleanedTokens.length >= 2) {
+        const nameMatches = matchStudentsByTokens(cleanedTokens, getStudents());
+        if (nameMatches.length === 1) {
+            const formatted = formatStudentMatchItem(nameMatches[0]);
+            return {
+                matchStatus: 'matched',
+                matchSource: 'filename_name',
+                confidence: 94,
+                detectedLrn: formatted.lrn,
+                detectedStudentName: formatted.fullName,
+                matchedStudent: formatted,
+                candidates: [],
+                message: `Matched by student name in filename (${formatted.fullName})`,
+            };
+        }
+        if (nameMatches.length > 1) {
+            return {
+                matchStatus: 'ambiguous',
+                matchSource: 'filename_name',
+                confidence: 70,
+                detectedLrn: null,
+                detectedStudentName: cleanedTokens.join(' '),
+                matchedStudent: null,
+                candidates: nameMatches.slice(0, 5).map(formatStudentMatchItem),
+                message: `Multiple students (${nameMatches.length}) match name in filename`,
+            };
+        }
+    }
+
+    // 3. OCR / PDF embedded text LRN
+    if (text && text.trim().length > 0) {
+        const parsed = ocrParser.parseSF9(text);
+        const textLrn = (parsed.lrn && /^\d{12}$/.test(parsed.lrn))
+            ? parsed.lrn
+            : (text.match(/\b(\d{12})\b/)?.[1] || '');
+
+        if (textLrn) {
+            const student = db.prepare(
+                'SELECT id, lrn, first_name, middle_name, last_name, status FROM students WHERE lrn = ?'
+            ).get(textLrn);
+            if (student) {
+                const formatted = formatStudentMatchItem(student);
+                return {
+                    matchStatus: 'matched',
+                    matchSource: 'ocr_lrn',
+                    confidence: 98,
+                    detectedLrn: student.lrn,
+                    detectedStudentName: formatted.fullName,
+                    matchedStudent: formatted,
+                    candidates: [],
+                    message: `Matched by LRN in document (${student.lrn})`,
+                };
+            }
+        }
+
+        // 4. OCR / PDF text student name
+        const normText = normalizeText(text);
+        const parsedNameTokens = normalizeText([parsed.firstName, parsed.lastName].filter(Boolean).join(' '))
+            .split(' ')
+            .filter(t => t.length >= 2);
+
+        let textMatches = parsedNameTokens.length >= 2
+            ? matchStudentsByTokens(parsedNameTokens, getStudents())
+            : [];
+
+        if (textMatches.length === 0 && normText.length > 0) {
+            textMatches = getStudents().filter((s) => {
+                const first = normalizeText(s.first_name);
+                const last = normalizeText(s.last_name);
+                return first.length >= 2 && last.length >= 2 &&
+                    new RegExp(`\\b${first.replace(/\s+/g, '\\s+')}\\b`, 'i').test(normText) &&
+                    new RegExp(`\\b${last.replace(/\s+/g, '\\s+')}\\b`, 'i').test(normText);
+            });
+        }
+
+        if (textMatches.length === 1) {
+            const formatted = formatStudentMatchItem(textMatches[0]);
+            return {
+                matchStatus: 'matched',
+                matchSource: 'ocr_name',
+                confidence: 88,
+                detectedLrn: formatted.lrn,
+                detectedStudentName: formatted.fullName,
+                matchedStudent: formatted,
+                candidates: [],
+                message: `Matched by name in document (${formatted.fullName})`,
+            };
+        }
+        if (textMatches.length > 1) {
+            return {
+                matchStatus: 'ambiguous',
+                matchSource: 'ocr_name',
+                confidence: 65,
+                detectedLrn: null,
+                detectedStudentName: null,
+                matchedStudent: null,
+                candidates: textMatches.slice(0, 5).map(formatStudentMatchItem),
+                message: `Multiple students (${textMatches.length}) match name in document`,
+            };
+        }
+    }
+
+    return {
+        matchStatus: 'unmatched',
+        matchSource: 'none',
+        confidence: 0,
+        detectedLrn: fileLrnMatch ? fileLrnMatch[1] : null,
+        detectedStudentName: null,
+        matchedStudent: null,
+        candidates: [],
+        message: 'Could not identify student from filename or document content',
+    };
+}
+
 /**
  * Hybrid document identification pipeline:
  * 1. Filename normalization & alias matching
@@ -522,8 +714,74 @@ exports.identifyDocument = async ({
     fileSize = 0,
     studentId = null,
     lrn = null,
+    skipTypeDetection = false,
 }) => {
     const ext = path.extname(originalFilename || filePath || '').toLowerCase();
+    const isPdf = ext === '.pdf' || mimeType === 'application/pdf';
+    const isImage = ['.jpg', '.jpeg', '.png', '.webp', '.bmp'].includes(ext) || mimeType.startsWith('image/');
+    const isSpreadsheet = ['.xlsx', '.xls', '.csv'].includes(ext);
+
+    // Fast path for Single-Type Multi-Student batch mode:
+    // If filename already identifies a unique student, skip Ghostscript & Tesseract completely.
+    if (skipTypeDetection) {
+        let studentMatch = resolveStudentFromDocument({ text: '', originalFilename });
+        let extractedText = '';
+        let detectionMethod = 'filename';
+
+        if (studentMatch.matchStatus !== 'matched' && filePath && fs.existsSync(filePath)) {
+            if (isPdf) {
+                const pdfText = await extractPdfEmbeddedText(filePath);
+                if (pdfText.replace(/\s+/g, '').length >= 30) {
+                    extractedText = pdfText;
+                    detectionMethod = 'pdf_text';
+                }
+            } else if (isSpreadsheet) {
+                try {
+                    extractedText = await ocrParser.extractTextFromFile(filePath, originalFilename, mimeType);
+                    detectionMethod = 'pdf_text';
+                } catch (_) {}
+            }
+
+            if (extractedText.length < 30 && (isPdf || isImage)) {
+                try {
+                    extractedText = (await ocrParser.extractTextFromFile(filePath, originalFilename, mimeType)) || '';
+                    detectionMethod = 'ocr';
+                } catch (ocrErr) {
+                    console.warn('[DocumentIdentification] Batch OCR fallback failed:', ocrErr.message);
+                }
+            }
+
+            if (extractedText.length > 0) {
+                studentMatch = resolveStudentFromDocument({ text: extractedText, originalFilename });
+            }
+        }
+
+        return {
+            filename: originalFilename,
+            extension: ext.replace('.', ''),
+            fileSize,
+            detectionMethod,
+            requirementId: null,
+            requirementName: null,
+            requirementRawName: null,
+            requirementCategory: null,
+            confidence: studentMatch.confidence,
+            confidenceLevel: toConfidenceLevel(studentMatch.confidence),
+            autoSelectRecommended: false,
+            requiresConfirmation: studentMatch.matchStatus === 'ambiguous',
+            identity: {
+                status: studentMatch.matchStatus === 'matched' ? 'matched_unselected' : 'not_checked',
+                detectedLrn: studentMatch.detectedLrn,
+                detectedStudentName: studentMatch.detectedStudentName,
+                suggestedStudentId: studentMatch.matchedStudent?.id || null,
+                suggestedStudentLrn: studentMatch.matchedStudent?.lrn || null,
+                suggestedStudentName: studentMatch.matchedStudent?.fullName || null,
+                message: studentMatch.message,
+            },
+            studentMatch,
+        };
+    }
+
     const allowedCategories = getStudentGradeCategories(studentId);
     const { requirements, aliasesByReqId } = loadRequirementsAndAliases();
 
@@ -533,10 +791,6 @@ exports.identifyDocument = async ({
     let extractedText = '';
     let detectionMethod = 'filename';
     let finalClassification = filenameResult;
-
-    const isPdf = ext === '.pdf' || mimeType === 'application/pdf';
-    const isImage = ['.jpg', '.jpeg', '.png', '.webp', '.bmp'].includes(ext) || mimeType.startsWith('image/');
-    const isSpreadsheet = ['.xlsx', '.xls', '.csv'].includes(ext);
 
     // For PDFs/spreadsheets, always attempt fast embedded text extraction so we can verify student identity too
     if (isPdf && filePath && fs.existsSync(filePath)) {
@@ -580,6 +834,9 @@ exports.identifyDocument = async ({
         studentId,
         lrn,
     });
+    const studentMatch = !studentId && !lrn
+        ? resolveStudentFromDocument({ text: extractedText, originalFilename })
+        : null;
 
     const req = finalClassification.requirement;
     const confidence = finalClassification.confidence || 0;
@@ -599,6 +856,7 @@ exports.identifyDocument = async ({
         autoSelectRecommended: confidenceLevel === 'high',
         requiresConfirmation: confidenceLevel === 'medium',
         identity,
+        studentMatch,
     };
 };
 
