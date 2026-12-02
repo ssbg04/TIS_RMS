@@ -50,25 +50,36 @@ void showDocumentPreview({
 /// Embeddable document preview pane for side-by-side desktop inspection
 /// (e.g. inside the Student Profile split side sheet).
 class DocumentPreviewPane extends StatelessWidget {
-  final DocumentModel document;
+  final DocumentModel? document;
+  final File? localFile;
+  final String? localFileName;
+  final String? subtitle;
   final bool isArchive;
-  final VoidCallback onClose;
+  final VoidCallback? onClose;
   final VoidCallback? onExpandFullscreen;
   final VoidCallback? onDocumentMutated;
 
   const DocumentPreviewPane({
     super.key,
-    required this.document,
+    this.document,
+    this.localFile,
+    this.localFileName,
+    this.subtitle,
     this.isArchive = false,
-    required this.onClose,
+    this.onClose,
     this.onExpandFullscreen,
     this.onDocumentMutated,
-  });
+  }) : assert(
+         document != null || (localFile != null && localFileName != null),
+       );
 
   @override
   Widget build(BuildContext context) {
     return _DocumentPreviewDialog(
       document: document,
+      localFile: localFile,
+      localFileName: localFileName,
+      subtitle: subtitle,
       isArchive: isArchive,
       embedded: true,
       hideViewStudentAction: true,
@@ -86,6 +97,7 @@ class _DocumentPreviewDialog extends ConsumerStatefulWidget {
   final DocumentModel? document;
   final File? localFile;
   final String? localFileName;
+  final String? subtitle;
   final bool isArchive;
   final bool embedded;
   final bool hideViewStudentAction;
@@ -97,6 +109,7 @@ class _DocumentPreviewDialog extends ConsumerStatefulWidget {
     this.document,
     this.localFile,
     this.localFileName,
+    this.subtitle,
     this.isArchive = false,
     this.embedded = false,
     this.hideViewStudentAction = false,
@@ -704,6 +717,7 @@ class _DocumentPreviewDialogState
     }
 
     if (widget.embedded) {
+      final effectiveSubtitle = widget.subtitle ?? widget.document?.documentType;
       final embeddedDirect = directActions.take(3).toList();
       final embeddedMenu = [
         ...directActions.skip(3),
@@ -747,10 +761,10 @@ class _DocumentPreviewDialogState
                                 : AppColors.textPrimary,
                           ),
                         ),
-                        if (widget.document?.documentType != null &&
-                            widget.document!.documentType!.isNotEmpty)
+                        if (effectiveSubtitle != null &&
+                            effectiveSubtitle.isNotEmpty)
                           Text(
-                            widget.document!.documentType!,
+                            effectiveSubtitle,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -856,21 +870,22 @@ class _DocumentPreviewDialogState
                       padding: EdgeInsets.zero,
                       onPressed: widget.onExpandFullscreen,
                     ),
-                  IconButton(
-                    icon: Icon(
-                      Icons.close_rounded,
-                      size: 18,
-                      color: isDark
-                          ? AppColors.darkTextSecondary
-                          : AppColors.textSecondary,
+                  if (widget.onClose != null)
+                    IconButton(
+                      icon: Icon(
+                        Icons.close_rounded,
+                        size: 18,
+                        color: isDark
+                            ? AppColors.darkTextSecondary
+                            : AppColors.textSecondary,
+                      ),
+                      tooltip: 'Close Preview',
+                      visualDensity: VisualDensity.compact,
+                      constraints:
+                          const BoxConstraints(minWidth: 30, minHeight: 30),
+                      padding: EdgeInsets.zero,
+                      onPressed: widget.onClose,
                     ),
-                    tooltip: 'Close Preview',
-                    visualDensity: VisualDensity.compact,
-                    constraints:
-                        const BoxConstraints(minWidth: 30, minHeight: 30),
-                    padding: EdgeInsets.zero,
-                    onPressed: widget.onClose,
-                  ),
                 ],
               ),
             ),

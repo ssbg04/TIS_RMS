@@ -1,7 +1,13 @@
+import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show PathMetric;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:google_mlkit_document_scanner/google_mlkit_document_scanner.dart';
+import 'package:desktop_drop/desktop_drop.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_sizes.dart';
 import '../../../../domain/entities/setup_models.dart';
@@ -13,7 +19,6 @@ import '../../../providers/ocr_provider.dart';
 import '../../../providers/student_provider.dart';
 import '../../../providers/document_provider.dart';
 import '../../documents/widgets/document_preview_modal.dart';
-import '../../../shared/inputs/document_source_picker.dart';
 import 'ocr_enrollment_validation_modal.dart';
 import 'student_form_helpers.dart';
 import 'bulk_ocr_import_dialog.dart';
@@ -74,6 +79,23 @@ class _AddStudentModalState extends ConsumerState<AddStudentModal> {
   File? _ocrScannedFile;
   String? _ocrScannedDocType;
   bool _saveOcrDocumentToRecords = true;
+  bool _showOcrPreview = true;
+  double? _lastRequestedSheetWidth;
+
+  String get _scannedFileName {
+    final path = _ocrScannedFile?.path;
+    if (path == null || path.isEmpty) return 'Scanned Document';
+    return path.split(RegExp(r'[/\\]')).last;
+  }
+
+  void _syncSideSheetWidth(double? targetWidth) {
+    if (_lastRequestedSheetWidth == targetWidth) return;
+    _lastRequestedSheetWidth = targetWidth;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setAdaptiveSideSheetWidth(context, targetWidth);
+    });
+  }
 
   static const _extSuggestions = [
     'JR.',
@@ -362,6 +384,7 @@ class _AddStudentModalState extends ConsumerState<AddStudentModal> {
           _selectedDob = _parseFlexibleDob(ocrResult.dob);
         }
         _ocrScannedFile = file;
+        _showOcrPreview = true;
         _currentStep = 1;
       });
 
@@ -539,13 +562,12 @@ class _AddStudentModalState extends ConsumerState<AddStudentModal> {
   Widget _buildOcrStep() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     if (_isLoading) {
-      final scannedName = _ocrScannedFile?.path.split(RegExp(r'[/\\]')).last;
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: AppSizes.p12),
         child: OcrScanningAnimation(
           title: 'Scanning Student Document',
           subtitle: 'Automatically extracting student profile and enrollment records',
-          fileName: scannedName,
+          fileName: _ocrScannedFile != null ? _scannedFileName : null,
         ),
       );
     }
@@ -555,49 +577,14 @@ class _AddStudentModalState extends ConsumerState<AddStudentModal> {
       children: [
         if (_errorMessage != null) ...[
           ErrorBanner(message: _errorMessage!),
-          const SizedBox(height: AppSizes.p16),
+          const SizedBox(height: AppSizes.p12),
         ],
-        Container(
-          padding: const EdgeInsets.all(AppSizes.p12),
-          decoration: BoxDecoration(
-            color: AppColors.primaryGreen.withValues(alpha: 0.07),
-            borderRadius: BorderRadius.circular(AppSizes.radiusMedium),
-            border: Border.all(
-              color: AppColors.primaryGreen.withValues(alpha: 0.25),
-            ),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Icon(
-                Icons.auto_awesome,
-                size: 18,
-                color: AppColors.primaryGreen,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Pick a file — the document type (SF9 or SF10) will be '
-                  'detected automatically from the filename. If it cannot '
-                  'be detected, you will be asked to confirm.',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: isDark
-                        ? AppColors.darkTextSecondary
-                        : AppColors.textSecondary,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: AppSizes.p16),
-        DocumentSourcePicker(
+        _OcrDropzone(
           allowedExtensions: const ['pdf', 'jpg', 'png', 'jpeg', 'xlsx', 'xls', 'csv'],
           onFileSelected: _handleOcrScan,
           onError: (err) => setState(() => _errorMessage = err),
         ),
-        const SizedBox(height: AppSizes.p20),
+        const SizedBox(height: 14),
 
         // Divider with "OR"
         Row(
@@ -606,15 +593,16 @@ class _AddStudentModalState extends ConsumerState<AddStudentModal> {
               child: Divider(
                 color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
                 thickness: 1,
+                height: 1,
               ),
             ),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Text(
                 'OR',
                 style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
                   letterSpacing: 1.0,
                   color: isDark ? AppColors.darkTextMuted : Colors.grey.shade500,
                 ),
@@ -624,131 +612,156 @@ class _AddStudentModalState extends ConsumerState<AddStudentModal> {
               child: Divider(
                 color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
                 thickness: 1,
+                height: 1,
               ),
             ),
           ],
         ),
-        const SizedBox(height: AppSizes.p20),
+        const SizedBox(height: 14),
 
-        // Bulk Add Using CSV card
+        // Compact Bulk Add Students card
         Container(
           width: double.infinity,
           decoration: BoxDecoration(
             color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-            borderRadius: BorderRadius.circular(AppSizes.radiusLarge),
+            borderRadius: BorderRadius.circular(AppSizes.radiusMedium),
             border: Border.all(
-              color: isDark ? AppColors.darkBorder : AppColors.primaryGreen.withValues(alpha: 0.35),
-              width: 1.2,
+              color: isDark
+                  ? AppColors.darkBorder
+                  : AppColors.primaryGreen.withValues(alpha: 0.25),
+              width: 1,
             ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.04),
-                blurRadius: 10,
-                offset: const Offset(0, 3),
-              ),
-            ],
           ),
-          padding: const EdgeInsets.all(AppSizes.p20),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppColors.primaryGreen.withValues(alpha: 0.12),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.group_add_outlined,
-                  size: 32,
-                  color: AppColors.primaryGreen,
-                ),
-              ),
-              const SizedBox(height: AppSizes.p12),
-              Text(
-                'Bulk Student Import (CSV / OCR)',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'Import multiple students at once by typing or pasting CSV lines, or uploading a DepEd masterlist file with instant live validation.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  height: 1.4,
-                  color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
-                ),
-              ),
-              const SizedBox(height: AppSizes.p16),
-              SizedBox(
-                width: double.infinity,
-                child: Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: 12,
-                  runSpacing: 10,
-                  children: [
-                    ElevatedButton.icon(
-                      onPressed: () async {
-                        Navigator.of(context).pop();
-                        await Navigator.of(context).push<void>(
-                          MaterialPageRoute(
-                            builder: (_) => const BulkOcrImportDialog(
-                              initialInputTab: 1, // Open directly on CSV tab
-                            ),
-                          ),
-                        );
-                      },
-                      icon: const Icon(Icons.paste_rounded, size: 18),
-                      label: const Text(
-                        'Type / Paste CSV',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                      ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primaryGreen,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(AppSizes.radiusMedium),
-                        ),
-                        elevation: 0,
-                      ),
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: AppColors.primaryGreen.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(10),
                     ),
-                    OutlinedButton.icon(
-                      onPressed: () async {
-                        Navigator.of(context).pop();
-                        await Navigator.of(context).push<void>(
-                          MaterialPageRoute(
-                            builder: (_) => const BulkOcrImportDialog(
-                              initialInputTab: 0, // Open file batch import
-                            ),
+                    child: const Icon(
+                      Icons.group_add_outlined,
+                      size: 20,
+                      color: AppColors.primaryGreen,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Bulk Add Students',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: isDark
+                                ? AppColors.darkTextPrimary
+                                : AppColors.textPrimary,
                           ),
-                        );
-                      },
-                      icon: const Icon(Icons.file_upload_outlined, size: 18),
-                      label: const Text(
-                        'Browse Bulk Files',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: isDark ? Colors.white : AppColors.primaryGreen,
-                        side: const BorderSide(color: AppColors.primaryGreen, width: 1.2),
-                        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(AppSizes.radiusMedium),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Import multiple students via CSV or DepEd masterlist',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: isDark
+                                ? AppColors.darkTextSecondary
+                                : AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: 36,
+                      child: ElevatedButton.icon(
+                        onPressed: () async {
+                          Navigator.of(context).pop();
+                          await Navigator.of(context).push<void>(
+                            MaterialPageRoute(
+                              builder: (_) => const BulkOcrImportDialog(
+                                initialInputTab: 1, // Open directly on CSV tab
+                              ),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.paste_rounded, size: 15),
+                        label: const Text(
+                          'Paste CSV',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primaryGreen,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          shape: RoundedRectangleBorder(
+                            borderRadius:
+                                BorderRadius.circular(AppSizes.radiusMedium),
+                          ),
+                          elevation: 0,
                         ),
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: SizedBox(
+                      height: 36,
+                      child: OutlinedButton.icon(
+                        onPressed: () async {
+                          Navigator.of(context).pop();
+                          await Navigator.of(context).push<void>(
+                            MaterialPageRoute(
+                              builder: (_) => const BulkOcrImportDialog(
+                                initialInputTab: 0, // Open file batch import
+                              ),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.file_upload_outlined, size: 15),
+                        label: const Text(
+                          'Bulk Files',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor:
+                              isDark ? Colors.white : AppColors.primaryGreen,
+                          side: BorderSide(
+                            color: AppColors.primaryGreen.withValues(alpha: 0.55),
+                            width: 1,
+                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          shape: RoundedRectangleBorder(
+                            borderRadius:
+                                BorderRadius.circular(AppSizes.radiusMedium),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
         ),
-        const SizedBox(height: AppSizes.p24),
       ],
     );
   }
@@ -801,11 +814,18 @@ class _AddStudentModalState extends ConsumerState<AddStudentModal> {
                                   ),
                                   onPressed: () {
                                     if (_ocrScannedFile != null) {
-                                      showDocumentPreview(
-                                        context: context,
-                                        localFile: _ocrScannedFile!,
-                                        localFileName: _ocrScannedFile!.path.split('/').last,
-                                      );
+                                      final canSplit =
+                                          isInsideAdaptiveSideSheet(context) &&
+                                          MediaQuery.sizeOf(context).width >= 960;
+                                      if (canSplit && !_showOcrPreview) {
+                                        setState(() => _showOcrPreview = true);
+                                      } else {
+                                        showDocumentPreview(
+                                          context: context,
+                                          localFile: _ocrScannedFile!,
+                                          localFileName: _scannedFileName,
+                                        );
+                                      }
                                     }
                                   },
                                   icon: const Icon(Icons.visibility_outlined, size: 14),
@@ -1415,7 +1435,22 @@ class _AddStudentModalState extends ConsumerState<AddStudentModal> {
     final isLastStep = _currentStep == 2;
     final isOcrStep = _currentStep == 0;
 
-    final screenWidth = MediaQuery.of(context).size.width;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final insideSideSheet = isInsideAdaptiveSideSheet(context);
+    final canShowSideBySide =
+        insideSideSheet &&
+        screenWidth >= 960 &&
+        _ocrScannedFile != null &&
+        _currentStep > 0;
+    final isShowingSplitPreview = canShowSideBySide && _showOcrPreview;
+
+    if (insideSideSheet) {
+      final double? targetSheetWidth = isShowingSplitPreview
+          ? (screenWidth - 72.0).clamp(920.0, 1220.0)
+          : null;
+      _syncSideSheetWidth(targetSheetWidth);
+    }
+
     final isWindows = Platform.isWindows;
     final double horizontalPadding = (!widget.isDialog && isWindows && screenWidth > 600)
         ? (screenWidth > 1500
@@ -1425,7 +1460,7 @@ class _AddStudentModalState extends ConsumerState<AddStudentModal> {
                 : (screenWidth > 900
                     ? 160.0
                     : 80.0)))
-        : 24.0;
+        : 20.0;
 
     Widget stepContent;
     switch (_currentStep) {
@@ -1439,45 +1474,90 @@ class _AddStudentModalState extends ConsumerState<AddStudentModal> {
         stepContent = _buildOcrStep();
     }
 
-    return PopScope(
-      canPop: !_hasAnyData,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _confirmClose();
-      },
-      child: Scaffold(
-        backgroundColor: isDark ? AppColors.darkPageBackground : const Color(0xFFF8F9FA),
-        appBar: AppBar(
-          backgroundColor: AppColors.primaryGreen,
-          iconTheme: const IconThemeData(color: Colors.white),
-          automaticallyImplyLeading: false,
-          title: const Text(
-            'Add New Student',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-            ),
+    void handlePrimaryNextOrSave() {
+      if (_currentStep == 1) {
+        final isValid = _studentFormKey.currentState?.validate() ?? false;
+        if (!isValid) {
+          setState(() {
+            _errorMessage =
+                'Please complete all required fields in red before proceeding to Enrollment.';
+          });
+          return;
+        }
+        ref.invalidate(academicYearsListProvider);
+        ref.invalidate(gradeLevelsListProvider);
+        ref.invalidate(sectionsListProvider);
+      }
+      if (isLastStep) {
+        _handleSave();
+      } else {
+        setState(() {
+          _errorMessage = null;
+          _currentStep += 1;
+        });
+      }
+    }
+
+    final Widget formScaffold = Scaffold(
+      backgroundColor: isDark ? AppColors.darkPageBackground : const Color(0xFFF8F9FA),
+      appBar: AppBar(
+        backgroundColor: AppColors.primaryGreen,
+        iconTheme: const IconThemeData(color: Colors.white),
+        automaticallyImplyLeading: false,
+        title: const Text(
+          'Add New Student',
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
           ),
-          actions: [
-            IconButton(
-              onPressed: _confirmClose,
-              icon: const Icon(Icons.close),
-              tooltip: 'Close',
-            ),
-          ],
         ),
-        body: GestureDetector(
-          onTap: () {
-            FocusManager.instance.primaryFocus?.unfocus();
-          },
-          behavior: HitTestBehavior.translucent,
-          child: SafeArea(
+        actions: [
+          if (canShowSideBySide && !_showOcrPreview)
+            Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: TextButton.icon(
+                onPressed: () => setState(() => _showOcrPreview = true),
+                icon: const Icon(
+                  Icons.chrome_reader_mode_outlined,
+                  size: 16,
+                  color: Colors.white,
+                ),
+                label: const Text(
+                  'Show Scan',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                style: TextButton.styleFrom(
+                  backgroundColor: Colors.white.withValues(alpha: 0.16),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                ),
+              ),
+            ),
+          IconButton(
+            onPressed: _confirmClose,
+            icon: const Icon(Icons.close),
+            tooltip: 'Close',
+          ),
+        ],
+      ),
+      body: GestureDetector(
+        onTap: () {
+          FocusManager.instance.primaryFocus?.unfocus();
+        },
+        behavior: HitTestBehavior.translucent,
+        child: SafeArea(
           child: Column(
             children: [
-              ColorLineStepper(
-                totalSteps: 3,
-                currentStep: _currentStep,
-              ),
+              _LabeledStepper(currentStep: _currentStep),
               if (_isLoading && _currentStep != 0)
                 const LinearProgressIndicator(
                   color: AppColors.primaryGreen,
@@ -1488,7 +1568,7 @@ class _AddStudentModalState extends ConsumerState<AddStudentModal> {
                 child: SingleChildScrollView(
                   padding: EdgeInsets.symmetric(
                     horizontal: horizontalPadding,
-                    vertical: 24,
+                    vertical: isOcrStep ? 16 : 20,
                   ),
                   child: stepContent,
                 ),
@@ -1499,96 +1579,159 @@ class _AddStudentModalState extends ConsumerState<AddStudentModal> {
                   if (isKeyboardOpen) return const SizedBox.shrink();
                   if (isOcrStep && _isLoading) return const SizedBox.shrink();
                   final isDark = Theme.of(ctx).brightness == Brightness.dark;
+                  final subtleBorder = isDark
+                      ? AppColors.darkBorder
+                      : Colors.grey.shade300;
+                  final backFg = isDark
+                      ? AppColors.darkTextPrimary
+                      : AppColors.textPrimary;
+
                   return Container(
                     width: double.infinity,
                     padding: EdgeInsets.symmetric(
                       horizontal: horizontalPadding,
-                      vertical: 16,
+                      vertical: 12,
                     ),
                     decoration: BoxDecoration(
                       color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.06),
-                          blurRadius: 10,
-                          offset: const Offset(0, -2),
+                      border: Border(
+                        top: BorderSide(
+                          color: isDark
+                              ? AppColors.darkBorder
+                              : Colors.grey.shade200,
+                          width: 1,
                         ),
-                      ],
+                      ),
                     ),
                     child: LayoutBuilder(
                       builder: (context, constraints) {
-                        final isSmallScreen = constraints.maxWidth < 480;
+                        final isSmallScreen = constraints.maxWidth < 400;
 
-                        if (isSmallScreen && !isOcrStep) {
+                        if (isOcrStep) {
+                          final manualAccent = isDark
+                              ? const Color(0xFF4ADE80)
+                              : AppColors.primaryGreen;
+                          return Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              TextButton(
+                                onPressed: _confirmClose,
+                                style: TextButton.styleFrom(
+                                  foregroundColor: isDark
+                                      ? AppColors.darkTextSecondary
+                                      : AppColors.textSecondary,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 10,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(
+                                      AppSizes.radiusMedium,
+                                    ),
+                                  ),
+                                ),
+                                child: const Text(
+                                  'Cancel',
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                              OutlinedButton(
+                                onPressed: () => setState(() {
+                                  _errorMessage = null;
+                                  _currentStep = 1;
+                                }),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: manualAccent,
+                                  backgroundColor: AppColors.primaryGreen
+                                      .withValues(alpha: isDark ? 0.14 : 0.06),
+                                  side: BorderSide(
+                                    color: AppColors.primaryGreen
+                                        .withValues(alpha: isDark ? 0.45 : 0.35),
+                                    width: 1,
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                    vertical: 10,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(
+                                      AppSizes.radiusMedium,
+                                    ),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      'Enter Manually',
+                                      style: TextStyle(
+                                        color: manualAccent,
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Icon(
+                                      Icons.arrow_forward_rounded,
+                                      size: 16,
+                                      color: manualAccent,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          );
+                        }
+
+                        if (isSmallScreen) {
                           return Row(
                             children: [
-                              if (_currentStep > 0) ...[
-                                Expanded(
-                                  child: SizedBox(
-                                    height: 48,
-                                    child: OutlinedButton.icon(
-                                      onPressed: () => setState(() {
-                                        _errorMessage = null;
-                                        _currentStep -= 1;
-                                      }),
-                                      style: OutlinedButton.styleFrom(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 16,
-                                          vertical: 12,
-                                        ),
-                                        side: BorderSide(color: isDark ? Colors.white : Colors.black),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(
-                                            AppSizes.radiusMedium,
-                                          ),
+                              Expanded(
+                                child: SizedBox(
+                                  height: 44,
+                                  child: OutlinedButton.icon(
+                                    onPressed: () => setState(() {
+                                      _errorMessage = null;
+                                      _currentStep -= 1;
+                                    }),
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: backFg,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                      ),
+                                      side: BorderSide(color: subtleBorder),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(
+                                          AppSizes.radiusMedium,
                                         ),
                                       ),
-                                      icon: Icon(
-                                        Icons.arrow_back,
-                                        size: 16,
-                                        color: isDark ? Colors.white : Colors.black,
-                                      ),
-                                      label: Text(
-                                        'BACK',
-                                        style: TextStyle(
-                                          color: isDark ? Colors.white : Colors.black,
-                                          fontWeight: FontWeight.w600,
-                                        ),
+                                    ),
+                                    icon: Icon(
+                                      Icons.arrow_back_rounded,
+                                      size: 16,
+                                      color: backFg,
+                                    ),
+                                    label: Text(
+                                      'Back',
+                                      style: TextStyle(
+                                        color: backFg,
+                                        fontWeight: FontWeight.w600,
                                       ),
                                     ),
                                   ),
                                 ),
-                                const SizedBox(width: 12),
-                              ],
+                              ),
+                              const SizedBox(width: 12),
                               Expanded(
                                 child: SizedBox(
-                                  height: 48,
+                                  height: 44,
                                   child: ElevatedButton(
-                                    onPressed: () {
-                                      if (_currentStep == 1) {
-                                        final isValid = _studentFormKey.currentState?.validate() ?? false;
-                                        if (!isValid) {
-                                          setState(() {
-                                            _errorMessage =
-                                                'Please complete all required fields in red before proceeding to Enrollment.';
-                                          });
-                                          return;
-                                        }
-                                        ref.invalidate(academicYearsListProvider);
-                                        ref.invalidate(gradeLevelsListProvider);
-                                        ref.invalidate(sectionsListProvider);
-                                      }
-                                      if (isLastStep) {
-                                        _handleSave();
-                                      } else {
-                                        setState(() {
-                                          _errorMessage = null;
-                                          _currentStep += 1;
-                                        });
-                                      }
-                                    },
+                                    onPressed: handlePrimaryNextOrSave,
                                     style: ElevatedButton.styleFrom(
-                                      backgroundColor: const Color(0xFF1C8248),
+                                      backgroundColor: AppColors.primaryGreen,
                                       foregroundColor: Colors.white,
                                       padding: EdgeInsets.zero,
                                       shape: RoundedRectangleBorder(
@@ -1605,11 +1748,10 @@ class _AddStudentModalState extends ConsumerState<AddStudentModal> {
                                             strokeWidth: 2,
                                           )
                                         : Text(
-                                            isLastStep ? 'ADD' : 'NEXT',
+                                            isLastStep ? 'Add Student' : 'Next',
                                             style: const TextStyle(
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.bold,
-                                              letterSpacing: 0.5,
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w600,
                                             ),
                                           ),
                                   ),
@@ -1619,131 +1761,84 @@ class _AddStudentModalState extends ConsumerState<AddStudentModal> {
                           );
                         }
 
-                        return Wrap(
-                          alignment: WrapAlignment.spaceBetween,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          spacing: 12,
-                          runSpacing: 12,
+                        return Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const SizedBox.shrink(),
-
-                            // Right side items
-                            Wrap(
-                              spacing: 12,
-                              runSpacing: 12,
-                              alignment: WrapAlignment.center,
-                              children: [
-                                if (isOcrStep && !_isLoading) ...[
-                                  OutlinedButton.icon(
-                                    onPressed: () => setState(() {
-                                      _errorMessage = null;
-                                      _currentStep = 1;
-                                    }),
-                                    icon: Icon(Icons.edit_note, size: 16, color: isDark ? Colors.white : Colors.black),
-                                    label: Text('MANUAL INPUT', style: TextStyle(color: isDark ? Colors.white : Colors.black, fontWeight: FontWeight.w600)),
-                                    style: OutlinedButton.styleFrom(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 16,
-                                        vertical: 12,
-                                      ),
-                                      side: BorderSide(color: isDark ? Colors.white : Colors.black),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(
-                                          AppSizes.radiusMedium,
-                                        ),
-                                      ),
-                                    ),
+                            OutlinedButton.icon(
+                              onPressed: () => setState(() {
+                                _errorMessage = null;
+                                _currentStep -= 1;
+                              }),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: backFg,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 10,
+                                ),
+                                minimumSize: const Size(96, 42),
+                                side: BorderSide(color: subtleBorder),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(
+                                    AppSizes.radiusMedium,
                                   ),
-                                ] else ...[
-                                  if (_currentStep > 0)
-                                    ConstrainedBox(
-                                      constraints: const BoxConstraints(minWidth: 110, minHeight: 44),
-                                      child: OutlinedButton.icon(
-                                        onPressed: () => setState(() {
-                                          _errorMessage = null;
-                                          _currentStep -= 1;
-                                        }),
-                                        style: OutlinedButton.styleFrom(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 14,
-                                            vertical: 10,
-                                          ),
-                                          side: BorderSide(color: isDark ? Colors.white : Colors.black),
-                                          shape: RoundedRectangleBorder(
-                                            borderRadius: BorderRadius.circular(
-                                              AppSizes.radiusMedium,
-                                            ),
-                                          ),
-                                        ),
-                                        icon: Icon(
-                                          Icons.arrow_back,
-                                          size: 16,
-                                          color: isDark ? Colors.white : Colors.black,
-                                        ),
-                                        label: Text(
-                                          'BACK',
-                                          style: TextStyle(
-                                            color: isDark ? Colors.white : Colors.black,
+                                ),
+                              ),
+                              icon: Icon(
+                                Icons.arrow_back_rounded,
+                                size: 16,
+                                color: backFg,
+                              ),
+                              label: Text(
+                                'Back',
+                                style: TextStyle(
+                                  color: backFg,
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            ElevatedButton(
+                              onPressed: handlePrimaryNextOrSave,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.primaryGreen,
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 20,
+                                  vertical: 10,
+                                ),
+                                minimumSize: const Size(116, 42),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(
+                                    AppSizes.radiusMedium,
+                                  ),
+                                ),
+                                elevation: 0,
+                              ),
+                              child: _isLoading && isLastStep
+                                  ? const AppButtonLoader(
+                                      color: Colors.white,
+                                      size: 18,
+                                      strokeWidth: 2,
+                                    )
+                                  : Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          isLastStep ? 'Add Student' : 'Next',
+                                          style: const TextStyle(
+                                            fontSize: 13.5,
                                             fontWeight: FontWeight.w600,
                                           ),
                                         ),
-                                      ),
-                                    ),
-                                  ConstrainedBox(
-                                    constraints: const BoxConstraints(minWidth: 110, minHeight: 44),
-                                    child: ElevatedButton(
-                                      onPressed: () {
-                                        if (_currentStep == 1) {
-                                          final isValid = _studentFormKey.currentState?.validate() ?? false;
-                                          if (!isValid) {
-                                            setState(() {
-                                              _errorMessage =
-                                                  'Please complete all required fields in red before proceeding to Enrollment.';
-                                            });
-                                            return;
-                                          }
-                                          ref.invalidate(academicYearsListProvider);
-                                          ref.invalidate(gradeLevelsListProvider);
-                                          ref.invalidate(sectionsListProvider);
-                                        }
-                                        if (isLastStep) {
-                                          _handleSave();
-                                        } else {
-                                          setState(() {
-                                            _errorMessage = null;
-                                            _currentStep += 1;
-                                          });
-                                        }
-                                      },
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor: const Color(0xFF1C8248),
-                                        foregroundColor: Colors.white,
-                                        padding: EdgeInsets.zero,
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(
-                                            AppSizes.radiusMedium,
+                                        if (!isLastStep) ...[
+                                          const SizedBox(width: 6),
+                                          const Icon(
+                                            Icons.arrow_forward_rounded,
+                                            size: 16,
                                           ),
-                                        ),
-                                        elevation: 0,
-                                      ),
-                                      child: _isLoading && isLastStep
-                                          ? const AppButtonLoader(
-                                              color: Colors.white,
-                                              size: 18,
-                                              strokeWidth: 2,
-                                            )
-                                          : Text(
-                                              isLastStep ? 'ADD' : 'NEXT',
-                                              style: const TextStyle(
-                                                fontSize: 14,
-                                                fontWeight: FontWeight.bold,
-                                                letterSpacing: 0.5,
-                                              ),
-                                            ),
+                                        ],
+                                      ],
                                     ),
-                                  ),
-                                ],
-                              ],
                             ),
                           ],
                         );
@@ -1756,7 +1851,566 @@ class _AddStudentModalState extends ConsumerState<AddStudentModal> {
           ),
         ),
       ),
+    );
+
+    final Widget content = isShowingSplitPreview
+        ? Row(
+            children: [
+              Expanded(
+                child: DocumentPreviewPane(
+                  localFile: _ocrScannedFile!,
+                  localFileName: _scannedFileName,
+                  subtitle: _ocrScannedDocType != null
+                      ? 'Scanned $_ocrScannedDocType Document'
+                      : 'Scanned Document',
+                  onClose: () => setState(() => _showOcrPreview = false),
+                  onExpandFullscreen: () => showDocumentPreview(
+                    context: context,
+                    localFile: _ocrScannedFile!,
+                    localFileName: _scannedFileName,
+                  ),
+                ),
+              ),
+              VerticalDivider(
+                width: 1,
+                thickness: 1,
+                color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+              ),
+              SizedBox(
+                width: 480,
+                child: formScaffold,
+              ),
+            ],
+          )
+        : formScaffold;
+
+    return PopScope(
+      canPop: !_hasAnyData,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _confirmClose();
+      },
+      child: content,
+    );
+  }
+}
+
+// ================================================================
+// LABELED 3-STEP STEPPER
+// ================================================================
+class _LabeledStepper extends StatelessWidget {
+  final int currentStep;
+
+  const _LabeledStepper({required this.currentStep});
+
+  static const _labels = [
+    'Scan / Import',
+    'Student Details',
+    'Enrollment',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final mutedBorder = isDark ? AppColors.darkBorder : Colors.grey.shade300;
+    final mutedText = isDark ? AppColors.darkTextMuted : Colors.grey.shade500;
+    final activeText =
+        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkSurfaceCard : Colors.white,
+        border: Border(
+          bottom: BorderSide(
+            color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+            width: 1,
+          ),
+        ),
+      ),
+      child: Row(
+        children: List.generate(_labels.length * 2 - 1, (index) {
+          if (index.isOdd) {
+            final lineStepIndex = index ~/ 2;
+            final isDone = currentStep > lineStepIndex;
+            return Expanded(
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                height: 2,
+                margin: const EdgeInsets.symmetric(horizontal: 6),
+                decoration: BoxDecoration(
+                  color: isDone ? AppColors.primaryGreen : mutedBorder,
+                  borderRadius: BorderRadius.circular(1),
+                ),
+              ),
+            );
+          }
+
+          final stepIdx = index ~/ 2;
+          final isCompleted = currentStep > stepIdx;
+          final isActive = currentStep == stepIdx;
+
+          return Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                width: 22,
+                height: 22,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: (isCompleted || isActive)
+                      ? AppColors.primaryGreen
+                      : Colors.transparent,
+                  border: Border.all(
+                    color: (isCompleted || isActive)
+                        ? AppColors.primaryGreen
+                        : mutedBorder,
+                    width: 1.5,
+                  ),
+                ),
+                alignment: Alignment.center,
+                child: isCompleted
+                    ? const Icon(
+                        Icons.check_rounded,
+                        size: 13,
+                        color: Colors.white,
+                      )
+                    : Text(
+                        '${stepIdx + 1}',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: isActive ? Colors.white : mutedText,
+                        ),
+                      ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                _labels[stepIdx],
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: isActive
+                      ? FontWeight.w700
+                      : (isCompleted ? FontWeight.w600 : FontWeight.w500),
+                  color: isActive
+                      ? activeText
+                      : (isCompleted ? AppColors.primaryGreen : mutedText),
+                ),
+              ),
+            ],
+          );
+        }),
       ),
     );
+  }
+}
+
+// ================================================================
+// POLISHED OCR DROPZONE WITH DASHED BORDER & FORMAT CHIPS
+// ================================================================
+class _OcrDropzone extends StatefulWidget {
+  final Function(File file, String fileName, String fileSize) onFileSelected;
+  final Function(String error)? onError;
+  final List<String> allowedExtensions;
+
+  const _OcrDropzone({
+    required this.onFileSelected,
+    this.onError,
+    required this.allowedExtensions,
+  });
+
+  @override
+  State<_OcrDropzone> createState() => _OcrDropzoneState();
+}
+
+class _OcrDropzoneState extends State<_OcrDropzone> {
+  bool _isDragOver = false;
+  bool _isHovered = false;
+  Timer? _dragResetTimer;
+
+  @override
+  void dispose() {
+    _dragResetTimer?.cancel();
+    super.dispose();
+  }
+
+  int _safeFileSize(File file) {
+    try {
+      if (file.existsSync()) return file.lengthSync();
+    } catch (_) {}
+    return 0;
+  }
+
+  Future<void> _pickFile() async {
+    try {
+      final result = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: widget.allowedExtensions,
+      );
+
+      if (result != null && result.files.single.path != null) {
+        final file = File(result.files.single.path!);
+        final bytes = _safeFileSize(file);
+        final size = (bytes / (1024 * 1024)).toStringAsFixed(2);
+        widget.onFileSelected(file, result.files.single.name, '$size MB');
+      }
+    } catch (e) {
+      widget.onError?.call('Failed to pick file: $e');
+    }
+  }
+
+  Future<void> _takePhoto() async {
+    if (!Platform.isAndroid && !Platform.isIOS) return;
+    try {
+      final scanner = DocumentScanner(
+        options: DocumentScannerOptions(
+          documentFormats: const {DocumentFormat.jpeg},
+          mode: ScannerMode.full,
+          isGalleryImport: false,
+          pageLimit: 1,
+        ),
+      );
+
+      final result = await scanner.scanDocument();
+      scanner.close();
+
+      final images = result.images;
+      if (images != null && images.isNotEmpty) {
+        final file = File(images.first);
+        final bytes = _safeFileSize(file);
+        final size = (bytes / (1024 * 1024)).toStringAsFixed(2);
+        final name =
+            'Scanned_Doc_${DateTime.now().millisecondsSinceEpoch}.jpg';
+        widget.onFileSelected(file, name, '$size MB');
+      }
+    } catch (e) {
+      if (e is PlatformException) {
+        final msg = e.message?.toLowerCase() ?? '';
+        final code = e.code.toLowerCase();
+        final details = e.details?.toString().toLowerCase() ?? '';
+        if (msg.contains('cancel') ||
+            code.contains('cancel') ||
+            details.contains('cancel') ||
+            msg.contains('operation cancelled')) {
+          return;
+        }
+      }
+      final str = e.toString().toLowerCase();
+      if (str.contains('operation cancelled') ||
+          str.contains('cancelled') ||
+          str.contains('canceled')) {
+        return;
+      }
+      widget.onError?.call('Failed to scan document: $e');
+    }
+  }
+
+  Widget _formatChip(String label, bool isDark, {bool isMuted = false}) {
+    final bg = isMuted
+        ? (isDark
+            ? Colors.white.withValues(alpha: 0.06)
+            : Colors.grey.shade100)
+        : AppColors.primaryGreen.withValues(alpha: isDark ? 0.14 : 0.08);
+    final border = isMuted
+        ? (isDark ? AppColors.darkBorder : Colors.grey.shade300)
+        : AppColors.primaryGreen.withValues(alpha: isDark ? 0.35 : 0.25);
+    final fg = isMuted
+        ? (isDark ? AppColors.darkTextMuted : AppColors.textSecondary)
+        : (isDark ? const Color(0xFF6EE7B7) : AppColors.primaryGreen);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: border, width: 0.8),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 10.5,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.2,
+          color: fg,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isMobile = Platform.isAndroid || Platform.isIOS;
+    final isWindows = defaultTargetPlatform == TargetPlatform.windows;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    final borderColor = _isDragOver
+        ? AppColors.primaryGreen
+        : (_isHovered
+            ? AppColors.primaryGreen.withValues(alpha: 0.75)
+            : AppColors.primaryGreen.withValues(alpha: isDark ? 0.42 : 0.35));
+
+    final bgColor = _isDragOver
+        ? AppColors.primaryGreen.withValues(alpha: isDark ? 0.18 : 0.12)
+        : (_isHovered
+            ? AppColors.primaryGreen.withValues(alpha: isDark ? 0.10 : 0.06)
+            : (isDark
+                ? AppColors.darkSurfaceCard
+                : AppColors.primaryGreen.withValues(alpha: 0.03)));
+
+    Widget dropzoneBody = MouseRegion(
+      onEnter: (_) => setState(() => _isHovered = true),
+      onExit: (_) => setState(() => _isHovered = false),
+      child: CustomPaint(
+        painter: _DashedBorderPainter(
+          color: borderColor,
+          strokeWidth: _isDragOver ? 2.2 : (_isHovered ? 1.8 : 1.5),
+          radius: AppSizes.radiusLarge,
+          dashLength: 6,
+          gapLength: 4,
+        ),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          width: double.infinity,
+          decoration: BoxDecoration(
+            color: bgColor,
+            borderRadius: BorderRadius.circular(AppSizes.radiusLarge),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: AppColors.primaryGreen.withValues(
+                    alpha: _isDragOver ? 0.2 : 0.11,
+                  ),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  _isDragOver
+                      ? Icons.file_download_outlined
+                      : Icons.document_scanner_outlined,
+                  size: 32,
+                  color: AppColors.primaryGreen,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                _isDragOver
+                    ? 'Drop File Here'
+                    : (isWindows
+                        ? 'Select Document or Drag & Drop'
+                        : 'Select Document Source'),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: isDark
+                      ? AppColors.darkTextPrimary
+                      : AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.auto_awesome,
+                    size: 13,
+                    color: AppColors.primaryGreen,
+                  ),
+                  const SizedBox(width: 5),
+                  Flexible(
+                    child: Text(
+                      'Auto-detects SF9 / SF10 from filename',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: isDark
+                            ? AppColors.darkTextSecondary
+                            : AppColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  _formatChip('PDF', isDark),
+                  _formatChip('JPG / PNG', isDark),
+                  _formatChip('XLSX / CSV', isDark),
+                  _formatChip('Max 10MB', isDark, isMuted: true),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 10,
+                runSpacing: 8,
+                children: [
+                  if (isMobile)
+                    SizedBox(
+                      width: 144,
+                      height: 38,
+                      child: ElevatedButton.icon(
+                        onPressed: _takePhoto,
+                        icon: const Icon(Icons.camera_alt_outlined, size: 17),
+                        label: const Text(
+                          'Use Camera',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primaryGreen,
+                          foregroundColor: Colors.white,
+                          padding: EdgeInsets.zero,
+                          shape: RoundedRectangleBorder(
+                            borderRadius:
+                                BorderRadius.circular(AppSizes.radiusMedium),
+                          ),
+                          elevation: 0,
+                        ),
+                      ),
+                    ),
+                  SizedBox(
+                    width: 148,
+                    height: 38,
+                    child: ElevatedButton.icon(
+                      onPressed: _pickFile,
+                      icon: const Icon(Icons.folder_open_rounded, size: 17),
+                      label: const Text(
+                        'Browse Files',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: isMobile
+                            ? (isDark ? AppColors.darkSurfaceCard : Colors.white)
+                            : AppColors.primaryGreen,
+                        foregroundColor: isMobile
+                            ? AppColors.primaryGreen
+                            : Colors.white,
+                        side: isMobile
+                            ? const BorderSide(color: AppColors.primaryGreen)
+                            : BorderSide.none,
+                        padding: EdgeInsets.zero,
+                        shape: RoundedRectangleBorder(
+                          borderRadius:
+                              BorderRadius.circular(AppSizes.radiusMedium),
+                        ),
+                        elevation: 0,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (isWindows) {
+      dropzoneBody = DropTarget(
+        onDragEntered: (details) {
+          _dragResetTimer?.cancel();
+          if (mounted) setState(() => _isDragOver = true);
+          _dragResetTimer = Timer(const Duration(seconds: 3), () {
+            if (mounted && _isDragOver) {
+              setState(() => _isDragOver = false);
+            }
+          });
+        },
+        onDragExited: (details) {
+          _dragResetTimer?.cancel();
+          if (mounted) setState(() => _isDragOver = false);
+        },
+        onDragDone: (details) {
+          _dragResetTimer?.cancel();
+          if (mounted) setState(() => _isDragOver = false);
+          try {
+            if (details.files.isNotEmpty) {
+              final xfile = details.files.first;
+              final ext = xfile.path.split('.').last.toLowerCase();
+              if (widget.allowedExtensions.contains(ext)) {
+                final file = File(xfile.path);
+                final bytes = _safeFileSize(file);
+                final size = (bytes / (1024 * 1024)).toStringAsFixed(2);
+                widget.onFileSelected(file, xfile.name, '$size MB');
+              } else {
+                widget.onError?.call(
+                  'Unsupported file format: .$ext. Allowed: ${widget.allowedExtensions.join(', ')}',
+                );
+              }
+            }
+          } catch (e) {
+            widget.onError?.call('Failed to read dropped file: $e');
+          }
+        },
+        child: dropzoneBody,
+      );
+    }
+
+    return dropzoneBody;
+  }
+}
+
+class _DashedBorderPainter extends CustomPainter {
+  final Color color;
+  final double strokeWidth;
+  final double radius;
+  final double dashLength;
+  final double gapLength;
+
+  const _DashedBorderPainter({
+    required this.color,
+    required this.strokeWidth,
+    required this.radius,
+    required this.dashLength,
+    required this.gapLength,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = strokeWidth
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+
+    final rrect = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      Radius.circular(radius),
+    );
+    final path = Path()..addRRect(rrect);
+
+    for (final PathMetric metric in path.computeMetrics()) {
+      double distance = 0;
+      while (distance < metric.length) {
+        final double next = (distance + dashLength).clamp(0.0, metric.length);
+        canvas.drawPath(metric.extractPath(distance, next), paint);
+        distance += dashLength + gapLength;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedBorderPainter oldDelegate) {
+    return oldDelegate.color != color ||
+        oldDelegate.strokeWidth != strokeWidth ||
+        oldDelegate.radius != radius ||
+        oldDelegate.dashLength != dashLength ||
+        oldDelegate.gapLength != gapLength;
   }
 }
