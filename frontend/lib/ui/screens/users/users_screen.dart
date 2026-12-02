@@ -860,10 +860,7 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
             ),
             DataColumn2(
               fixedWidth: 80,
-              label: Align(
-                alignment: Alignment.centerRight,
-                child: Text('Action'),
-              ),
+              label: SizedBox.shrink(),
             ),
           ],
           rows: users
