@@ -380,11 +380,28 @@ jobs:
           (cd build/ios_artifacts && zip -r "${OUT_DIR}/TIS_RMS_iOS_unsigned_${TAG}.ipa" Payload)
           cp "${OUT_DIR}/TIS_RMS_iOS_unsigned_${TAG}.ipa" "${OUT_DIR}/TIS_RMS_iOS_unsigned.ipa"
 
-      - name: Upload iOS Artifact
+      - name: Build & Package iOS Simulator (for Appetize.io)
+        working-directory: frontend
+        run: |
+          set -e
+          TAG="${{ needs.prepare.outputs.tag }}"
+          flutter build ios \
+            --simulator \
+            --debug \
+            --build-name="${{ needs.prepare.outputs.apple_build_name }}" \
+            --build-number="${{ needs.prepare.outputs.build_number }}"
+          mkdir -p ../installers
+          OUT_DIR="$(cd ../installers && pwd)"
+          (cd build/ios/iphonesimulator && zip -r "${OUT_DIR}/TIS_RMS_iOS_simulator_${TAG}.zip" Runner.app)
+          cp "${OUT_DIR}/TIS_RMS_iOS_simulator_${TAG}.zip" "${OUT_DIR}/TIS_RMS_iOS_simulator.zip"
+
+      - name: Upload iOS Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: ios-ipa
-          path: installers/TIS_RMS_iOS_unsigned*.ipa
+          path: |
+            installers/TIS_RMS_iOS_unsigned*.ipa
+            installers/TIS_RMS_iOS_simulator*.zip
           if-no-files-found: error
 
   # ============================================================
@@ -503,6 +520,7 @@ jobs:
             installers/TIS_RMS_macOS*.dmg
             installers/TIS_RMS_macOS*.zip
             installers/TIS_RMS_iOS_unsigned*.ipa
+            installers/TIS_RMS_iOS_simulator*.zip
           generate_release_notes: true
           draft: false
           prerelease: ${{ needs.prepare.outputs.is_prerelease == 'true' }}
