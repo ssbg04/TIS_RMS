@@ -18,6 +18,7 @@ import '../../../shared/dialogs/error_dialog.dart';
 import '../../../shared/dialogs/success_dialog.dart';
 import '../../../shared/widgets/adaptive_side_sheet.dart';
 import '../../../shared/widgets/app_button_loader.dart';
+import 'section_roster_pane.dart';
 
 class UserProfileSheet extends ConsumerStatefulWidget {
   final SystemUser user;
@@ -52,6 +53,7 @@ class _UserProfileSheetState extends ConsumerState<UserProfileSheet> {
 
   final _formKey = GlobalKey<FormState>();
   bool _isSaving = false;
+  SectionModel? _selectedSection;
 
   final Map<int, Future<PaginatedUserHistory>> _activityFutures = {};
 
@@ -140,8 +142,40 @@ class _UserProfileSheetState extends ConsumerState<UserProfileSheet> {
     });
   }
 
+  void _openSectionPane(SectionModel section) {
+    HapticService.light();
+    final canSplit = isInsideAdaptiveSideSheet(context) &&
+        MediaQuery.sizeOf(context).width >= 960;
+    if (!canSplit) {
+      showSectionRosterDialog(
+        context,
+        section: section,
+        teacherName: _currentUser.fullName,
+      );
+      return;
+    }
+
+    if (_selectedSection?.id == section.id) {
+      _closeSectionPane();
+      return;
+    }
+
+    setState(() => _selectedSection = section);
+    setAdaptiveSideSheetWidth(
+      context,
+      (MediaQuery.sizeOf(context).width - 72.0).clamp(900.0, 1080.0),
+    );
+  }
+
+  void _closeSectionPane() {
+    if (_selectedSection == null) return;
+    setState(() => _selectedSection = null);
+    setAdaptiveSideSheetWidth(context, null);
+  }
+
   void _startEditing() {
     HapticService.light();
+    _closeSectionPane();
     setState(() {
       _resetFormValues();
       _isEditing = true;
@@ -189,6 +223,7 @@ class _UserProfileSheetState extends ConsumerState<UserProfileSheet> {
 
   void _switchUser(SystemUser nextUser) {
     HapticService.light();
+    _closeSectionPane();
     setState(() {
       _currentUser = nextUser;
       _resetFormValues();
@@ -368,6 +403,39 @@ class _UserProfileSheetState extends ConsumerState<UserProfileSheet> {
     );
 
     if (inSideSheet) {
+      final showSplitPane = _selectedSection != null &&
+          MediaQuery.sizeOf(context).width >= 960 &&
+          !_isEditing;
+      if (showSplitPane) {
+        final dividerCol =
+            isDark ? AppColors.darkBorder : const Color(0xFFE5E7EB);
+        return ColoredBox(
+          color: surfaceBg,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: SectionRosterPane(
+                  key: ValueKey(_selectedSection!.id),
+                  section: _selectedSection!,
+                  teacherName: _currentUser.fullName,
+                  onClose: _closeSectionPane,
+                ),
+              ),
+              VerticalDivider(
+                width: 1,
+                thickness: 1,
+                color: dividerCol,
+              ),
+              SizedBox(
+                width: 480,
+                child: sheetContent,
+              ),
+            ],
+          ),
+        );
+      }
+
       return ColoredBox(
         color: surfaceBg,
         child: sheetContent,
@@ -980,28 +1048,61 @@ class _UserProfileSheetState extends ConsumerState<UserProfileSheet> {
             spacing: 8,
             runSpacing: 8,
             children: sections.map((section) {
-              return Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: green.withValues(alpha: isDark ? 0.16 : 0.10),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: green.withValues(alpha: 0.30)),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.school_outlined, size: 13, color: green),
-                    const SizedBox(width: 5),
-                    Text(
-                      'Grade ${section.gradeLevel} - ${section.name}',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: green,
+              final isSelected = _selectedSection?.id == section.id;
+              final bgColor = isSelected
+                  ? AppColors.primaryGreen
+                  : green.withValues(alpha: isDark ? 0.16 : 0.10);
+              final fgColor = isSelected ? Colors.white : green;
+              final borderColor = isSelected
+                  ? AppColors.primaryGreen
+                  : green.withValues(alpha: 0.30);
+
+              return Tooltip(
+                message: 'View section roster',
+                child: Material(
+                  color: bgColor,
+                  shape: StadiumBorder(
+                    side: BorderSide(color: borderColor),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () => _openSectionPane(section),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.school_outlined,
+                            size: 13,
+                            color: fgColor,
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            'Grade ${section.gradeLevel} - ${section.name}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: fgColor,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Icon(
+                            isSelected
+                                ? Icons.chevron_left_rounded
+                                : Icons.open_in_new_rounded,
+                            size: isSelected ? 15 : 12,
+                            color: fgColor.withValues(
+                              alpha: isSelected ? 1.0 : 0.8,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
+                  ),
                 ),
               );
             }).toList(),
