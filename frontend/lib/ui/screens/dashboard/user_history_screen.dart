@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:calendar_date_picker2/calendar_date_picker2.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/date_utils.dart' as pht;
+import '../../shared/inputs/date_range_fields.dart';
 import '../../../domain/entities/dashboard_models.dart';
 import '../../providers/activity_provider.dart';
 import '../../shared/modals/view_activity_modal.dart';
@@ -43,49 +43,6 @@ class _UserHistoryScreenState extends ConsumerState<UserHistoryScreen> {
       barrierColor: Colors.black.withValues(alpha: 0.35),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) {
-          Future<void> pickDateRange() async {
-            final values = await showCalendarDatePicker2Dialog(
-              context: ctx,
-              config: CalendarDatePicker2WithActionButtonsConfig(
-                calendarType: CalendarDatePicker2Type.range,
-                firstDate: DateTime(2020),
-                lastDate: DateTime.now(),
-                selectedDayHighlightColor: AppColors.primaryGreen,
-              ),
-              dialogSize: const Size(325, 400),
-              value: [
-                ?tempFrom,
-                ?tempTo,
-              ],
-              borderRadius: BorderRadius.circular(15),
-            );
-            if (values != null && values.isNotEmpty) {
-              setDialogState(() {
-                tempFrom = values[0];
-                tempTo = values.length > 1 ? values[1] : values[0];
-              });
-            }
-          }
-
-          String dateRangeLabel = 'All Dates (No filter)';
-          if (tempFrom != null && tempTo != null) {
-            if (tempFrom!.year == tempTo!.year &&
-                tempFrom!.month == tempTo!.month &&
-                tempFrom!.day == tempTo!.day) {
-              dateRangeLabel =
-                  '${tempFrom!.day}/${tempFrom!.month}/${tempFrom!.year}';
-            } else {
-              dateRangeLabel =
-                  '${tempFrom!.day}/${tempFrom!.month}/${tempFrom!.year} – ${tempTo!.day}/${tempTo!.month}/${tempTo!.year}';
-            }
-          } else if (tempFrom != null) {
-            dateRangeLabel =
-                'From ${tempFrom!.day}/${tempFrom!.month}/${tempFrom!.year}';
-          } else if (tempTo != null) {
-            dateRangeLabel =
-                'To ${tempTo!.day}/${tempTo!.month}/${tempTo!.year}';
-          }
-
           return Dialog(
             backgroundColor: Colors.transparent,
             insetPadding: EdgeInsets.symmetric(
@@ -204,77 +161,13 @@ class _UserHistoryScreenState extends ConsumerState<UserHistoryScreen> {
                               }),
                             ),
                             const SizedBox(height: 8),
-                            InkWell(
-                              onTap: pickDateRange,
-                              borderRadius: BorderRadius.circular(10),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 12,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: isDark
-                                      ? AppColors.darkSurface2
-                                      : Colors.grey.shade50,
-                                  borderRadius: BorderRadius.circular(10),
-                                  border: Border.all(
-                                    color: (tempFrom != null || tempTo != null)
-                                        ? AppColors.primaryGreen
-                                        : (isDark
-                                            ? AppColors.darkBorder
-                                            : Colors.grey.shade300),
-                                    width: (tempFrom != null || tempTo != null)
-                                        ? 1.5
-                                        : 1,
-                                  ),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      Icons.calendar_today_rounded,
-                                      size: 18,
-                                      color: (tempFrom != null || tempTo != null)
-                                          ? AppColors.primaryGreen
-                                          : (isDark
-                                              ? AppColors.darkTextSecondary
-                                              : AppColors.textSecondary),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: Text(
-                                        dateRangeLabel,
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: (tempFrom != null || tempTo != null)
-                                              ? FontWeight.w600
-                                              : FontWeight.normal,
-                                          color: (tempFrom != null || tempTo != null)
-                                              ? (isDark
-                                                  ? AppColors.darkTextPrimary
-                                                  : AppColors.textPrimary)
-                                              : (isDark
-                                                  ? AppColors.darkTextSecondary
-                                                  : AppColors.textSecondary),
-                                        ),
-                                      ),
-                                    ),
-                                    if (tempFrom != null || tempTo != null)
-                                      GestureDetector(
-                                        onTap: () => setDialogState(() {
-                                          tempFrom = null;
-                                          tempTo = null;
-                                        }),
-                                        child: Icon(
-                                          Icons.close_rounded,
-                                          size: 18,
-                                          color: isDark
-                                              ? AppColors.darkTextSecondary
-                                              : Colors.grey.shade600,
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
+                            DateRangeFields(
+                              fromDate: tempFrom,
+                              toDate: tempTo,
+                              onFromDateChanged: (date) =>
+                                  setDialogState(() => tempFrom = date),
+                              onToDateChanged: (date) =>
+                                  setDialogState(() => tempTo = date),
                             ),
 
                             _buildDivider(isDark),

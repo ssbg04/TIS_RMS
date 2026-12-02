@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:calendar_date_picker2/calendar_date_picker2.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/date_utils.dart' as pht;
 import '../../providers/navigation_provider.dart';
@@ -16,6 +15,7 @@ import '../../shared/widgets/app_error_state.dart';
 import '../../shared/widgets/app_skeleton_loader.dart';
 import '../../shared/widgets/adaptive_side_sheet.dart';
 import '../../shared/inputs/app_search_bar.dart';
+import '../../shared/inputs/date_range_fields.dart';
 
 enum AuditTab { activities, users, sessions }
 
@@ -417,84 +417,14 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
                               ),
                             ),
                             const SizedBox(height: 8),
-                            InkWell(
-                              onTap: () async {
-                                final values = await showCalendarDatePicker2Dialog(
-                                  context: ctx,
-                                  config: CalendarDatePicker2WithActionButtonsConfig(
-                                    calendarType: CalendarDatePicker2Type.range,
-                                    firstDate: DateTime(2020),
-                                    lastDate: DateTime.now().add(const Duration(days: 1)),
-                                    selectedDayHighlightColor: AppColors.primaryGreen,
-                                  ),
-                                  dialogSize: const Size(325, 400),
-                                  value: [?tempFrom, ?tempTo],
-                                  borderRadius: BorderRadius.circular(16),
-                                );
-                                if (values != null && values.isNotEmpty) {
-                                  setDialogState(() {
-                                    tempFrom = values[0];
-                                    tempTo = values.length > 1 ? values[1] : values[0];
-                                  });
-                                }
-                              },
-                              borderRadius: BorderRadius.circular(10),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-                                decoration: BoxDecoration(
-                                  border: Border.all(
-                                    color: (tempFrom != null || tempTo != null)
-                                        ? AppColors.primaryGreen
-                                        : (isDark
-                                            ? Colors.white.withValues(alpha: 0.08)
-                                            : Theme.of(context).dividerColor.withValues(alpha: 0.3)),
-                                  ),
-                                  borderRadius: BorderRadius.circular(10),
-                                  color: (tempFrom != null || tempTo != null)
-                                      ? AppColors.primaryGreen.withValues(alpha: 0.06)
-                                      : (isDark ? AppColors.darkSurface2 : Colors.grey.shade50),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      Icons.calendar_today_rounded,
-                                      size: 16,
-                                      color: (tempFrom != null || tempTo != null)
-                                          ? AppColors.primaryGreen
-                                          : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: Text(
-                                        tempFrom != null && tempTo != null
-                                            ? '${tempFrom!.month}/${tempFrom!.day}/${tempFrom!.year} - ${tempTo!.month}/${tempTo!.day}/${tempTo!.year}'
-                                            : tempFrom != null
-                                                ? 'From ${tempFrom!.month}/${tempFrom!.day}/${tempFrom!.year}'
-                                                : 'Select date range...',
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: (tempFrom != null || tempTo != null)
-                                              ? FontWeight.bold
-                                              : FontWeight.normal,
-                                          color: (tempFrom != null || tempTo != null)
-                                              ? AppColors.primaryGreen
-                                              : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
-                                        ),
-                                      ),
-                                    ),
-                                    if (tempFrom != null || tempTo != null)
-                                      GestureDetector(
-                                        onTap: () {
-                                          setDialogState(() {
-                                            tempFrom = null;
-                                            tempTo = null;
-                                          });
-                                        },
-                                        child: const Icon(Icons.close_rounded, size: 16),
-                                      ),
-                                  ],
-                                ),
-                              ),
+                            DateRangeFields(
+                              fromDate: tempFrom,
+                              toDate: tempTo,
+                              lastDate: DateTime.now().add(const Duration(days: 1)),
+                              onFromDateChanged: (date) =>
+                                  setDialogState(() => tempFrom = date),
+                              onToDateChanged: (date) =>
+                                  setDialogState(() => tempTo = date),
                             ),
 
                             // Action Filter Section (Activities and Users)
@@ -779,7 +709,9 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
                 label: Text(
                   _fromDate != null && _toDate != null
                       ? '${_fromDate!.month}/${_fromDate!.day} - ${_toDate!.month}/${_toDate!.day}'
-                      : 'From ${_fromDate!.month}/${_fromDate!.day}',
+                      : _fromDate != null
+                          ? 'From ${_fromDate!.month}/${_fromDate!.day}'
+                          : 'To ${_toDate!.month}/${_toDate!.day}',
                   style: const TextStyle(fontSize: 11),
                 ),
                 deleteIcon: const Icon(Icons.close, size: 14),

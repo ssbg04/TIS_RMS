@@ -131,7 +131,12 @@ class _TeacherManagementModalState extends ConsumerState<TeacherManagementModal>
               const _TeacherAdvisersTab(),
               SingleChildScrollView(
                 padding: EdgeInsets.all(isMobile ? 16 : 24),
-                child: const AcademicGraduationSection(),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1120),
+                    child: const AcademicGraduationSection(),
+                  ),
+                ),
               ),
             ],
           ),

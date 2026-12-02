@@ -111,12 +111,14 @@ class AcademicGraduationSection extends ConsumerWidget {
     String? subtitle,
     Widget? trailing,
     required Widget child,
+    Widget? footer,
+    bool matchHeight = false,
   }) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurface2 : const Color(0xFFF9FAFB),
+        color: isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
@@ -124,6 +126,7 @@ class AcademicGraduationSection extends ConsumerWidget {
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: matchHeight ? MainAxisSize.max : MainAxisSize.min,
         children: [
           Row(
             children: [
@@ -171,7 +174,12 @@ class AcademicGraduationSection extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 14),
-          child,
+          if (footer != null) ...[
+            if (matchHeight) Expanded(child: child) else child,
+            const SizedBox(height: 16),
+            footer,
+          ] else
+            child,
         ],
       ),
     );
@@ -232,34 +240,58 @@ class AcademicGraduationSection extends ConsumerWidget {
     final sysSettingsAsync = ref.watch(systemSettingsProvider);
     final settingsMap = sysSettingsAsync.asData?.value ?? {};
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isDesktop = MediaQuery.of(context).size.width >= 860;
+    final isSettingsLoading =
+        sysSettingsAsync.isLoading && !sysSettingsAsync.hasValue;
+    final isAutoArchiveEnabled =
+        (settingsMap['auto_archive_enabled'] ?? 'true') != 'false';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         academicYearsAsync.when(
-          loading: () => Column(
-            children: [
-              _buildFunctionalCard(
-                isDark: isDark,
-                icon: Icons.calendar_month_rounded,
-                title: 'Active Academic Year & Schedule',
-                subtitle: 'Current school year and date boundaries',
-                child: _buildAcademicGraduationSkeleton(isDark),
+          loading: () {
+            final yearSkeletonCard = _buildFunctionalCard(
+              isDark: isDark,
+              icon: Icons.calendar_month_rounded,
+              title: 'Active Academic Year & Schedule',
+              subtitle: 'Current school year and date boundaries',
+              matchHeight: isDesktop,
+              child: _buildAcademicGraduationSkeleton(isDark),
+            );
+            final autoGradSkeletonCard = _buildFunctionalCard(
+              isDark: isDark,
+              icon: Icons.school_rounded,
+              title: 'Auto-Graduation',
+              subtitle: 'Sequential graduation for Grade 10 and Grade 12',
+              matchHeight: isDesktop,
+              child: const AppSkeletonLoader(
+                width: double.infinity,
+                height: 44,
+                borderRadius: 8,
               ),
-              const SizedBox(height: 16),
-              _buildFunctionalCard(
-                isDark: isDark,
-                icon: Icons.school_rounded,
-                title: 'Auto-Graduation',
-                subtitle: 'Sequential graduation for Grade 10 and Grade 12',
-                child: const AppSkeletonLoader(
-                  width: double.infinity,
-                  height: 44,
-                  borderRadius: 8,
+            );
+
+            if (isDesktop) {
+              return IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: yearSkeletonCard),
+                    const SizedBox(width: 16),
+                    Expanded(child: autoGradSkeletonCard),
+                  ],
                 ),
-              ),
-            ],
-          ),
+              );
+            }
+            return Column(
+              children: [
+                yearSkeletonCard,
+                const SizedBox(height: 16),
+                autoGradSkeletonCard,
+              ],
+            );
+          },
           error: (err, _) => Text(
             'Error loading academic years: $err',
             style: const TextStyle(color: Colors.red),
@@ -286,251 +318,299 @@ class AcademicGraduationSection extends ConsumerWidget {
                 ),
               );
             }
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // ── Section 1: Active Academic Year & Schedule ──
-                _buildFunctionalCard(
-                  isDark: isDark,
-                  icon: Icons.calendar_month_rounded,
-                  title: 'Active Academic Year & Schedule',
-                  subtitle: 'Current school year and schedule dates',
-                  trailing: IconButton(
-                    icon: const Icon(Icons.refresh, size: 20),
-                    tooltip: 'Refresh Academic Year',
-                    onPressed: () => ref.invalidate(academicYearsListProvider),
-                  ),
-                  child: activeYear == null
-                      ? Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: AppColors.warning.withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: AppColors.warning.withValues(alpha: 0.3),
-                            ),
-                          ),
-                          child: const Text(
-                            'No active academic year found. An administrator must activate a school year in Academic & Class Management.',
-                            style: TextStyle(
-                              color: AppColors.warning,
-                              fontSize: 13,
-                            ),
-                          ),
-                        )
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Container(
-                              width: double.infinity,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 12,
-                              ),
-                              decoration: BoxDecoration(
-                                color: isDark
-                                    ? AppColors.darkSurfaceCard
-                                    : Colors.white,
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
-                                  color: isDark
-                                      ? AppColors.darkBorder
-                                      : Colors.grey.shade200,
-                                ),
-                              ),
-                              child: Row(
-                                children: [
-                                  const Icon(
-                                    Icons.calendar_month,
-                                    color: AppColors.primaryGreen,
-                                    size: 22,
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          'Active Academic Year',
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            color: isDark
-                                                ? AppColors.darkTextSecondary
-                                                : Colors.grey.shade600,
-                                            fontWeight: FontWeight.w500,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          activeYear.yearRange,
-                                          style: TextStyle(
-                                            fontSize: 15,
-                                            fontWeight: FontWeight.bold,
-                                            color: isDark
-                                                ? AppColors.darkTextPrimary
-                                                : AppColors.textPrimary,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 3,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.primaryGreen.withValues(
-                                        alpha: 0.15,
-                                      ),
-                                      borderRadius: BorderRadius.circular(6),
-                                    ),
-                                    child: const Text(
-                                      'Active',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: AppColors.primaryGreen,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            Wrap(
-                              spacing: 20,
-                              runSpacing: 8,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Icon(
-                                      Icons.calendar_today_outlined,
-                                      size: 15,
-                                      color: AppColors.primaryGreen,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      'Start: ${activeYear.startDate ?? "Not set"}',
-                                      style: const TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Icon(
-                                      Icons.event_available_outlined,
-                                      size: 15,
-                                      color: AppColors.primaryGreen,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      'End: ${activeYear.endDate ?? "Not set"}',
-                                      style: const TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 14),
-                            OutlinedButton.icon(
-                              onPressed: () => showDialog(
-                                context: context,
-                                builder: (_) =>
-                                    _EditScheduleDatesDialog(year: activeYear),
-                              ),
-                              icon: const Icon(Icons.date_range),
-                              label: const Text('Edit Schedule Dates'),
-                              style: OutlinedButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 13,
-                                ),
-                                side: const BorderSide(
-                                  color: AppColors.primaryGreen,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                ),
 
-                if (activeYear != null) ...[
-                  const SizedBox(height: 16),
-                  // ── Section 2: Auto-Graduation ──
-                  _buildFunctionalCard(
-                    isDark: isDark,
-                    icon: Icons.school_rounded,
-                    title: 'Auto-Graduation',
-                    subtitle:
-                        'Promote or graduate eligible students automatically',
-                    child: Column(
+            final bool showTwoColumns = isDesktop && activeYear != null;
+
+            final Widget editDatesButton = OutlinedButton.icon(
+              onPressed: activeYear == null
+                  ? null
+                  : () => showDialog(
+                      context: context,
+                      builder: (_) =>
+                          _EditScheduleDatesDialog(year: activeYear),
+                    ),
+              icon: const Icon(Icons.date_range, size: 18),
+              label: const Text('Edit Schedule Dates'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.primaryGreen,
+                padding: isDesktop
+                    ? const EdgeInsets.symmetric(horizontal: 18, vertical: 11)
+                    : const EdgeInsets.symmetric(vertical: 13),
+                side: const BorderSide(color: AppColors.primaryGreen),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+            );
+
+            // ── Section 1: Active Academic Year & Schedule ──
+            final activeYearCard = _buildFunctionalCard(
+              isDark: isDark,
+              icon: Icons.calendar_month_rounded,
+              title: 'Active Academic Year & Schedule',
+              subtitle: 'Current school year and schedule dates',
+              matchHeight: showTwoColumns,
+              trailing: IconButton(
+                icon: const Icon(Icons.refresh, size: 20),
+                tooltip: 'Refresh Academic Year',
+                onPressed: () => ref.invalidate(academicYearsListProvider),
+              ),
+              child: activeYear == null
+                  ? Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppColors.warning.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: AppColors.warning.withValues(alpha: 0.3),
+                        ),
+                      ),
+                      child: const Text(
+                        'No active academic year found. An administrator must activate a school year in Academic & Class Management.',
+                        style: TextStyle(
+                          color: AppColors.warning,
+                          fontSize: 13,
+                        ),
+                      ),
+                    )
+                  : Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         Container(
-                          padding: const EdgeInsets.all(10),
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 12,
+                          ),
                           decoration: BoxDecoration(
                             color: isDark
-                                ? Colors.blue.withValues(alpha: 0.08)
-                                : Colors.blue.shade50,
-                            borderRadius: BorderRadius.circular(8),
+                                ? AppColors.darkSurface2
+                                : const Color(0xFFF8F9FA),
+                            borderRadius: BorderRadius.circular(10),
                             border: Border.all(
                               color: isDark
-                                  ? Colors.blue.withValues(alpha: 0.2)
-                                  : Colors.blue.shade200,
+                                  ? AppColors.darkBorder
+                                  : Colors.grey.shade200,
                             ),
                           ),
                           child: Row(
                             children: [
                               const Icon(
-                                Icons.info_outline,
-                                size: 16,
-                                color: Colors.blue,
+                                Icons.calendar_month,
+                                color: AppColors.primaryGreen,
+                                size: 22,
                               ),
-                              const SizedBox(width: 8),
+                              const SizedBox(width: 12),
                               Expanded(
-                                child: Text(
-                                  'Auto-graduation runs sequentially (Grade 10 then Grade 12) once end date is reached. Requires both dates set.',
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Active Academic Year',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: isDark
+                                            ? AppColors.darkTextSecondary
+                                            : Colors.grey.shade600,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      activeYear.yearRange,
+                                      style: TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.bold,
+                                        color: isDark
+                                            ? AppColors.darkTextPrimary
+                                            : AppColors.textPrimary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.primaryGreen.withValues(
+                                    alpha: 0.15,
+                                  ),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: const Text(
+                                  'Active',
                                   style: TextStyle(
-                                    fontSize: 12,
-                                    color: isDark
-                                        ? Colors.blue.shade300
-                                        : Colors.blue,
+                                    fontSize: 11,
+                                    color: AppColors.primaryGreen,
+                                    fontWeight: FontWeight.w600,
                                   ),
                                 ),
                               ),
                             ],
                           ),
                         ),
-                        const SizedBox(height: 14),
-                        FilledButton.icon(
-                          onPressed: () =>
-                              _handleRunAutoGraduation(context, ref),
-                          icon: const Icon(Icons.school),
-                          label: const FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text('Check / Run Auto-Graduation Now'),
-                          ),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: AppColors.primaryGreen,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                          ),
+                        const SizedBox(height: 12),
+                        Wrap(
+                          spacing: 20,
+                          runSpacing: 8,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.calendar_today_outlined,
+                                  size: 15,
+                                  color: AppColors.primaryGreen,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'Start: ${activeYear.startDate ?? "Not set"}',
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.event_available_outlined,
+                                  size: 15,
+                                  color: AppColors.primaryGreen,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'End: ${activeYear.endDate ?? "Not set"}',
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
                       ],
                     ),
+              footer: activeYear == null
+                  ? null
+                  : isDesktop
+                  ? Align(
+                      alignment: Alignment.centerLeft,
+                      child: editDatesButton,
+                    )
+                  : SizedBox(width: double.infinity, child: editDatesButton),
+            );
+
+            if (activeYear == null) {
+              return activeYearCard;
+            }
+
+            final Widget runAutoGradButton = FilledButton.icon(
+              onPressed: () => _handleRunAutoGraduation(context, ref),
+              icon: const Icon(Icons.school, size: 18),
+              label: const FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text('Check / Run Auto-Graduation Now'),
+              ),
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.primaryGreen,
+                foregroundColor: Colors.white,
+                padding: isDesktop
+                    ? const EdgeInsets.symmetric(horizontal: 18, vertical: 11)
+                    : const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+            );
+
+            // ── Section 2: Auto-Graduation ──
+            final autoGradCard = _buildFunctionalCard(
+              isDark: isDark,
+              icon: Icons.school_rounded,
+              title: 'Auto-Graduation',
+              subtitle: 'Promote or graduate eligible students automatically',
+              matchHeight: showTwoColumns,
+              child: Align(
+                alignment: Alignment.topLeft,
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? Colors.blue.withValues(alpha: 0.08)
+                        : Colors.blue.shade50,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: isDark
+                          ? Colors.blue.withValues(alpha: 0.2)
+                          : Colors.blue.shade200,
+                    ),
                   ),
-                ],
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Padding(
+                        padding: EdgeInsets.only(top: 1),
+                        child: Icon(
+                          Icons.info_outline,
+                          size: 16,
+                          color: Colors.blue,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Auto-graduation runs sequentially (Grade 10 then Grade 12) once end date is reached. Requires both dates set.',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            height: 1.4,
+                            color: isDark
+                                ? Colors.blue.shade300
+                                : Colors.blue.shade800,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              footer: isDesktop
+                  ? Align(
+                      alignment: Alignment.centerLeft,
+                      child: runAutoGradButton,
+                    )
+                  : SizedBox(width: double.infinity, child: runAutoGradButton),
+            );
+
+            if (showTwoColumns) {
+              return IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: activeYearCard),
+                    const SizedBox(width: 16),
+                    Expanded(child: autoGradCard),
+                  ],
+                ),
+              );
+            }
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                activeYearCard,
+                const SizedBox(height: 16),
+                autoGradCard,
               ],
             );
           },
@@ -542,7 +622,18 @@ class AcademicGraduationSection extends ConsumerWidget {
           icon: Icons.archive_outlined,
           title: 'Auto-Archiving Grace Period',
           subtitle: 'Cutoff schedule for archiving inactive enrollments',
-          child: (sysSettingsAsync.isLoading && !sysSettingsAsync.hasValue)
+          trailing: isSettingsLoading
+              ? null
+              : Switch(
+                  value: isAutoArchiveEnabled,
+                  activeThumbColor: AppColors.primaryGreen,
+                  onChanged: (val) {
+                    ref
+                        .read(systemSettingsProvider.notifier)
+                        .updateSetting('auto_archive_enabled', val.toString());
+                  },
+                ),
+          child: isSettingsLoading
               ? const Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -555,7 +646,10 @@ class AcademicGraduationSection extends ConsumerWidget {
                     ),
                   ],
                 )
-              : _GracePeriodSettingsSection(settingsMap: settingsMap),
+              : _GracePeriodSettingsSection(
+                  settingsMap: settingsMap,
+                  isDesktop: isDesktop,
+                ),
         ),
       ],
     );
@@ -954,8 +1048,12 @@ class _EditScheduleDatesDialogState
 
 class _GracePeriodSettingsSection extends ConsumerStatefulWidget {
   final Map<String, String> settingsMap;
+  final bool isDesktop;
 
-  const _GracePeriodSettingsSection({required this.settingsMap});
+  const _GracePeriodSettingsSection({
+    required this.settingsMap,
+    required this.isDesktop,
+  });
 
   @override
   ConsumerState<_GracePeriodSettingsSection> createState() =>
@@ -1159,56 +1257,196 @@ class _GracePeriodSettingsSectionState
             _selectedCutoffDate!.month != _initialCutoffDate!.month ||
             _selectedCutoffDate!.day != _initialCutoffDate!.day);
 
+    final Widget cutoffDateBox = Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkSurface2 : const Color(0xFFF8F9FA),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
+        ),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: () => _pickCutoffDate(context),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.event_available_rounded,
+                color: AppColors.primaryGreen,
+                size: 22,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      'Cutoff Date (Grace Period Deadline)',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                        color: isDark
+                            ? AppColors.darkTextSecondary
+                            : Colors.grey.shade600,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      _formatDisplayDate(_selectedCutoffDate),
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                        color: isDark
+                            ? AppColors.darkTextPrimary
+                            : AppColors.textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                onPressed: () => _pickCutoffDate(context),
+                icon: const Icon(Icons.edit_calendar_outlined, size: 15),
+                label: const Text(
+                  'Change Date',
+                  style: TextStyle(fontSize: 12),
+                ),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.primaryGreen,
+                  side: const BorderSide(color: AppColors.primaryGreen),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    final Widget calculatedInfoBanner = Builder(
+      builder: (_) {
+        Color bgColor;
+        Color borderColor;
+        Color textColor;
+        IconData iconData;
+        String helperText;
+
+        if (activeStartDate != null) {
+          if (diffDays > 0) {
+            bgColor = AppColors.primaryGreen.withValues(
+              alpha: isDark ? 0.15 : 0.08,
+            );
+            borderColor = AppColors.primaryGreen.withValues(alpha: 0.3);
+            textColor = isDark ? Colors.green.shade300 : AppColors.primaryGreen;
+            iconData = Icons.schedule_rounded;
+            helperText =
+                'Grace Period: $diffDays days after active school year start ($activeStartDate)';
+          } else if (diffDays == 0) {
+            bgColor = Colors.amber.withValues(alpha: isDark ? 0.15 : 0.08);
+            borderColor = Colors.amber.withValues(alpha: 0.4);
+            textColor = isDark ? Colors.amber.shade300 : Colors.amber.shade900;
+            iconData = Icons.warning_amber_rounded;
+            helperText =
+                'Cutoff matches first day of classes ($activeStartDate) — 0 days grace period.';
+          } else {
+            bgColor = Colors.red.withValues(alpha: isDark ? 0.15 : 0.08);
+            borderColor = Colors.red.withValues(alpha: 0.4);
+            textColor = isDark ? Colors.red.shade300 : Colors.red.shade800;
+            iconData = Icons.error_outline_rounded;
+            helperText =
+                'Cutoff is ${diffDays.abs()} days before school year start ($activeStartDate). Please select a date after opening.';
+          }
+        } else {
+          bgColor = isDark ? AppColors.darkSurface2 : Colors.grey.shade100;
+          borderColor = isDark ? AppColors.darkBorder : Colors.grey.shade300;
+          textColor = isDark
+              ? AppColors.darkTextSecondary
+              : Colors.grey.shade700;
+          iconData = Icons.info_outline_rounded;
+          helperText =
+              'Calculated: $diffDays days from today (No active school year start date configured).';
+        }
+
+        return Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: bgColor,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: borderColor),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Icon(iconData, size: 18, color: textColor),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  helperText,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    height: 1.35,
+                    fontWeight: FontWeight.w500,
+                    color: textColor,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+
+    final Widget saveCutoffButton = ElevatedButton.icon(
+      onPressed: _isSaving ? null : () => _saveCutoffDate(activeYear),
+      icon: _isSaving
+          ? const SizedBox(
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: Colors.white,
+              ),
+            )
+          : const Icon(Icons.save_outlined, size: 16),
+      label: Text(
+        _isSaving ? 'Saving...' : 'Save Cutoff Date',
+        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+      ),
+      style: ElevatedButton.styleFrom(
+        backgroundColor: AppColors.primaryGreen,
+        foregroundColor: Colors.white,
+        padding: widget.isDesktop
+            ? const EdgeInsets.symmetric(horizontal: 18, vertical: 11)
+            : const EdgeInsets.symmetric(vertical: 13),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        elevation: 0,
+      ),
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Header Row with Toggle
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Icon(
-              Icons.archive_outlined,
-              color: AppColors.primaryGreen,
-              size: 24,
-            ),
-            const SizedBox(width: AppSizes.p12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Automatic Archiving Grace Period',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: Theme.of(context).colorScheme.onSurface,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'Set a cutoff date for auto-archiving. Students with status "Enrolled" who have no enrollment in the active academic year will be marked Inactive and archived once this cutoff date is reached.',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: isDark
-                          ? AppColors.darkTextSecondary
-                          : Colors.grey.shade600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Switch(
-              value: isEnabled,
-              activeThumbColor: AppColors.primaryGreen,
-              onChanged: (val) {
-                ref
-                    .read(systemSettingsProvider.notifier)
-                    .updateSetting('auto_archive_enabled', val.toString());
-              },
-            ),
-          ],
+        Text(
+          'Students with status "Enrolled" who have no enrollment in the active academic year will be marked Inactive and archived once this cutoff date is reached.',
+          style: TextStyle(
+            fontSize: 12.5,
+            height: 1.4,
+            color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade600,
+          ),
         ),
-        const SizedBox(height: AppSizes.p12),
+        const SizedBox(height: 14),
 
         if (!isEnabled) ...[
           Container(
@@ -1233,7 +1471,7 @@ class _GracePeriodSettingsSectionState
                   child: Text(
                     'Automatic archiving is currently turned OFF. Enrolled students will not be automatically archived.',
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: 12.5,
                       color: isDark
                           ? AppColors.darkTextSecondary
                           : Colors.grey.shade700,
@@ -1244,212 +1482,32 @@ class _GracePeriodSettingsSectionState
             ),
           ),
         ] else ...[
-          // Cutoff Date Picker Card
-          Container(
-            width: double.infinity,
-            decoration: BoxDecoration(
-              color: isDark ? AppColors.darkSurface2 : Colors.grey.shade50,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
+          if (widget.isDesktop)
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(flex: 5, child: cutoffDateBox),
+                  const SizedBox(width: 16),
+                  Expanded(flex: 5, child: calculatedInfoBanner),
+                ],
               ),
+            )
+          else
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                cutoffDateBox,
+                const SizedBox(height: 10),
+                calculatedInfoBanner,
+              ],
             ),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(10),
-              onTap: () => _pickCutoffDate(context),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 12,
-                ),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.event_available_rounded,
-                      color: AppColors.primaryGreen,
-                      size: 24,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Cutoff Date (Grace Period Deadline)',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w500,
-                              color: isDark
-                                  ? AppColors.darkTextSecondary
-                                  : Colors.grey.shade600,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            _formatDisplayDate(_selectedCutoffDate),
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
-                              color: isDark
-                                  ? AppColors.darkTextPrimary
-                                  : AppColors.textPrimary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: () => _pickCutoffDate(context),
-                      icon: const Icon(Icons.edit_calendar_outlined, size: 15),
-                      label: const Text(
-                        'Change Date',
-                        style: TextStyle(fontSize: 12),
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.primaryGreen,
-                        side: const BorderSide(color: AppColors.primaryGreen),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-
-          // Calculated Days Helper Preview
-          Builder(
-            builder: (_) {
-              Color bgColor;
-              Color borderColor;
-              Color textColor;
-              IconData iconData;
-              String helperText;
-
-              if (activeStartDate != null) {
-                if (diffDays > 0) {
-                  bgColor = AppColors.primaryGreen.withValues(
-                    alpha: isDark ? 0.15 : 0.08,
-                  );
-                  borderColor = AppColors.primaryGreen.withValues(alpha: 0.3);
-                  textColor = isDark
-                      ? Colors.green.shade300
-                      : AppColors.primaryGreen;
-                  iconData = Icons.schedule_rounded;
-                  helperText =
-                      'Grace Period: $diffDays days after active school year start ($activeStartDate)';
-                } else if (diffDays == 0) {
-                  bgColor = Colors.amber.withValues(
-                    alpha: isDark ? 0.15 : 0.08,
-                  );
-                  borderColor = Colors.amber.withValues(alpha: 0.4);
-                  textColor = isDark
-                      ? Colors.amber.shade300
-                      : Colors.amber.shade900;
-                  iconData = Icons.warning_amber_rounded;
-                  helperText =
-                      'Cutoff matches first day of classes ($activeStartDate) — 0 days grace period.';
-                } else {
-                  bgColor = Colors.red.withValues(alpha: isDark ? 0.15 : 0.08);
-                  borderColor = Colors.red.withValues(alpha: 0.4);
-                  textColor = isDark
-                      ? Colors.red.shade300
-                      : Colors.red.shade800;
-                  iconData = Icons.error_outline_rounded;
-                  helperText =
-                      'Cutoff is ${diffDays.abs()} days before school year start ($activeStartDate). Please select a date after opening.';
-                }
-              } else {
-                bgColor = isDark
-                    ? AppColors.darkSurfaceCard
-                    : Colors.grey.shade100;
-                borderColor = isDark
-                    ? AppColors.darkBorder
-                    : Colors.grey.shade300;
-                textColor = isDark
-                    ? AppColors.darkTextSecondary
-                    : Colors.grey.shade700;
-                iconData = Icons.info_outline_rounded;
-                helperText =
-                    'Calculated: $diffDays days from today (No active school year start date configured).';
-              }
-
-              return Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: bgColor,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: borderColor),
-                ),
-                child: Row(
-                  children: [
-                    Icon(iconData, size: 16, color: textColor),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        helperText,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: textColor,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
           if (isCutoffChanged) ...[
-            const SizedBox(height: 12),
-
-            // Save Button
-            Align(
-              alignment: Alignment.centerLeft,
-              child: ElevatedButton.icon(
-                onPressed: _isSaving ? null : () => _saveCutoffDate(activeYear),
-                icon: _isSaving
-                    ? const SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Icon(Icons.save_outlined, size: 16),
-                label: Text(
-                  _isSaving ? 'Saving...' : 'Save Cutoff Date',
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primaryGreen,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 10,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  elevation: 0,
-                ),
-              ),
-            ),
+            const SizedBox(height: 14),
+            if (widget.isDesktop)
+              Align(alignment: Alignment.centerLeft, child: saveCutoffButton)
+            else
+              SizedBox(width: double.infinity, child: saveCutoffButton),
           ],
         ],
       ],
