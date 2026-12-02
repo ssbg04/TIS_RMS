@@ -109,15 +109,30 @@ workflows:
           flutter pub get
       - name: Configure iOS Podfile and Info.plist
         script: |
+          PBXPROJ="ios/Runner.xcodeproj/project.pbxproj"
+          if [ -f "$PBXPROJ" ]; then
+            sed -i '' "s/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]*;/IPHONEOS_DEPLOYMENT_TARGET = 14.0;/g" "$PBXPROJ"
+          fi
+          APP_FRAMEWORK_PLIST="ios/Flutter/AppFrameworkInfo.plist"
+          if [ -f "$APP_FRAMEWORK_PLIST" ]; then
+            /usr/libexec/PlistBuddy -c "Set :MinimumOSVersion 14.0" "$APP_FRAMEWORK_PLIST" 2>/dev/null || \
+              /usr/libexec/PlistBuddy -c "Add :MinimumOSVersion string 14.0" "$APP_FRAMEWORK_PLIST"
+          fi
           if [ ! -f "ios/Podfile" ]; then
             flutter build ios --config-only --no-codesign || true
           fi
           if [ -f "ios/Podfile" ]; then
-            sed -i '' "s/^# *platform :ios.*/platform :ios, '13.0'/" ios/Podfile
-            sed -i '' "s/^platform :ios.*/platform :ios, '13.0'/" ios/Podfile
+            sed -i '' "s/^# *platform :ios.*/platform :ios, '14.0'/" ios/Podfile
+            sed -i '' "s/^platform :ios.*/platform :ios, '14.0'/" ios/Podfile
             if ! grep -q "^platform :ios" ios/Podfile; then
-              printf "platform :ios, '13.0'\n%s\n" "$(cat ios/Podfile)" > ios/Podfile
+              printf "platform :ios, '14.0'\n%s\n" "$(cat ios/Podfile)" > ios/Podfile
             fi
+          fi
+          if [ -f "$PBXPROJ" ]; then
+            sed -i '' "s/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]*;/IPHONEOS_DEPLOYMENT_TARGET = 14.0;/g" "$PBXPROJ"
+          fi
+          if [ -f "$APP_FRAMEWORK_PLIST" ]; then
+            /usr/libexec/PlistBuddy -c "Set :MinimumOSVersion 14.0" "$APP_FRAMEWORK_PLIST" 2>/dev/null || true
           fi
           PLIST="ios/Runner/Info.plist"
           if [ -f "$PLIST" ]; then

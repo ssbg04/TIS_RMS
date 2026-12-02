@@ -1,19 +1,22 @@
-name: Build Apple (macOS & iOS)
+name: Build & Release Client (macOS & iOS)
 
 on:
+  push:
+    tags:
+      - 'v*'
+    branches:
+      - apple-ios-macos
+
   workflow_dispatch:
     inputs:
-      build_name:
-        description: 'Optional version name (defaults to pubspec.yaml)'
+      tag_name:
+        description: 'Release tag (e.g. v1.0.0 or v1.0.0-apple.1). Leave empty to auto-generate.'
         required: false
         default: ''
         type: string
-  push:
-    branches:
-      - apple-ios-macos
-    paths:
-      - 'frontend/**'
-      - '.github/workflows/build-apple.yml'
+
+permissions:
+  contents: write
 
 concurrency:
   group: build-apple-${{ github.ref }}
@@ -21,10 +24,134 @@ concurrency:
 
 jobs:
   # ============================================================
-  # 1. Parallel Job: macOS Release (.dmg & .zip)
+  # 1. Prepare Release Metadata & Tag
+  # ============================================================
+  prepare:
+    name: Prepare Release Metadata
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.release_info.outputs.tag }}
+      version_name: ${{ steps.release_info.outputs.version_name }}
+      apple_build_name: ${{ steps.release_info.outputs.apple_build_name }}
+      build_number: ${{ steps.release_info.outputs.build_number }}
+      is_prerelease: ${{ steps.release_info.outputs.is_prerelease }}
+      release_title: ${{ steps.release_info.outputs.release_title }}
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Determine Release Tag & Version
+        id: release_info
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          $inputTag = '${{ github.event.inputs.tag_name }}'.Trim()
+          $runNumber = '${{ github.run_number }}'
+
+          $versionLine = Get-Content frontend/pubspec.yaml |
+            Select-String '^version:' |
+            Select-Object -First 1
+
+          if (-not $versionLine) {
+            throw "Could not find version: in frontend/pubspec.yaml"
+          }
+
+          $rawVer = ($versionLine.Line -split ':', 2)[1].Trim()
+          $verParts = $rawVer.Split('+')
+          $semVer = $verParts[0]
+
+          $semParts = $semVer.Split('.')
+          $major = if ($semParts.Length -ge 1) { $semParts[0] } else { "1" }
+          $minor = if ($semParts.Length -ge 2) { $semParts[1] } else { "0" }
+
+          $isTagPush = '${{ github.event_name }}' -eq 'push' -and '${{ github.ref }}'.StartsWith('refs/tags/')
+          $branch = '${{ github.ref_name }}'
+          $isAppleBranch = $branch -eq 'apple-ios-macos' -or '${{ github.ref }}' -eq 'refs/heads/apple-ios-macos'
+
+          if ($isTagPush) {
+            $refTag = '${{ github.ref_name }}'
+            $tag = if ($refTag.StartsWith('v')) { $refTag } else { "v$refTag" }
+            $verName = $tag.TrimStart('v')
+            $isPrerelease = $tag -match '-(dev|beta|rc|alpha|apple)'
+            $releaseTitle = if ($isPrerelease) { "Pre-release $tag" } else { "Release $tag" }
+          }
+          elseif ($inputTag) {
+            $tag = if ($inputTag.StartsWith('v')) { $inputTag } else { "v$inputTag" }
+            $verName = $tag.TrimStart('v')
+            $isPrerelease = $tag -match '-(dev|beta|rc|alpha|apple)' -or $isAppleBranch
+            $releaseTitle = if ($isPrerelease) { "Apple Build $tag" } else { "Release $tag" }
+          }
+          elseif ($isAppleBranch) {
+            $verName = "$major.$minor.$runNumber-apple"
+            $tag = "v$verName"
+            $isPrerelease = $true
+            $releaseTitle = "Apple Build $tag"
+          }
+          else {
+            $verName = "$major.$minor.$runNumber"
+            $tag = "v$verName"
+            $isPrerelease = $false
+            $releaseTitle = "Release $tag"
+          }
+
+          $appleBuildName = $verName -replace '-.*$', ''
+          $buildNumber = $runNumber
+
+          if ($tag -notmatch '^v\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$') {
+            throw "Invalid release tag '$tag'. Expected format like v1.0.0."
+          }
+
+          Write-Host "Release tag     : $tag"
+          Write-Host "Version name    : $verName"
+          Write-Host "Apple build name: $appleBuildName"
+          Write-Host "Build number    : $buildNumber"
+          Write-Host "Is Pre-release  : $isPrerelease"
+          Write-Host "Release title   : $releaseTitle"
+
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "version_name=$verName" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "apple_build_name=$appleBuildName" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "build_number=$buildNumber" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "is_prerelease=$($isPrerelease.ToString().ToLower())" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "release_title=$releaseTitle" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - name: Create Git Tag if Needed
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ steps.release_info.outputs.tag }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          Write-Host "Checking whether tag $env:RELEASE_TAG exists..."
+          gh api "repos/${{ github.repository }}/git/ref/tags/$env:RELEASE_TAG" --silent 2>$null
+
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "Tag $env:RELEASE_TAG already exists."
+          }
+          else {
+            Write-Host "Creating tag $env:RELEASE_TAG..."
+            gh api --method POST "repos/${{ github.repository }}/git/refs" `
+              -f "ref=refs/tags/$env:RELEASE_TAG" `
+              -f "sha=${{ github.sha }}"
+
+            if ($LASTEXITCODE -ne 0) {
+              throw "Failed to create tag $env:RELEASE_TAG"
+            }
+            Write-Host "Tag $env:RELEASE_TAG created successfully."
+          }
+
+  # ============================================================
+  # 2. Parallel Job: macOS Release (.dmg & .zip)
   # ============================================================
   build-macos:
     name: Build macOS (.dmg & .zip)
+    needs: prepare
     runs-on: macos-latest
 
     steps:
@@ -39,6 +166,11 @@ jobs:
           flutter-version: '3.44.8'
           channel: stable
           cache: true
+
+      - name: Sync Version into pubspec.yaml
+        run: |
+          set -e
+          sed -i '' "s/^version:.*/version: ${{ needs.prepare.outputs.apple_build_name }}+${{ needs.prepare.outputs.build_number }}/" frontend/pubspec.yaml
 
       - name: Ensure macOS Platform & Configure Entitlements
         working-directory: frontend
@@ -96,39 +228,45 @@ jobs:
         working-directory: frontend
         run: |
           set -e
-          BUILD_NAME="${{ github.event.inputs.build_name }}"
-          if [ -n "$BUILD_NAME" ]; then
-            flutter build macos --release --build-name="$BUILD_NAME" --build-number="${{ github.run_number }}"
-          else
-            flutter build macos --release --build-number="${{ github.run_number }}"
-          fi
+          flutter build macos \
+            --release \
+            --obfuscate \
+            --split-debug-info=build/macos/symbols \
+            --build-name="${{ needs.prepare.outputs.apple_build_name }}" \
+            --build-number="${{ needs.prepare.outputs.build_number }}"
 
       - name: Package macOS (.zip & .dmg)
         working-directory: frontend
         run: |
           set -e
+          TAG="${{ needs.prepare.outputs.tag }}"
           APP_PATH=$(find build/macos/Build/Products/Release -maxdepth 1 -name "*.app" | head -n 1)
           if [ -z "$APP_PATH" ]; then
             echo "No .app bundle found in build/macos/Build/Products/Release"
             exit 1
           fi
           echo "Found app: $APP_PATH"
-          mkdir -p ../installers/macos
-          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" ../installers/macos/TIS_RMS_macOS.zip
-          hdiutil create -volname "TIS RMS" -srcfolder "$APP_PATH" -ov -format UDZO ../installers/macos/TIS_RMS_macOS.dmg
+          mkdir -p ../installers
+          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "../installers/TIS_RMS_macOS_${TAG}.zip"
+          cp "../installers/TIS_RMS_macOS_${TAG}.zip" "../installers/TIS_RMS_macOS.zip"
+          hdiutil create -volname "TIS RMS" -srcfolder "$APP_PATH" -ov -format UDZO "../installers/TIS_RMS_macOS_${TAG}.dmg"
+          cp "../installers/TIS_RMS_macOS_${TAG}.dmg" "../installers/TIS_RMS_macOS.dmg"
 
       - name: Upload macOS Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: macos-app
-          path: installers/macos/TIS_RMS_macOS.*
+          path: |
+            installers/TIS_RMS_macOS*.dmg
+            installers/TIS_RMS_macOS*.zip
           if-no-files-found: error
 
   # ============================================================
-  # 2. Parallel Job: iOS Release (Unsigned IPA)
+  # 3. Parallel Job: iOS Release (Unsigned IPA)
   # ============================================================
   build-ios:
     name: Build iOS (Unsigned IPA)
+    needs: prepare
     runs-on: macos-latest
 
     steps:
@@ -144,12 +282,29 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Ensure iOS Platform & Configure Info.plist
+      - name: Sync Version into pubspec.yaml
+        run: |
+          set -e
+          sed -i '' "s/^version:.*/version: ${{ needs.prepare.outputs.apple_build_name }}+${{ needs.prepare.outputs.build_number }}/" frontend/pubspec.yaml
+
+      - name: Ensure iOS Platform & Configure Minimum iOS 14.0 + Info.plist
         working-directory: frontend
         run: |
           set -e
           if [ ! -d "ios" ]; then
             flutter create --platforms=ios --org com.tisrms --project-name frontend .
+          fi
+
+          # Bump iOS deployment target to 14.0 (required by workmanager-apple SwiftPM package)
+          PBXPROJ="ios/Runner.xcodeproj/project.pbxproj"
+          if [ -f "$PBXPROJ" ]; then
+            sed -i '' "s/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]*;/IPHONEOS_DEPLOYMENT_TARGET = 14.0;/g" "$PBXPROJ"
+          fi
+
+          APP_FRAMEWORK_PLIST="ios/Flutter/AppFrameworkInfo.plist"
+          if [ -f "$APP_FRAMEWORK_PLIST" ]; then
+            /usr/libexec/PlistBuddy -c "Set :MinimumOSVersion 14.0" "$APP_FRAMEWORK_PLIST" 2>/dev/null || \
+              /usr/libexec/PlistBuddy -c "Add :MinimumOSVersion string 14.0" "$APP_FRAMEWORK_PLIST"
           fi
 
           flutter pub get
@@ -159,16 +314,19 @@ jobs:
           fi
 
           if [ -f "ios/Podfile" ]; then
-            sed -i '' "s/^# *platform :ios.*/platform :ios, '13.0'/" ios/Podfile
-            sed -i '' "s/^platform :ios.*/platform :ios, '13.0'/" ios/Podfile
+            sed -i '' "s/^# *platform :ios.*/platform :ios, '14.0'/" ios/Podfile
+            sed -i '' "s/^platform :ios.*/platform :ios, '14.0'/" ios/Podfile
             if ! grep -q "^platform :ios" ios/Podfile; then
-              printf "platform :ios, '13.0'\n%s\n" "$(cat ios/Podfile)" > ios/Podfile
+              printf "platform :ios, '14.0'\n%s\n" "$(cat ios/Podfile)" > ios/Podfile
             fi
           fi
 
-          PBXPROJ="ios/Runner.xcodeproj/project.pbxproj"
+          # Re-ensure pbxproj & AppFrameworkInfo.plist are 14.0 after --config-only
           if [ -f "$PBXPROJ" ]; then
-            sed -i '' "s/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]*;/IPHONEOS_DEPLOYMENT_TARGET = 13.0;/g" "$PBXPROJ"
+            sed -i '' "s/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]*;/IPHONEOS_DEPLOYMENT_TARGET = 14.0;/g" "$PBXPROJ"
+          fi
+          if [ -f "$APP_FRAMEWORK_PLIST" ]; then
+            /usr/libexec/PlistBuddy -c "Set :MinimumOSVersion 14.0" "$APP_FRAMEWORK_PLIST" 2>/dev/null || true
           fi
 
           PLIST="ios/Runner/Info.plist"
@@ -189,9 +347,9 @@ jobs:
           path: |
             ~/Library/Caches/CocoaPods
             frontend/ios/Pods
-          key: ${{ runner.os }}-ios-pods-${{ hashFiles('frontend/pubspec.lock') }}
+          key: ${{ runner.os }}-ios-pods-v14-${{ hashFiles('frontend/pubspec.lock') }}
           restore-keys: |
-            ${{ runner.os }}-ios-pods-
+            ${{ runner.os }}-ios-pods-v14-
 
       - name: Install CocoaPods Dependencies (iOS)
         working-directory: frontend/ios
@@ -202,25 +360,151 @@ jobs:
         working-directory: frontend
         run: |
           set -e
-          BUILD_NAME="${{ github.event.inputs.build_name }}"
-          if [ -n "$BUILD_NAME" ]; then
-            flutter build ios --release --no-codesign --build-name="$BUILD_NAME" --build-number="${{ github.run_number }}"
-          else
-            flutter build ios --release --no-codesign --build-number="${{ github.run_number }}"
-          fi
+          flutter build ios \
+            --release \
+            --no-codesign \
+            --obfuscate \
+            --split-debug-info=build/ios/symbols \
+            --build-name="${{ needs.prepare.outputs.apple_build_name }}" \
+            --build-number="${{ needs.prepare.outputs.build_number }}"
 
       - name: Package Unsigned IPA
         working-directory: frontend
         run: |
           set -e
+          TAG="${{ needs.prepare.outputs.tag }}"
           mkdir -p build/ios_artifacts/Payload
           cp -r build/ios/iphoneos/Runner.app build/ios_artifacts/Payload/
-          mkdir -p ../installers/ios
-          (cd build/ios_artifacts && zip -r ../../installers/ios/TIS_RMS_iOS_unsigned.ipa Payload)
+          mkdir -p ../installers
+          (cd build/ios_artifacts && zip -r "../../installers/TIS_RMS_iOS_unsigned_${TAG}.ipa" Payload)
+          cp "../installers/TIS_RMS_iOS_unsigned_${TAG}.ipa" "../installers/TIS_RMS_iOS_unsigned.ipa"
 
       - name: Upload iOS Artifact
         uses: actions/upload-artifact@v4
         with:
           name: ios-ipa
-          path: installers/ios/TIS_RMS_iOS_unsigned.ipa
+          path: installers/TIS_RMS_iOS_unsigned*.ipa
           if-no-files-found: error
+
+  # ============================================================
+  # 4. Publish GitHub Release
+  # ============================================================
+  publish-release:
+    name: Publish Release & Upload Artifacts
+    needs: [prepare, build-macos, build-ios]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository (Full History for Changelog)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download macOS Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: macos-app
+          path: installers
+
+      - name: Download iOS Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ios-ipa
+          path: installers
+
+      - name: Verify Downloaded Artifacts
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Get-ChildItem -Path installers -Recurse | Select-Object Name, Length
+
+      - name: Generate Release Changelog
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          $tag = "${{ needs.prepare.outputs.tag }}"
+          $prevTag = git tag --merged HEAD --list "v*" --sort=-v:refname 2>$null |
+            Where-Object { $_ -and $_ -ne $tag } |
+            Select-Object -First 1
+
+          $range = if ($prevTag) { "$prevTag..HEAD" } else { "HEAD" }
+          Write-Host "Generating changelog for range: $range"
+
+          $rawCommits = @(git log $range --no-merges --pretty=format:"%h%x09%s")
+
+          $features = [System.Collections.Generic.List[string]]::new()
+          $fixes = [System.Collections.Generic.List[string]]::new()
+          $improvements = [System.Collections.Generic.List[string]]::new()
+          $others = [System.Collections.Generic.List[string]]::new()
+
+          foreach ($line in $rawCommits) {
+            if ([string]::IsNullOrWhiteSpace($line)) { continue }
+            $parts = $line -split "`t", 2
+            if ($parts.Count -lt 2) { continue }
+            $hash = $parts[0]
+            $subject = $parts[1]
+            $entry = "- $subject ($hash)"
+
+            if ($subject -match '^feat(\(.+?\))?!?:') {
+              $features.Add($entry)
+            } elseif ($subject -match '^fix(\(.+?\))?!?:') {
+              $fixes.Add($entry)
+            } elseif ($subject -match '^(perf|refactor|style)(\(.+?\))?!?:') {
+              $improvements.Add($entry)
+            } else {
+              $others.Add($entry)
+            }
+          }
+
+          $sb = [System.Text.StringBuilder]::new()
+          [void]$sb.AppendLine("## What's Changed")
+          [void]$sb.AppendLine()
+
+          if ($features.Count -gt 0) {
+            [void]$sb.AppendLine("### Features")
+            foreach ($item in $features) { [void]$sb.AppendLine($item) }
+            [void]$sb.AppendLine()
+          }
+          if ($fixes.Count -gt 0) {
+            [void]$sb.AppendLine("### Bug Fixes")
+            foreach ($item in $fixes) { [void]$sb.AppendLine($item) }
+            [void]$sb.AppendLine()
+          }
+          if ($improvements.Count -gt 0) {
+            [void]$sb.AppendLine("### Improvements & Refactors")
+            foreach ($item in $improvements) { [void]$sb.AppendLine($item) }
+            [void]$sb.AppendLine()
+          }
+          if ($others.Count -gt 0) {
+            [void]$sb.AppendLine("### Other Changes")
+            foreach ($item in $others) { [void]$sb.AppendLine($item) }
+            [void]$sb.AppendLine()
+          }
+
+          if ($rawCommits.Count -eq 0) {
+            [void]$sb.AppendLine("- Maintenance release.")
+            [void]$sb.AppendLine()
+          }
+
+          $changelogPath = "release_changelog.md"
+          [System.IO.File]::WriteAllText($changelogPath, $sb.ToString(), [System.Text.UTF8Encoding]::new($false))
+          Write-Host (Get-Content $changelogPath -Raw)
+
+      - name: Create GitHub Release and Upload Artifacts
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.prepare.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: ${{ needs.prepare.outputs.release_title }}
+          body_path: release_changelog.md
+          files: |
+            installers/TIS_RMS_macOS*.dmg
+            installers/TIS_RMS_macOS*.zip
+            installers/TIS_RMS_iOS_unsigned*.ipa
+          generate_release_notes: true
+          draft: false
+          prerelease: ${{ needs.prepare.outputs.is_prerelease == 'true' }}
+          make_latest: ${{ needs.prepare.outputs.is_prerelease != 'true' }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
