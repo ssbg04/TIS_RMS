@@ -1404,51 +1404,97 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
       _entries.isNotEmpty &&
       _entries.every((e) => e.status == UploadStatus.done);
 
+  bool get _isAnalyzing => _entries.any((e) => e.isIdentifying);
+
+  Future<void> _handleBackOrClose() async {
+    if (_isUploading ||
+        _isAnalyzing ||
+        _entries.any((e) => e.status == UploadStatus.uploading)) {
+      return;
+    }
+    final pendingCount =
+        _entries.where((e) => e.status != UploadStatus.done).length;
+    if (_entries.isNotEmpty && pendingCount > 0) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Discard Selected Files?'),
+          content: Text(
+            'You have $pendingCount file(s) not yet uploaded. Are you sure you want to close?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              style: TextButton.styleFrom(foregroundColor: AppColors.error),
+              child: const Text('Discard'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed == true && mounted) {
+        Navigator.of(context).pop();
+      }
+    } else {
+      if (mounted) Navigator.of(context).pop();
+    }
+  }
+
   // ── BUILD ─────────────────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
     final screenSize = MediaQuery.of(context).size;
     final isSmall = screenSize.width < 600 || screenSize.height < 600;
 
-    return Padding(
-      padding: EdgeInsets.all(isSmall ? AppSizes.p16 : AppSizes.p24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // No-student notice
-          if (widget.prefilledStudentId == null && widget.prefilledLrn == null) ...[
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppColors.warning.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(8),
-                border:
-                    Border.all(color: AppColors.warning.withValues(alpha: 0.3)),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.info_outline, color: AppColors.warning, size: 20),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'You are not inside a student folder. Make sure you provide the correct LRN.',
-                      style:
-                          TextStyle(fontSize: 12, color: Theme.of(context).brightness == Brightness.dark ? AppColors.darkTextPrimary : AppColors.textPrimary),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        await _handleBackOrClose();
+      },
+      child: Padding(
+        padding: EdgeInsets.all(isSmall ? AppSizes.p16 : AppSizes.p24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // No-student notice
+            if (widget.prefilledStudentId == null && widget.prefilledLrn == null) ...[
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.warning.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(8),
+                  border:
+                      Border.all(color: AppColors.warning.withValues(alpha: 0.3)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.info_outline, color: AppColors.warning, size: 20),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'You are not inside a student folder. Make sure you provide the correct LRN.',
+                        style:
+                            TextStyle(fontSize: 12, color: Theme.of(context).brightness == Brightness.dark ? AppColors.darkTextPrimary : AppColors.textPrimary),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: 16),
-          ],
+              const SizedBox(height: 16),
+            ],
 
-          // ── Content ──
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 300),
-            child: _currentStep == 0 ? _buildStep0() : _buildStep1(),
-          ),
-        ],
+            // ── Content ──
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 300),
+              child: _currentStep == 0 ? _buildStep0() : _buildStep1(),
+            ),
+          ],
+        ),
       ),
     );
   }

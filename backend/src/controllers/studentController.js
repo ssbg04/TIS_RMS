@@ -22,15 +22,8 @@ const logActivity = (userId, action, entityType, entityId, description) => {
     }
 };
 
-function maskLrn(lrn) {
-    if (!lrn) return '';
-    const str = String(lrn).trim();
-    if (str.length <= 4) return str;
-    const bullets = '•'.repeat(str.length - 4);
-    return `${bullets}${str.slice(-4)}`;
-}
-
 const getEnrollmentLogDesc = (academicYearId, gradeLevel, sectionId, lrn, studentName = '') => {
+    const cleanLrn = lrn ? String(lrn).trim() : '';
     try {
         const ay = db.prepare('SELECT year_range FROM academic_years WHERE id = ?').get(academicYearId);
         const sec = db.prepare('SELECT name FROM sections WHERE id = ?').get(sectionId);
@@ -38,15 +31,14 @@ const getEnrollmentLogDesc = (academicYearId, gradeLevel, sectionId, lrn, studen
         const secName = sec?.name || '';
         const gradeStr = String(gradeLevel).toLowerCase().startsWith('grade') ? gradeLevel : `Grade ${gradeLevel}`;
 
-        const masked = maskLrn(lrn);
         const details = [year, gradeStr, secName].filter(Boolean).join(' - ');
 
         if (details) {
-            return `Enrolled student ${masked} in ${details}`;
+            return `Enrolled student ${cleanLrn} in ${details}`;
         }
-        return `Enrolled student ${masked}`;
+        return `Enrolled student ${cleanLrn}`;
     } catch (err) {
-        return `Enrolled student ${maskLrn(lrn)}`;
+        return `Enrolled student ${cleanLrn}`;
     }
 };
 
@@ -577,7 +569,7 @@ exports.createStudent = (req, res) => {
             console.error('Warning: Failed to create folder record:', folderError.message);
         }
 
-        logActivity(req.user?.id, 'CREATE', 'student', newId, `Created student ${firstName} ${lastName}`);
+        logActivity(req.user?.id, 'CREATE', 'student', newId, `Created student ${firstName.trim()} ${lastName.trim()} (LRN: ${lrn.trim()})`);
 
         createNotification(null, 'Student Created', `New student ${firstName} ${lastName} (LRN: ${lrn.trim()}) has been enrolled.`, 'student', 'student', newId);
         emitStudentAdded({ id: newId, lrn: lrn.trim(), firstName, lastName });
@@ -609,7 +601,7 @@ exports.bulkGraduate = (req, res) => {
     try {
         // Query for only Grade 10 and Grade 12 students in their latest enrollment
         const eligibleStudents = db.prepare(`
-            SELECT s.id
+            SELECT s.id, s.first_name, s.last_name, s.lrn
             FROM students s
             JOIN enrollments e ON s.id = e.student_id
             JOIN academic_years ay ON e.academic_year_id = ay.id
@@ -624,28 +616,36 @@ exports.bulkGraduate = (req, res) => {
               AND e.grade_level IN (10, 12)
         `).all(...studentIds);
 
-        const eligibleIds = eligibleStudents.map(s => s.id);
+        const graduatedStudents = [];
         let count = 0;
 
-        if (eligibleIds.length > 0) {
+        if (eligibleStudents.length > 0) {
             const updateStmt = db.prepare(`UPDATE students SET status = 'Graduated' WHERE id = ?`);
             const archiveDocsStmt = db.prepare(`UPDATE documents SET status = 'Archived' WHERE student_id = ? AND deleted_at IS NULL`);
-            const updateMany = db.transaction((ids) => {
+            const updateMany = db.transaction((rows) => {
                 let cnt = 0;
-                for (const id of ids) {
-                    const info = updateStmt.run(id);
+                for (const st of rows) {
+                    const info = updateStmt.run(st.id);
                     if (info.changes > 0) {
-                        archiveDocsStmt.run(id);
+                        archiveDocsStmt.run(st.id);
+                        graduatedStudents.push(st);
                         cnt++;
                     }
                 }
                 return cnt;
             });
-            count = updateMany(eligibleIds);
+            count = updateMany(eligibleStudents);
         }
 
-        // Notify admins if any graduated
+        // Log activity and notify admins if any graduated
         if (count > 0) {
+            const formatStudent = (s) => `${[s.first_name, s.last_name].filter(Boolean).join(' ') || 'Student'} (${s.lrn})`;
+            const studentListText = graduatedStudents.map(s => `• ${formatStudent(s)}`).join('\n');
+            const bulkDesc = graduatedStudents.length > 1
+                ? `Bulk graduated ${graduatedStudents.length} students:\n${studentListText}`
+                : `Graduated 1 student: ${formatStudent(graduatedStudents[0])}`;
+            logActivity(req.user?.id, 'UPDATE', 'student', null, bulkDesc);
+
             createNotification(
                 null,
                 'Students Graduated',
@@ -818,7 +818,7 @@ exports.updateStudent = (req, res) => {
             }
         })();
 
-        logActivity(req.user?.id, 'UPDATE', 'student', id, `Updated student ${maskLrn(lrn)}`);
+        logActivity(req.user?.id, 'UPDATE', 'student', id, `Updated student ${firstName.trim()} ${lastName.trim()} (LRN: ${lrn.trim()})`);
         createNotification(null, 'Student Updated', `Student ${firstName} ${lastName} (LRN: ${lrn.trim()}) record was updated.`, 'student', 'student', id);
         emitStudentUpdated({ id, lrn: lrn.trim() });
         res.json({ message: 'Student updated successfully.' });
@@ -848,7 +848,7 @@ exports.deleteStudent = (req, res) => {
             db.prepare('DELETE FROM students WHERE id = ?').run(id);
         })();
 
-        logActivity(req.user?.id, 'DELETE', 'student', id, `Deleted student: ${student.first_name} ${student.last_name} (LRN: ${maskLrn(student.lrn)})`);
+        logActivity(req.user?.id, 'DELETE', 'student', id, `Deleted student: ${student.first_name} ${student.last_name} (LRN: ${student.lrn})`);
         createNotification(null, 'Student Deleted', `Student ${student.first_name} ${student.last_name} was removed.`, 'student', 'student', id);
         emitStudentDeleted({ id });
         res.json({ message: 'Student deleted successfully.' });
@@ -931,7 +931,7 @@ exports.bulkEnrollStudents = (req, res) => {
             const insertEnrollment = db.prepare('INSERT INTO enrollments (student_id, academic_year_id, section_id, grade_level, track_strand) VALUES (?, ?, ?, ?, ?)');
             const updateStudentStatus = db.prepare('UPDATE students SET status = ? WHERE id = ?');
             
-            const getStudentInfo = db.prepare('SELECT id, last_name, lrn FROM students WHERE id = ?');
+            const getStudentInfo = db.prepare('SELECT id, first_name, last_name, lrn FROM students WHERE id = ?');
             for (const studentId of studentIds) {
                 const st = getStudentInfo.get(studentId);
                 if (st) studentRows.push(st);
@@ -941,7 +941,7 @@ exports.bulkEnrollStudents = (req, res) => {
 
                 const progressionCheck = validateEnrollmentProgression(studentId, academicYearId, gradeLevel, excludeId);
                 if (!progressionCheck.valid) {
-                    const studentLabel = st ? `${st.last_name || 'Student'} (${maskLrn(lrn)})` : `Student ID ${studentId}`;
+                    const studentLabel = st ? `${[st.first_name, st.last_name].filter(Boolean).join(' ') || 'Student'} (${lrn})` : `Student ID ${studentId}`;
                     throw new Error(`${studentLabel}: ${progressionCheck.message}`);
                 }
 
@@ -960,10 +960,17 @@ exports.bulkEnrollStudents = (req, res) => {
             }
         })();
 
-        const studentListText = studentRows.map(s => `• ${s.last_name || 'Student'} - ${maskLrn(s.lrn)}`).join('\n');
+        const ay = db.prepare('SELECT year_range FROM academic_years WHERE id = ?').get(academicYearId);
+        const sec = db.prepare('SELECT name FROM sections WHERE id = ?').get(sectionId);
+        const gradeStr = String(gradeLevel).toLowerCase().startsWith('grade') ? gradeLevel : `Grade ${gradeLevel}`;
+        const targetDetails = [ay?.year_range, gradeStr, sec?.name].filter(Boolean).join(' - ');
+        const formatStudent = (s) => `${[s.first_name, s.last_name].filter(Boolean).join(' ') || 'Student'} (${s.lrn})`;
+        const studentListText = studentRows.map(s => `• ${formatStudent(s)}`).join('\n');
         const bulkDesc = studentRows.length > 1
-            ? `Updated ${studentRows.length} students\n${studentListText}`
-            : (studentRows.length === 1 ? `Updated 1 student ${studentRows[0].last_name || ''} - ${maskLrn(studentRows[0].lrn)}` : `Bulk enrolled ${studentIds.length} students`);
+            ? `Bulk enrolled ${studentRows.length} students${targetDetails ? ` in ${targetDetails}` : ''}:\n${studentListText}`
+            : (studentRows.length === 1
+                ? `Bulk enrolled 1 student${targetDetails ? ` in ${targetDetails}` : ''}: ${formatStudent(studentRows[0])}`
+                : `Bulk enrolled ${studentIds.length} students${targetDetails ? ` in ${targetDetails}` : ''}`);
         logActivity(req.user?.id, 'UPDATE', 'student', null, bulkDesc);
         createNotification(null, 'Students Enrolled', `${studentIds.length} student(s) enrolled into section.`, 'student', 'section', sectionId);
         res.json({ message: `Successfully enrolled ${studentIds.length} students.` });
@@ -1002,7 +1009,7 @@ exports.bulkStatusStudents = (req, res) => {
         db.transaction(() => {
             const stmt = db.prepare('UPDATE students SET status = ? WHERE id = ?');
             const archiveDocs = db.prepare('UPDATE documents SET status = \'Archived\' WHERE student_id = ? AND deleted_at IS NULL');
-            const getStudentInfo = db.prepare('SELECT id, last_name, lrn FROM students WHERE id = ?');
+            const getStudentInfo = db.prepare('SELECT id, first_name, last_name, lrn FROM students WHERE id = ?');
             for (const id of studentIds) {
                 const st = getStudentInfo.get(id);
                 if (st) studentRows.push(st);
@@ -1013,10 +1020,13 @@ exports.bulkStatusStudents = (req, res) => {
             }
         })();
 
-        const studentListText = studentRows.map(s => `• ${s.last_name || 'Student'} - ${maskLrn(s.lrn)}`).join('\n');
+        const formatStudent = (s) => `${[s.first_name, s.last_name].filter(Boolean).join(' ') || 'Student'} (${s.lrn})`;
+        const studentListText = studentRows.map(s => `• ${formatStudent(s)}`).join('\n');
         const bulkDesc = studentRows.length > 1
-            ? `Updated ${studentRows.length} students\n${studentListText}`
-            : (studentRows.length === 1 ? `Updated 1 student ${studentRows[0].last_name || ''} - ${maskLrn(studentRows[0].lrn)}` : `Bulk updated status to "${status}" for ${studentIds.length} students`);
+            ? `Bulk updated status to "${status}" for ${studentRows.length} students:\n${studentListText}`
+            : (studentRows.length === 1
+                ? `Updated status to "${status}" for 1 student: ${formatStudent(studentRows[0])}`
+                : `Bulk updated status to "${status}" for ${studentIds.length} students`);
         logActivity(req.user?.id, 'UPDATE', 'student', null, bulkDesc);
         emitStudentUpdated({ action: 'bulkStatus', studentIds, status });
         res.json({ message: `Successfully updated status to "${status}" for ${studentIds.length} students.` });
@@ -1340,7 +1350,7 @@ exports.bulkAddStudentEnrollments = (req, res) => {
             'CREATE',
             'enrollment',
             studentId,
-            `Imported ${insertedCount} enrollment records via CSV for student ${student.first_name} ${student.last_name} (${maskLrn(student.lrn)})`
+            `Imported ${insertedCount} enrollment record(s) via CSV for student ${student.first_name} ${student.last_name} (${student.lrn})`
         );
         createNotification(
             null,
@@ -1599,7 +1609,7 @@ exports.bulkCreateStudents = (req, res) => {
         } catch (_) { /* non-fatal */ }
 
         logActivity(req.user?.id, 'CREATE', 'student', newId,
-            `Enrolled student: ${s.firstName} ${s.lastName} via Bulk OCR Import`);
+            `Created student: ${fnUpper} ${lnUpper} (LRN: ${lrn}) via Bulk OCR Import`);
 
         createNotification(
             null,
@@ -1610,14 +1620,18 @@ exports.bulkCreateStudents = (req, res) => {
             newId
         );
 
-        return { status: 'created', id: newId };
+        return { status: 'created', id: newId, fullName: `${fnUpper} ${lnUpper}`, lrn };
     });
 
+    const createdStudents = [];
     for (const s of students) {
         try {
             const outcome = insertOne(s);
             results.push({ lrn: (s.lrn || '').trim(), name: `${s.lastName}, ${s.firstName}`, ...outcome });
-            if (outcome.status === 'created')  created++;
+            if (outcome.status === 'created') {
+                created++;
+                createdStudents.push({ name: outcome.fullName, lrn: outcome.lrn });
+            }
             else if (outcome.status === 'skipped') skipped++;
             else failed++;
         } catch (err) {
@@ -1628,6 +1642,11 @@ exports.bulkCreateStudents = (req, res) => {
     }
 
     if (created > 0) {
+        if (createdStudents.length > 1) {
+            const createdList = createdStudents.map(cs => `• ${cs.name} (${cs.lrn})`).join('\n');
+            logActivity(req.user?.id, 'CREATE', 'student', null,
+                `Bulk OCR imported ${createdStudents.length} students:\n${createdList}`);
+        }
         createNotification(
             null,
             'Bulk OCR Import Complete',

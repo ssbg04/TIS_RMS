@@ -191,6 +191,7 @@ class _BulkOcrImportDialogState extends ConsumerState<BulkOcrImportDialog> {
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_handleEscapeKey);
     _dragResetTimer?.cancel();
     _csvTextController.dispose();
     super.dispose();
@@ -199,6 +200,7 @@ class _BulkOcrImportDialogState extends ConsumerState<BulkOcrImportDialog> {
   @override
   void initState() {
     super.initState();
+    HardwareKeyboard.instance.addHandler(_handleEscapeKey);
     _activeInputTab = widget.initialInputTab;
     final preloaded = widget.preloadedFiles;
     if (preloaded != null) {
@@ -900,48 +902,123 @@ class _BulkOcrImportDialogState extends ConsumerState<BulkOcrImportDialog> {
     }
   }
 
+  bool _handleEscapeKey(KeyEvent event) {
+    if (!mounted) return false;
+    if (event is! KeyDownEvent ||
+        event.logicalKey != LogicalKeyboardKey.escape) {
+      return false;
+    }
+    if (ModalRoute.of(context)?.isCurrent != true) return false;
+    _handleBackOrClose();
+    return true;
+  }
+
+  Future<void> _handleBackOrClose() async {
+    if (_isProcessing || _isImporting) return;
+    if (_importResult != null) {
+      if (mounted) Navigator.of(context).pop();
+      return;
+    }
+    if (_step == 3) {
+      setState(() => _step = 2);
+      return;
+    }
+    if (_step == 2) {
+      setState(() {
+        _previewItem = null;
+        _step = 0;
+      });
+      return;
+    }
+    if (_step == 1) {
+      setState(() => _step = 0);
+      return;
+    }
+    // _step == 0 (Select)
+    if (_items.isNotEmpty || _csvTextController.text.trim().isNotEmpty) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Discard Bulk Import?'),
+          content: const Text(
+            'You have queued files or CSV data. Are you sure you want to leave?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              style: TextButton.styleFrom(foregroundColor: AppColors.error),
+              child: const Text('Discard'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed == true && mounted) {
+        Navigator.of(context).pop();
+      }
+    } else {
+      if (mounted) Navigator.of(context).pop();
+    }
+  }
+
   // ── build ─────────────────────────────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Scaffold(
-      backgroundColor:
-          isDark ? AppColors.darkPageBackground : const Color(0xFFF8F9FA),
-      appBar: AppBar(
-        backgroundColor: AppColors.primaryGreen,
-        iconTheme: const IconThemeData(color: Colors.white),
-        title: const Row(
-          children: [
-            Icon(Icons.group_add_outlined, color: Colors.white, size: 22),
-            SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                'Bulk Student Import (OCR & CSV)',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 17,
-                  fontWeight: FontWeight.bold,
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        await _handleBackOrClose();
+      },
+      child: Scaffold(
+        backgroundColor:
+            isDark ? AppColors.darkPageBackground : const Color(0xFFF8F9FA),
+        appBar: AppBar(
+          backgroundColor: AppColors.primaryGreen,
+          iconTheme: const IconThemeData(color: Colors.white),
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back),
+            tooltip: 'Back',
+            onPressed:
+                (_isProcessing || _isImporting) ? null : _handleBackOrClose,
+          ),
+          title: const Row(
+            children: [
+              Icon(Icons.group_add_outlined, color: Colors.white, size: 22),
+              SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Bulk Student Import (OCR & CSV)',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 17,
+                    fontWeight: FontWeight.bold,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            _buildStepper(),
-            if (_isProcessing || _isImporting)
-              const LinearProgressIndicator(
-                color: AppColors.primaryGreen,
-                backgroundColor: Color(0xFFE0E0E0),
-                minHeight: 3,
-              ),
-            Expanded(child: _buildBody()),
-            _buildFooter(),
-          ],
+        body: SafeArea(
+          child: Column(
+            children: [
+              _buildStepper(),
+              if (_isProcessing || _isImporting)
+                const LinearProgressIndicator(
+                  color: AppColors.primaryGreen,
+                  backgroundColor: Color(0xFFE0E0E0),
+                  minHeight: 3,
+                ),
+              Expanded(child: _buildBody()),
+              _buildFooter(),
+            ],
+          ),
         ),
       ),
     );
@@ -4153,7 +4230,7 @@ class _BulkOcrImportDialogState extends ConsumerState<BulkOcrImportDialog> {
               OutlinedButton(
                 onPressed: _isProcessing || _isImporting
                     ? null
-                    : () => Navigator.of(context).pop(),
+                    : _handleBackOrClose,
                 style: secondaryBtnStyle,
                 child: const Text('Cancel'),
               ),

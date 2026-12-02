@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../domain/entities/folder_model.dart';
 import '../../shared/inputs/app_search_bar.dart';
+import '../../providers/archives_provider.dart';
 import '../../providers/document_provider.dart';
 import '../../providers/student_provider.dart';
 import '../../providers/auth_provider.dart';
@@ -1922,14 +1923,34 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
         ],
       ),
       data: (folders) {
-        if (folders.isEmpty) {
+        bool isFuzzyMatch(String text, String search) {
+          if (search.isEmpty) return true;
+          int j = 0;
+          for (int i = 0; i < text.length && j < search.length; i++) {
+            if (text[i].toLowerCase() == search[j].toLowerCase()) {
+              j++;
+            }
+          }
+          return j == search.length;
+        }
+
+        final filteredFolders = query.search.isEmpty
+            ? folders
+            : folders.where((f) => isFuzzyMatch(f.name, query.search)).toList();
+
+        if (filteredFolders.isEmpty) {
+          final hasActiveFilter =
+              query.search.isNotEmpty ||
+              (query.status.isNotEmpty && query.status != 'All Statuses') ||
+              (query.documentType.isNotEmpty &&
+                  query.documentType != 'All Types') ||
+              (query.gradeLevel.isNotEmpty &&
+                  query.gradeLevel != 'All Grades') ||
+              (query.section.isNotEmpty && query.section != 'All Sections') ||
+              (query.schoolYear.isNotEmpty && query.schoolYear != 'All Years');
+
           final hasNoSections =
-              widget.userRole == 'teacher' &&
-              query.search.isEmpty &&
-              query.status.isEmpty &&
-              query.documentType.isEmpty &&
-              query.gradeLevel.isEmpty &&
-              query.schoolYear.isEmpty;
+              widget.userRole == 'teacher' && !hasActiveFilter;
 
           final Widget emptyWidget;
           if (hasNoSections) {
@@ -1975,20 +1996,123 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
               ),
             );
           } else {
-            final hasActiveFilter = query.search.isNotEmpty ||
-                query.status.isNotEmpty ||
-                query.documentType.isNotEmpty ||
-                query.gradeLevel.isNotEmpty ||
-                query.schoolYear.isNotEmpty;
-
-            emptyWidget = AppEmptyState(
-              icon: Icons.folder_off_outlined,
-              title: hasActiveFilter ? 'No Matching Folders' : 'No Student Folders',
-              subtitle: hasActiveFilter
-                  ? 'No student folders match the current search or filters.'
-                  : 'No student folders are currently available in this section.',
-              actionLabel: hasActiveFilter ? 'Clear Filters' : null,
-              onAction: hasActiveFilter ? _clearFilters : null,
+            final canCheckArchives = widget.userRole != 'teacher';
+            emptyWidget = Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.folder_off_outlined,
+                      size: 64,
+                      color: isDark
+                          ? AppColors.darkTextMuted
+                          : Colors.grey.shade400,
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      hasActiveFilter
+                          ? 'No Matching Folders'
+                          : 'No Student Folders',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: isDark
+                            ? AppColors.darkTextPrimary
+                            : AppColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 440),
+                      child: Text(
+                        hasActiveFilter
+                            ? 'No student folders match the current search or filters.\nIf the student is not currently enrolled (Graduated, Transferred, Dropped, or Inactive), check the Archives screen.'
+                            : 'No student folders are currently available.\nIf the student is not currently enrolled (Graduated, Transferred, Dropped, or Inactive), check the Archives screen.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          height: 1.5,
+                          color: isDark
+                              ? AppColors.darkTextSecondary
+                              : AppColors.textSecondary,
+                        ),
+                      ),
+                    ),
+                    if (hasActiveFilter || canCheckArchives) ...[
+                      const SizedBox(height: 20),
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 10,
+                        alignment: WrapAlignment.center,
+                        children: [
+                          if (hasActiveFilter)
+                            OutlinedButton.icon(
+                              onPressed: _clearFilters,
+                              icon: const Icon(
+                                Icons.filter_alt_off_outlined,
+                                size: 18,
+                              ),
+                              label: const Text('Clear Filters'),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: isDark
+                                    ? AppColors.darkTextPrimary
+                                    : AppColors.textPrimary,
+                                side: BorderSide(
+                                  color: isDark
+                                      ? AppColors.darkBorder
+                                      : Colors.grey.shade300,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 18,
+                                  vertical: 11,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                            ),
+                          if (canCheckArchives)
+                            ElevatedButton.icon(
+                              onPressed: () {
+                                if (query.search.isNotEmpty) {
+                                  ref
+                                      .read(
+                                        archiveDocumentQueryProvider.notifier,
+                                      )
+                                      .setSearch(query.search);
+                                }
+                                ref
+                                    .read(activeTabProvider.notifier)
+                                    .setTab('Archives');
+                              },
+                              icon: const Icon(
+                                Icons.inventory_2_outlined,
+                                size: 18,
+                              ),
+                              label: const Text('Check Archives'),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.primaryGreen,
+                                foregroundColor: Colors.white,
+                                elevation: 0,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 20,
+                                  vertical: 11,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             );
           }
 
@@ -2005,21 +2129,6 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
             ],
           );
         }
-
-        bool isFuzzyMatch(String text, String search) {
-          if (search.isEmpty) return true;
-          int j = 0;
-          for (int i = 0; i < text.length && j < search.length; i++) {
-            if (text[i].toLowerCase() == search[j].toLowerCase()) {
-              j++;
-            }
-          }
-          return j == search.length;
-        }
-
-        final filteredFolders = query.search.isEmpty
-            ? folders
-            : folders.where((f) => isFuzzyMatch(f.name, query.search)).toList();
 
         final int totalPages = (filteredFolders.length / _foldersPerPage)
             .ceil();

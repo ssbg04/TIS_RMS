@@ -1070,8 +1070,11 @@ exports.bulkDelete = (req, res) => {
         transaction();
 
         if (deletedCount > 0) {
-            logActivity(req.user?.id, 'DELETE', 'document', null,
-                `Moved ${deletedCount} documents to Recycle Bin: ${deletedNames.join(', ')}`);
+            const listText = deletedNames.map(n => `• ${n}`).join('\n');
+            const desc = deletedCount > 1
+                ? `Moved ${deletedCount} documents to Recycle Bin:\n${listText}`
+                : `Moved 1 document to Recycle Bin: "${deletedNames[0]}"`;
+            logActivity(req.user?.id, 'DELETE', 'document', null, desc);
         }
 
         res.json({ message: `Successfully moved ${deletedCount} documents to recycle bin` });
@@ -1109,8 +1112,14 @@ exports.bulkStatus = (req, res) => {
 
         transaction();
 
-        logActivity(req.user?.id, 'UPDATE', 'document', null,
-            `Bulk updated status of ${updatedNames.length} documents to ${status}`);
+        if (updatedNames.length > 0) {
+            const actionLabel = status === 'Archived' ? 'Bulk archived' : `Bulk updated status to "${status}" for`;
+            const listText = updatedNames.map(n => `• ${n}`).join('\n');
+            const desc = updatedNames.length > 1
+                ? `${actionLabel} ${updatedNames.length} documents:\n${listText}`
+                : `${status === 'Archived' ? 'Archived' : `Updated status to "${status}" for`} 1 document: "${updatedNames[0]}"`;
+            logActivity(req.user?.id, 'UPDATE', 'document', null, desc);
+        }
 
         res.json({ message: `Successfully updated status of ${updatedNames.length} documents` });
     } catch (error) {
@@ -1176,6 +1185,7 @@ exports.bulkCopy = (req, res) => {
     }
     try {
         let copiedCount = 0;
+        const copiedNames = [];
         const getStmt = db.prepare('SELECT * FROM documents WHERE id = ?');
         const insertStmt = db.prepare(`
             INSERT INTO documents (student_id, requirement_id, file_name, file_path, document_type, status, uploaded_by, file_size)
@@ -1216,9 +1226,18 @@ exports.bulkCopy = (req, res) => {
                     fs.copyFileSync(originalPath, newFilePath);
                     const copiedFileSize = doc.file_size || (fs.existsSync(newFilePath) ? fs.statSync(newFilePath).size : null);
                     insertStmt.run(doc.student_id, doc.requirement_id, newFileName, newFilePath, doc.document_type, doc.status, req.user.id, copiedFileSize);
+                    copiedNames.push(`"${doc.file_name}" -> "${newFileName}"`);
                     copiedCount++;
                 }
             }
+        }
+
+        if (copiedCount > 0) {
+            const listText = copiedNames.map(n => `• ${n}`).join('\n');
+            const desc = copiedCount > 1
+                ? `Bulk copied ${copiedCount} documents:\n${listText}`
+                : `Copied 1 document: ${copiedNames[0]}`;
+            logActivity(req.user?.id, 'CREATE', 'document', null, desc);
         }
 
         res.json({ message: `Successfully copied ${copiedCount} documents` });
@@ -1340,8 +1359,13 @@ exports.bulkRestore = (req, res) => {
             }
         })();
 
-        logActivity(req.user?.id, 'UPDATE', 'document', null,
-            `Bulk restored ${restoredNames.length} documents: ${restoredNames.join(', ')}`);
+        if (restoredNames.length > 0) {
+            const listText = restoredNames.map(n => `• ${n}`).join('\n');
+            const desc = restoredNames.length > 1
+                ? `Bulk restored ${restoredNames.length} documents from Recycle Bin:\n${listText}`
+                : `Restored 1 document from Recycle Bin: "${restoredNames[0]}"`;
+            logActivity(req.user?.id, 'UPDATE', 'document', null, desc);
+        }
 
         res.json({ message: `Successfully restored ${restoredNames.length} documents` });
     } catch (error) {
@@ -1424,8 +1448,13 @@ exports.bulkPermanentDelete = (req, res) => {
             }
         })();
 
-        logActivity(req.user?.id, 'DELETE', 'document', null,
-            `Bulk permanently deleted ${deletedNames.length} documents: ${deletedNames.join(', ')}`);
+        if (deletedNames.length > 0) {
+            const listText = deletedNames.map(n => `• ${n}`).join('\n');
+            const desc = deletedNames.length > 1
+                ? `Bulk permanently deleted ${deletedNames.length} documents:\n${listText}`
+                : `Permanently deleted 1 document: "${deletedNames[0]}"`;
+            logActivity(req.user?.id, 'DELETE', 'document', null, desc);
+        }
 
         res.json({ message: `Successfully permanently deleted ${deletedNames.length} documents` });
     } catch (error) {
@@ -1471,8 +1500,11 @@ exports.executePrintQueue = (req, res) => {
             db.prepare('DELETE FROM print_queue WHERE user_id = ?').run(userId);
         })();
 
-        logActivity(userId, 'CREATE', 'printed_history', null,
-            `Executed batch print for ${queueItems.length} documents and cleared print list`);
+        const printedList = queueItems.map(item => `• ${item.document_name} (${item.student_name || 'General'})`).join('\n');
+        const printDesc = queueItems.length > 1
+            ? `Executed batch print for ${queueItems.length} documents:\n${printedList}`
+            : `Printed 1 document: "${queueItems[0].document_name}" (${queueItems[0].student_name || 'General'})`;
+        logActivity(userId, 'CREATE', 'printed_history', null, printDesc);
 
         res.json({ message: `Sent ${queueItems.length} documents to printed history log and cleared queue` });
     } catch (error) {

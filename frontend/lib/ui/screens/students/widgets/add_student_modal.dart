@@ -138,27 +138,41 @@ class _AddStudentModalState extends ConsumerState<AddStudentModal> {
     super.dispose();
   }
 
+  void _handleBackPress() {
+    if (_isLoading) return;
+    if (_currentStep > 0) {
+      setState(() {
+        _errorMessage = null;
+        _currentStep--;
+      });
+    } else {
+      _confirmClose();
+    }
+  }
+
   bool _handleEscapeKey(KeyEvent event) {
     if (!mounted) return false;
     if (event is! KeyDownEvent || event.logicalKey != LogicalKeyboardKey.escape) {
       return false;
     }
     if (ModalRoute.of(context)?.isCurrent != true) return false;
-    if (_currentStep > 0) {
-      setState(() => _currentStep--);
-    } else {
-      _confirmClose();
-    }
+    _handleBackPress();
     return true;
   }
 
   bool get _hasAnyData {
     return _lrnController.text.isNotEmpty ||
         _firstNameController.text.isNotEmpty ||
-        _lastNameController.text.isNotEmpty;
+        _middleNameController.text.isNotEmpty ||
+        _lastNameController.text.isNotEmpty ||
+        _extController.text.isNotEmpty ||
+        _selectedDob != null ||
+        _ocrScannedFile != null ||
+        _ocrSavedEnrollments.isNotEmpty;
   }
 
   void _confirmClose() {
+    if (_isLoading) return;
     if (!_hasAnyData) {
       Navigator.of(context).pop();
       return;
@@ -1974,9 +1988,10 @@ class _AddStudentModalState extends ConsumerState<AddStudentModal> {
         : formScaffold;
 
     return PopScope(
-      canPop: !_hasAnyData,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _confirmClose();
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        _handleBackPress();
       },
       child: content,
     );

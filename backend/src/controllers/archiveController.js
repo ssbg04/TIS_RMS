@@ -2,6 +2,17 @@ const db = require('../config/db');
 const path = require('path');
 const fs = require('fs');
 
+const logActivity = (userId, action, entityType, entityId, description) => {
+    if (!userId) return;
+    try {
+        db.prepare(`
+            INSERT INTO activity_log (user_id, action, entity_type, entity_id, description) VALUES (?, ?, ?, ?, ?)
+        `).run(userId, action, entityType, entityId, description);
+    } catch (err) {
+        console.error('logActivity error:', err.message);
+    }
+};
+
 // ── Helper: format file size in human-readable string ─────────────────────────
 const formatBytes = (bytes) => {
     if (bytes === null || bytes === undefined || isNaN(bytes) || bytes < 0) return 'Unknown';
@@ -142,7 +153,7 @@ exports.getArchivedStudents = (req, res) => {
 exports.restoreArchive = (req, res) => {
     const { id } = req.params;
 
-    const existing = db.prepare('SELECT id, status FROM students WHERE id = ?').get(id);
+    const existing = db.prepare('SELECT id, first_name, last_name, lrn, status FROM students WHERE id = ?').get(id);
     if (!existing) return res.status(404).json({ message: 'Student not found.' });
 
     try {
@@ -153,6 +164,15 @@ exports.restoreArchive = (req, res) => {
             // Restore documents from Archived to Completed (assuming if they had an archive, they were completed, or just set to Completed)
             db.prepare("UPDATE documents SET status = 'Completed', retention_date = NULL WHERE student_id = ? AND status = 'Archived'").run(id);
         })();
+
+        const fullName = [existing.first_name, existing.last_name].filter(Boolean).join(' ') || `Student #${existing.id}`;
+        logActivity(
+            req.user?.id,
+            'UPDATE',
+            'student',
+            existing.id,
+            `Restored archived student ${fullName} (LRN: ${existing.lrn}) from "${existing.status}" to "Enrolled"`
+        );
 
         res.json({ message: 'Record restored to active successfully' });
     } catch (error) {

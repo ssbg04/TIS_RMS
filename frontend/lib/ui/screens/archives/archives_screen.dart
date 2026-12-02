@@ -1408,33 +1408,25 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
                                                   overflow:
                                                       TextOverflow.ellipsis,
                                                 ),
-                                                const SizedBox(height: 3),
-                                                Row(
-                                                  mainAxisSize:
-                                                      MainAxisSize.min,
-                                                  children: [
-                                                    Flexible(
-                                                      child: Text(
-                                                        display.subtitle,
-                                                        maxLines: 1,
-                                                        overflow: TextOverflow
-                                                            .ellipsis,
-                                                        style: TextStyle(
-                                                          fontSize: 11,
-                                                          color: isDark
-                                                              ? AppColors
-                                                                    .darkTextSecondary
-                                                              : AppColors
-                                                                    .textSecondary,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                    const SizedBox(width: 8),
-                                                    _buildStudentStatusChip(
-                                                      folder.studentStatus ??
-                                                          'Archived',
-                                                    ),
-                                                  ],
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  display.subtitle,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 11,
+                                                    color: isDark
+                                                        ? AppColors
+                                                              .darkTextSecondary
+                                                        : AppColors
+                                                              .textSecondary,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 4),
+                                                _buildStudentStatusChip(
+                                                  folder.studentStatus ??
+                                                      'Archived',
                                                 ),
                                               ],
                                             ),
@@ -1495,7 +1487,7 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
                 crossAxisCount: cols,
                 crossAxisSpacing: isMobile ? 10 : 14,
                 mainAxisSpacing: isMobile ? 10 : 14,
-                mainAxisExtent: isMobile ? 172 : 186,
+                mainAxisExtent: isMobile ? 176 : 192,
               ),
               itemCount: paginatedFolders.length,
               itemBuilder: (ctx, i) {
@@ -1544,7 +1536,7 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
                               child: Text(
                                 display.title,
                                 textAlign: TextAlign.center,
-                                maxLines: 2,
+                                maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontWeight: FontWeight.bold,
@@ -1565,6 +1557,10 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
                                 fontWeight: FontWeight.w500,
                                 color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
                               ),
+                            ),
+                            const SizedBox(height: 5),
+                            _buildStudentStatusChip(
+                              folder.studentStatus ?? 'Archived',
                             ),
                           ],
                         ),
