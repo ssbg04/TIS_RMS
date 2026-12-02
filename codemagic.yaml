@@ -1,0 +1,84 @@
+workflows:
+  macos-workflow:
+    name: TIS RMS macOS Build
+    working_directory: frontend
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: apple-ios-macos
+          include: true
+          source: true
+    scripts:
+      - name: Ensure macOS platform folder exists
+        script: |
+          if [ ! -d "macos" ]; then
+            flutter create --platforms=macos --org com.tisrms --project-name frontend .
+          fi
+      - name: Enable macOS desktop & install dependencies
+        script: |
+          flutter config --enable-macos-desktop
+          flutter pub get
+      - name: Install CocoaPods dependencies
+        script: |
+          cd macos && pod install --repo-update
+      - name: Build macOS release app
+        script: |
+          flutter build macos --release
+      - name: Package macOS app (.zip & .dmg)
+        script: |
+          APP_PATH=$(find build/macos/Build/Products/Release -maxdepth 1 -name "*.app" | head -n 1)
+          echo "Found app: $APP_PATH"
+          mkdir -p build/macos_artifacts
+          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" build/macos_artifacts/TIS_RMS_macOS.zip
+          hdiutil create -volname "TIS RMS" -srcfolder "$APP_PATH" -ov -format UDZO build/macos_artifacts/TIS_RMS_macOS.dmg
+    artifacts:
+      - frontend/build/macos_artifacts/*.zip
+      - frontend/build/macos_artifacts/*.dmg
+
+  ios-workflow:
+    name: TIS RMS iOS Build (Unsigned / Sideload)
+    working_directory: frontend
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: apple-ios-macos
+          include: true
+          source: true
+    scripts:
+      - name: Ensure iOS platform folder exists
+        script: |
+          if [ ! -d "ios" ]; then
+            flutter create --platforms=ios --org com.tisrms --project-name frontend .
+          fi
+      - name: Get Flutter packages
+        script: |
+          flutter pub get
+      - name: Install CocoaPods dependencies
+        script: |
+          cd ios && pod install --repo-update
+      - name: Build iOS release (no codesign)
+        script: |
+          flutter build ios --release --no-codesign
+      - name: Package unsigned IPA
+        script: |
+          mkdir -p build/ios_artifacts/Payload
+          cp -r build/ios/iphoneos/Runner.app build/ios_artifacts/Payload/
+          cd build/ios_artifacts
+          zip -r TIS_RMS_iOS_unsigned.ipa Payload
+    artifacts:
+      - frontend/build/ios_artifacts/*.ipa
+      - frontend/build/ios/iphoneos/*.app
