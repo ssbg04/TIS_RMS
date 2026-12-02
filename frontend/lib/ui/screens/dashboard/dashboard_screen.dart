@@ -1,7 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
@@ -1122,38 +1124,74 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final isDesktop = constraints.maxWidth >= 800;
-        final totalWidth = constraints.maxWidth;
         const double spacing = 20.0;
-        final double halfWidth = (totalWidth - spacing) / 2;
 
-        return Wrap(
-          spacing: spacing,
-          runSpacing: spacing,
-          children: [
-            for (int i = 0; i < cards.length; i++)
-              SizedBox(
-                width: (isDesktop && cards[i].colSpan == 6)
-                    ? halfWidth
-                    : totalWidth,
-                child: CustomizableDashboardCard(
-                  config: cards[i],
-                  isCustomizing: isCustomizing,
-                  isFirst: i == 0,
-                  isLast: i == cards.length - 1,
-                  onMoveUp: () => layoutNotifier.moveCard(cards[i].id, -1),
-                  onMoveDown: () => layoutNotifier.moveCard(cards[i].id, 1),
-                  onSpanChanged: (span) =>
-                      layoutNotifier.setCardSpan(cards[i].id, span),
-                  onHide: () => layoutNotifier.toggleCardVisibility(
-                    cards[i].id,
-                    isVisible: false,
-                  ),
-                  onReorder: (draggedId, targetId) =>
-                      layoutNotifier.reorderCards(draggedId, targetId),
-                  child: _buildDashboardCard(cards[i], data, user),
-                ),
+        Widget buildWrappedCard(int index) {
+          final cfg = cards[index];
+          return CustomizableDashboardCard(
+            config: cfg,
+            isCustomizing: isCustomizing,
+            isFirst: index == 0,
+            isLast: index == cards.length - 1,
+            onMoveUp: () => layoutNotifier.moveCard(cfg.id, -1),
+            onMoveDown: () => layoutNotifier.moveCard(cfg.id, 1),
+            onSpanChanged: (span) => layoutNotifier.setCardSpan(cfg.id, span),
+            onHide: () => layoutNotifier.toggleCardVisibility(
+              cfg.id,
+              isVisible: false,
+            ),
+            onReorder: (draggedId, targetId) =>
+                layoutNotifier.reorderCards(draggedId, targetId),
+            child: _buildDashboardCard(cfg, data, user),
+          );
+        }
+
+        if (!isDesktop) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (int i = 0; i < cards.length; i++) ...[
+                if (i > 0) const SizedBox(height: spacing),
+                buildWrappedCard(i),
+              ],
+            ],
+          );
+        }
+
+        final rows = <Widget>[];
+        int i = 0;
+        while (i < cards.length) {
+          if (rows.isNotEmpty) {
+            rows.add(const SizedBox(height: spacing));
+          }
+
+          if (cards[i].colSpan == 6 &&
+              i + 1 < cards.length &&
+              cards[i + 1].colSpan == 6) {
+            rows.add(
+              _EqualHeightRow(
+                spacing: spacing,
+                children: [
+                  buildWrappedCard(i),
+                  buildWrappedCard(i + 1),
+                ],
               ),
-          ],
+            );
+            i += 2;
+          } else {
+            rows.add(
+              SizedBox(
+                width: constraints.maxWidth,
+                child: buildWrappedCard(i),
+              ),
+            );
+            i += 1;
+          }
+        }
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: rows,
         );
       },
     );
@@ -1187,5 +1225,115 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       default:
         return const SizedBox.shrink();
     }
+  }
+}
+
+/// Lays out children in equal-width columns and stretches every child to match
+/// the tallest child in the row using standard two-pass layout (safe with
+/// `LayoutBuilder`, `ListView`, and charts—unlike `IntrinsicHeight`).
+class _EqualHeightRow extends MultiChildRenderObjectWidget {
+  final double spacing;
+
+  const _EqualHeightRow({
+    required this.spacing,
+    required super.children,
+  });
+
+  @override
+  RenderObject createRenderObject(BuildContext context) {
+    return _RenderEqualHeightRow(spacing: spacing);
+  }
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    covariant _RenderEqualHeightRow renderObject,
+  ) {
+    renderObject.spacing = spacing;
+  }
+}
+
+class _EqualHeightRowParentData extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderEqualHeightRow extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _EqualHeightRowParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _EqualHeightRowParentData> {
+  _RenderEqualHeightRow({required double spacing}) : _spacing = spacing;
+
+  double _spacing;
+  double get spacing => _spacing;
+  set spacing(double value) {
+    if (_spacing == value) return;
+    _spacing = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _EqualHeightRowParentData) {
+      child.parentData = _EqualHeightRowParentData();
+    }
+  }
+
+  @override
+  void performLayout() {
+    final count = childCount;
+    if (count == 0) {
+      size = constraints.smallest;
+      return;
+    }
+
+    final totalWidth = constraints.maxWidth;
+    final colWidth = math.max(
+      0.0,
+      (totalWidth - _spacing * (count - 1)) / count,
+    );
+    final measureConstraints = BoxConstraints(
+      minWidth: colWidth,
+      maxWidth: colWidth,
+      minHeight: 0,
+      maxHeight: double.infinity,
+    );
+
+    // Pass 1: measure natural heights at column width
+    double maxHeight = 0;
+    RenderBox? child = firstChild;
+    while (child != null) {
+      child.layout(measureConstraints, parentUsesSize: true);
+      if (child.size.height > maxHeight) {
+        maxHeight = child.size.height;
+      }
+      child = childAfter(child);
+    }
+
+    // Pass 2: stretch shorter children to match the tallest child and position
+    final tightConstraints = BoxConstraints.tightFor(
+      width: colWidth,
+      height: maxHeight,
+    );
+    double dx = 0;
+    child = firstChild;
+    while (child != null) {
+      if ((child.size.height - maxHeight).abs() > 0.5) {
+        child.layout(tightConstraints, parentUsesSize: true);
+      }
+      final parentData = child.parentData! as _EqualHeightRowParentData;
+      parentData.offset = Offset(dx, 0);
+      dx += colWidth + _spacing;
+      child = childAfter(child);
+    }
+
+    size = constraints.constrain(Size(totalWidth, maxHeight));
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    defaultPaint(context, offset);
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    return defaultHitTestChildren(result, position: position);
   }
 }
