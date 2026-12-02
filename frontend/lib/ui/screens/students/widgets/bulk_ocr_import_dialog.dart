@@ -2456,69 +2456,83 @@ class _BulkOcrImportDialogState extends ConsumerState<BulkOcrImportDialog> {
     final needsReview = items.where((i) => i.matchStatus == _MatchStatus.multiple || i.matchStatus == _MatchStatus.unmatched || !i.hasRequiredFields).length;
     final errors = _items.where((i) => i.status == _FileStatus.error).length;
 
+    final statChips = Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        _statChip(
+          label: '$total files selected',
+          color: isDark ? Colors.white70 : Colors.black87,
+          bgColor: isDark ? AppColors.darkSurface2 : Colors.grey.shade100,
+        ),
+        _statChip(
+          label: '✓ $matched identified',
+          color: AppColors.primaryGreen,
+          bgColor: AppColors.primaryGreen.withValues(alpha: 0.12),
+        ),
+        if (needsReview > 0)
+          _statChip(
+            label: '⚠ $needsReview need review',
+            color: Colors.orange.shade800,
+            bgColor: Colors.orange.withValues(alpha: 0.15),
+          ),
+        if (errors > 0)
+          _statChip(
+            label: '✕ $errors duplicate/error',
+            color: AppColors.error,
+            bgColor: AppColors.error.withValues(alpha: 0.12),
+          ),
+      ],
+    );
+
+    final filterStrip = Container(
+      height: 28,
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkSurface2 : const Color(0xFFF1F3F5),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _filterBtn('All', 'all', isDark),
+            _filterBtn('Needs Review ($needsReview)', 'needs_review', isDark),
+            _filterBtn('Matched ($matched)', 'matched', isDark),
+          ],
+        ),
+      ),
+    );
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       decoration: BoxDecoration(
         color: isDark ? AppColors.darkSurfaceCard : Colors.white,
         border: Border(
           bottom: BorderSide(color: isDark ? AppColors.darkBorder : Colors.grey.shade200),
         ),
       ),
-      child: Row(
-        children: [
-          Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  _statChip(
-                    label: '$total files selected',
-                    color: isDark ? Colors.white70 : Colors.black87,
-                    bgColor: isDark ? AppColors.darkSurface2 : Colors.grey.shade100,
-                  ),
-                  const SizedBox(width: 8),
-                  _statChip(
-                    label: '✓ $matched identified',
-                    color: AppColors.primaryGreen,
-                    bgColor: AppColors.primaryGreen.withValues(alpha: 0.12),
-                  ),
-                  const SizedBox(width: 8),
-                  if (needsReview > 0) ...[
-                    _statChip(
-                      label: '⚠ $needsReview need review',
-                      color: Colors.orange.shade800,
-                      bgColor: Colors.orange.withValues(alpha: 0.15),
-                    ),
-                    const SizedBox(width: 8),
-                  ],
-                  if (errors > 0) ...[
-                    _statChip(
-                      label: '✕ $errors duplicate/error',
-                      color: AppColors.error,
-                      bgColor: AppColors.error.withValues(alpha: 0.12),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Container(
-            height: 28,
-            decoration: BoxDecoration(
-              color: isDark ? AppColors.darkSurface2 : const Color(0xFFF1F3F5),
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
+      child: LayoutBuilder(
+        builder: (ctx, c) {
+          if (c.maxWidth < 620) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _filterBtn('All', 'all', isDark),
-                _filterBtn('Needs Review ($needsReview)', 'needs_review', isDark),
-                _filterBtn('Matched ($matched)', 'matched', isDark),
+                statChips,
+                const SizedBox(height: 8),
+                filterStrip,
               ],
-            ),
-          ),
-        ],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(child: statChips),
+              const SizedBox(width: 8),
+              filterStrip,
+            ],
+          );
+        },
       ),
     );
   }
@@ -2975,21 +2989,10 @@ class _BulkOcrImportDialogState extends ConsumerState<BulkOcrImportDialog> {
                           : AppColors.error.withValues(alpha: isDark ? 0.15 : 0.07)),
                   borderRadius: const BorderRadius.vertical(top: Radius.circular(11)),
                 ),
-                child: Row(
-                  children: [
-                    Icon(
-                      needsDisambiguation
-                          ? Icons.warning_amber_rounded
-                          : (item.matchStatus == _MatchStatus.matched
-                              ? Icons.verified_user_outlined
-                              : Icons.check_circle_outline),
-                      size: 18,
-                      color: needsDisambiguation
-                          ? Colors.orange.shade800
-                          : (isValid ? AppColors.primaryGreen : AppColors.error),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
+                child: LayoutBuilder(
+                  builder: (hdrCtx, hdrConstraints) {
+                    final isCompactHeader = hdrConstraints.maxWidth < 500;
+                    final titleSection = Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -3054,72 +3057,137 @@ class _BulkOcrImportDialogState extends ConsumerState<BulkOcrImportDialog> {
                             ),
                         ],
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    _buildMatchStatusBadge(item, isDark),
-                    const SizedBox(width: 6),
-                    if (item.file != null) ...[
-                      IconButton(
-                        onPressed: () {
-                          if (isWideDesktop) {
-                            setState(() {
-                              _previewItem = _previewItem == item ? null : item;
-                            });
-                          } else {
-                            showDocumentPreview(
-                              context: context,
-                              localFile: item.file!,
-                              localFileName: item.fileName,
-                            );
-                          }
-                        },
-                        icon: Icon(
-                          isPreviewed
-                              ? Icons.visibility_rounded
-                              : Icons.visibility_outlined,
-                          size: 18,
-                          color: isPreviewed
-                              ? AppColors.primaryGreen
-                              : (isDark
-                                  ? AppColors.darkTextSecondary
-                                  : AppColors.textSecondary),
-                        ),
-                        padding: const EdgeInsets.all(4),
-                        constraints: const BoxConstraints(),
-                        visualDensity: VisualDensity.compact,
-                        tooltip: isPreviewed
-                            ? 'Hide document preview'
-                            : 'Preview document',
-                      ),
-                      const SizedBox(width: 4),
-                    ],
-                    ElevatedButton.icon(
+                    );
+
+                    final leadingIcon = Icon(
+                      needsDisambiguation
+                          ? Icons.warning_amber_rounded
+                          : (item.matchStatus == _MatchStatus.matched
+                              ? Icons.verified_user_outlined
+                              : Icons.check_circle_outline),
+                      size: 18,
+                      color: needsDisambiguation
+                          ? Colors.orange.shade800
+                          : (isValid ? AppColors.primaryGreen : AppColors.error),
+                    );
+
+                    final previewBtn = item.file != null
+                        ? IconButton(
+                            onPressed: () {
+                              if (isWideDesktop) {
+                                setState(() {
+                                  _previewItem =
+                                      _previewItem == item ? null : item;
+                                });
+                              } else {
+                                showDocumentPreview(
+                                  context: context,
+                                  localFile: item.file!,
+                                  localFileName: item.fileName,
+                                );
+                              }
+                            },
+                            icon: Icon(
+                              isPreviewed
+                                  ? Icons.visibility_rounded
+                                  : Icons.visibility_outlined,
+                              size: 18,
+                              color: isPreviewed
+                                  ? AppColors.primaryGreen
+                                  : (isDark
+                                      ? AppColors.darkTextSecondary
+                                      : AppColors.textSecondary),
+                            ),
+                            padding: const EdgeInsets.all(4),
+                            constraints: const BoxConstraints(),
+                            visualDensity: VisualDensity.compact,
+                            tooltip: isPreviewed
+                                ? 'Hide document preview'
+                                : 'Preview document',
+                          )
+                        : null;
+
+                    final reviewBtn = ElevatedButton.icon(
                       onPressed: () => _showDisambiguationDialog(item),
                       icon: const Icon(Icons.rate_review_outlined, size: 14),
-                      label: const Text('Review', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
+                      label: const Text('Review',
+                          style: TextStyle(
+                              fontSize: 11.5, fontWeight: FontWeight.bold)),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: needsDisambiguation ? Colors.orange.shade800 : AppColors.primaryGreen,
+                        backgroundColor: needsDisambiguation
+                            ? Colors.orange.shade800
+                            : AppColors.primaryGreen,
                         foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 6),
                         visualDensity: VisualDensity.compact,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(6)),
                       ),
-                    ),
-                    const SizedBox(width: 4),
-                    IconButton(
+                    );
+
+                    final deleteBtn = IconButton(
                       onPressed: () => setState(() {
                         final removed = _items.removeAt(rowIndex);
                         if (_previewItem == removed) {
                           _previewItem = null;
                         }
                       }),
-                      icon: const Icon(Icons.delete_outline, size: 18, color: AppColors.error),
+                      icon: const Icon(Icons.delete_outline,
+                          size: 18, color: AppColors.error),
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(),
                       visualDensity: VisualDensity.compact,
                       tooltip: 'Remove from batch',
-                    ),
-                  ],
+                    );
+
+                    if (isCompactHeader) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              leadingIcon,
+                              const SizedBox(width: 8),
+                              titleSection,
+                              const SizedBox(width: 6),
+                              deleteBtn,
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              _buildMatchStatusBadge(item, isDark),
+                              const Spacer(),
+                              if (previewBtn != null) ...[
+                                previewBtn,
+                                const SizedBox(width: 6),
+                              ],
+                              reviewBtn,
+                            ],
+                          ),
+                        ],
+                      );
+                    }
+
+                    return Row(
+                      children: [
+                        leadingIcon,
+                        const SizedBox(width: 8),
+                        titleSection,
+                        const SizedBox(width: 8),
+                        _buildMatchStatusBadge(item, isDark),
+                        const SizedBox(width: 6),
+                        if (previewBtn != null) ...[
+                          previewBtn,
+                          const SizedBox(width: 4),
+                        ],
+                        reviewBtn,
+                        const SizedBox(width: 4),
+                        deleteBtn,
+                      ],
+                    );
+                  },
                 ),
               ),
 
@@ -4140,70 +4208,154 @@ class _BulkOcrImportDialogState extends ConsumerState<BulkOcrImportDialog> {
 
             // Step 2: Review & Match Results
             if (_step == 2) ...[
-              OutlinedButton.icon(
-                onPressed: () => setState(() {
-                  _previewItem = null;
-                  _step = 0;
-                }),
-                icon: const Icon(Icons.arrow_back, size: 16),
-                label: const Text('Back to Upload'),
-                style: secondaryBtnStyle,
-              ),
-              const SizedBox(width: 12),
-              ElevatedButton.icon(
-                onPressed: validItems.isEmpty
-                    ? null
-                    : () => setState(() {
-                          _previewItem = null;
-                          _step = 3;
-                        }),
-                icon: const Icon(Icons.arrow_forward_rounded, size: 20),
-                label: Text('Proceed to Confirm (${validItems.length}) →'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primaryGreen,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 24, vertical: 12),
-                ),
+              Builder(
+                builder: (ctx) {
+                  final isMobile = MediaQuery.sizeOf(ctx).width < 560;
+                  final backBtn = OutlinedButton.icon(
+                    onPressed: () => setState(() {
+                      _previewItem = null;
+                      _step = 0;
+                    }),
+                    icon: const Icon(Icons.arrow_back, size: 16),
+                    label: Text(
+                      isMobile ? 'Back' : 'Back to Upload',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    style: secondaryBtnStyle.copyWith(
+                      padding: WidgetStatePropertyAll(
+                        EdgeInsets.symmetric(
+                          horizontal: isMobile ? 12 : 16,
+                          vertical: 12,
+                        ),
+                      ),
+                    ),
+                  );
+                  final proceedBtn = ElevatedButton.icon(
+                    onPressed: validItems.isEmpty
+                        ? null
+                        : () => setState(() {
+                              _previewItem = null;
+                              _step = 3;
+                            }),
+                    icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+                    label: Text(
+                      isMobile
+                          ? 'Confirm (${validItems.length})'
+                          : 'Proceed to Confirm (${validItems.length}) →',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primaryGreen,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: isMobile ? 14 : 24,
+                        vertical: 12,
+                      ),
+                    ),
+                  );
+                  if (isMobile) {
+                    return Expanded(
+                      child: Row(
+                        children: [
+                          Expanded(flex: 2, child: backBtn),
+                          const SizedBox(width: 10),
+                          Expanded(flex: 3, child: proceedBtn),
+                        ],
+                      ),
+                    );
+                  }
+                  return Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      backBtn,
+                      const SizedBox(width: 12),
+                      proceedBtn,
+                    ],
+                  );
+                },
               ),
             ],
 
             // Step 3: Confirm Commit
             if (_step == 3) ...[
-              OutlinedButton.icon(
-                onPressed: _isImporting
-                    ? null
-                    : () => setState(() => _step = 2),
-                icon: const Icon(Icons.arrow_back, size: 16),
-                label: const Text('Back to Review'),
-                style: secondaryBtnStyle,
-              ),
-              const SizedBox(width: 12),
-              ElevatedButton.icon(
-                onPressed: _isImporting || validItems.isEmpty
-                    ? null
-                    : _importAll,
-                icon: _isImporting
-                    ? const AppButtonLoader(
-                        size: 16,
-                        color: Colors.white,
-                      )
-                    : const Icon(Icons.check_circle_outline_rounded, size: 20),
-                label: Text(_isImporting
-                    ? 'Importing…'
-                    : 'Confirm & Commit (${validItems.length} Records)'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primaryGreen,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  padding: const EdgeInsets.symmetric(
-                        horizontal: 24, vertical: 12),
-                ),
+              Builder(
+                builder: (ctx) {
+                  final isMobile = MediaQuery.sizeOf(ctx).width < 560;
+                  final backBtn = OutlinedButton.icon(
+                    onPressed: _isImporting
+                        ? null
+                        : () => setState(() => _step = 2),
+                    icon: const Icon(Icons.arrow_back, size: 16),
+                    label: Text(
+                      isMobile ? 'Back' : 'Back to Review',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    style: secondaryBtnStyle.copyWith(
+                      padding: WidgetStatePropertyAll(
+                        EdgeInsets.symmetric(
+                          horizontal: isMobile ? 12 : 16,
+                          vertical: 12,
+                        ),
+                      ),
+                    ),
+                  );
+                  final commitBtn = ElevatedButton.icon(
+                    onPressed:
+                        _isImporting || validItems.isEmpty ? null : _importAll,
+                    icon: _isImporting
+                        ? const AppButtonLoader(
+                            size: 16,
+                            color: Colors.white,
+                          )
+                        : const Icon(Icons.check_circle_outline_rounded,
+                            size: 18),
+                    label: Text(
+                      _isImporting
+                          ? 'Importing…'
+                          : (isMobile
+                              ? 'Commit (${validItems.length})'
+                              : 'Confirm & Commit (${validItems.length} Records)'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primaryGreen,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      padding: EdgeInsets.symmetric(
+                        horizontal: isMobile ? 14 : 24,
+                        vertical: 12,
+                      ),
+                    ),
+                  );
+                  if (isMobile) {
+                    return Expanded(
+                      child: Row(
+                        children: [
+                          Expanded(flex: 2, child: backBtn),
+                          const SizedBox(width: 10),
+                          Expanded(flex: 3, child: commitBtn),
+                        ],
+                      ),
+                    );
+                  }
+                  return Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      backBtn,
+                      const SizedBox(width: 12),
+                      commitBtn,
+                    ],
+                  );
+                },
               ),
             ],
           ],

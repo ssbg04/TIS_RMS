@@ -25,6 +25,13 @@ class BulkImportStepper extends StatelessWidget {
     'Confirm Commit',
   ];
 
+  static const List<String> _shortLabels = [
+    'Select',
+    'Scan',
+    'Review',
+    'Confirm',
+  ];
+
   @override
   Widget build(BuildContext context) {
     final mutedBorder = isDark ? AppColors.darkBorder : Colors.grey.shade300;
@@ -33,7 +40,7 @@ class BulkImportStepper extends StatelessWidget {
         isDark ? AppColors.primaryGreenLight : AppColors.primaryGreen;
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
         color: isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite,
         border: Border(
@@ -45,7 +52,89 @@ class BulkImportStepper extends StatelessWidget {
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final isNarrow = constraints.maxWidth < 520;
+          final isNarrow = constraints.maxWidth < 540;
+
+          if (isNarrow) {
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: List.generate(_shortLabels.length * 2 - 1, (index) {
+                if (index.isOdd) {
+                  final lineStepIndex = index ~/ 2;
+                  final isDone = currentStep > lineStepIndex;
+                  return Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 220),
+                        height: 2,
+                        margin: const EdgeInsets.symmetric(horizontal: 2),
+                        decoration: BoxDecoration(
+                          color: isDone ? AppColors.primaryGreen : mutedBorder,
+                          borderRadius: BorderRadius.circular(1),
+                        ),
+                      ),
+                    ),
+                  );
+                }
+
+                final stepIdx = index ~/ 2;
+                final isCompleted = currentStep > stepIdx;
+                final isActive = currentStep == stepIdx;
+
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 220),
+                      width: 22,
+                      height: 22,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: (isCompleted || isActive)
+                            ? AppColors.primaryGreen
+                            : Colors.transparent,
+                        border: Border.all(
+                          color: (isCompleted || isActive)
+                              ? AppColors.primaryGreen
+                              : mutedBorder,
+                          width: 1.5,
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: isCompleted
+                          ? const Icon(
+                              Icons.check_rounded,
+                              size: 13,
+                              color: Colors.white,
+                            )
+                          : Text(
+                              '${stepIdx + 1}',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: isActive ? Colors.white : mutedText,
+                              ),
+                            ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      _shortLabels[stepIdx],
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: isActive
+                            ? FontWeight.w700
+                            : (isCompleted ? FontWeight.w600 : FontWeight.w500),
+                        color: (isActive || isCompleted)
+                            ? activeGreen
+                            : mutedText,
+                      ),
+                    ),
+                  ],
+                );
+              }),
+            );
+          }
 
           return Row(
             children: List.generate(_labels.length * 2 - 1, (index) {
