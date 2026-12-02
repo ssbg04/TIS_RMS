@@ -202,6 +202,8 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
     bool isCategoryHeader, {
     required bool showExpanded,
     bool isFirstItem = false,
+    String? shortcutLabel,
+    int? badgeCount,
   }) {
     final String label = tab['label'] as String;
     final String? category = tab['category'] as String?;
@@ -211,6 +213,7 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
     final isDark = theme.brightness == Brightness.dark;
     final onSurface = theme.colorScheme.onSurface;
     final primaryColor = theme.colorScheme.primary;
+    final tooltipMsg = shortcutLabel != null ? '$label ($shortcutLabel)' : label;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -237,14 +240,14 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 2.0),
           child: Tooltip(
-            message: showExpanded ? '' : label,
+            message: tooltipMsg,
             waitDuration: const Duration(milliseconds: 450),
             child: Material(
               color: Colors.transparent,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(10),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(10),
                 hoverColor: onSurface.withValues(alpha: 0.05),
                 onTap: () => _selectTab(label),
                 child: AnimatedContainer(
@@ -254,27 +257,21 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
                   decoration: BoxDecoration(
                     color: isSelected
                         ? AppColors.primaryGreen
-                            .withValues(alpha: isDark ? 0.16 : 0.12)
+                            .withValues(alpha: isDark ? 0.18 : 0.11)
                         : Colors.transparent,
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: isSelected
+                          ? AppColors.primaryGreen
+                              .withValues(alpha: isDark ? 0.32 : 0.22)
+                          : Colors.transparent,
+                      width: 1,
+                    ),
                   ),
                   child: showExpanded
                       ? Row(
                           children: [
-                            AnimatedContainer(
-                              duration: const Duration(milliseconds: 180),
-                              curve: Curves.easeOutCubic,
-                              width: 3,
-                              height: isSelected ? 18 : 0,
-                              margin: const EdgeInsets.only(left: 4),
-                              decoration: BoxDecoration(
-                                color: isSelected
-                                    ? primaryColor
-                                    : Colors.transparent,
-                                borderRadius: BorderRadius.circular(2),
-                              ),
-                            ),
-                            SizedBox(width: isSelected ? 9 : 7),
+                            const SizedBox(width: 10),
                             Icon(
                               isSelected ? activeIcon : icon,
                               color: isSelected
@@ -293,33 +290,41 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
                                       : FontWeight.w500,
                                   color: isSelected
                                       ? primaryColor
-                                      : onSurface.withValues(alpha: 0.82),
+                                      : onSurface.withValues(alpha: 0.84),
                                 ),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
+                            if (badgeCount != null && badgeCount > 0)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 1.5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.orange.withValues(
+                                    alpha: isDark ? 0.22 : 0.14,
+                                  ),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  badgeCount > 99 ? '99+' : '$badgeCount',
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: isDark
+                                        ? Colors.orange.shade300
+                                        : Colors.orange.shade800,
+                                  ),
+                                ),
+                              ),
                             const SizedBox(width: 8),
                           ],
                         )
                       : Stack(
                           alignment: Alignment.center,
                           children: [
-                            Positioned(
-                              left: 0,
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 180),
-                                curve: Curves.easeOutCubic,
-                                width: 3,
-                                height: isSelected ? 18 : 0,
-                                decoration: BoxDecoration(
-                                  color: isSelected
-                                      ? primaryColor
-                                      : Colors.transparent,
-                                  borderRadius: BorderRadius.circular(2),
-                                ),
-                              ),
-                            ),
                             Center(
                               child: Icon(
                                 isSelected ? activeIcon : icon,
@@ -329,6 +334,19 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
                                 size: 21,
                               ),
                             ),
+                            if (badgeCount != null && badgeCount > 0)
+                              Positioned(
+                                top: 7,
+                                right: 11,
+                                child: Container(
+                                  width: 7,
+                                  height: 7,
+                                  decoration: BoxDecoration(
+                                    color: Colors.orange.shade600,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                              ),
                           ],
                         ),
                 ),
@@ -413,7 +431,12 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
           (tab) => (tab['roles'] as List<String>).contains(widget.userRole),
         )
         .toList();
-    final navTabs = tabs.where((t) => t['label'] != 'Settings').toList();
+    final navTabs = tabs;
+    final attentionAlerts = ref.watch(
+      dashboardKpisProvider.select(
+        (a) => a.valueOrNull?.needsAttention?.totalAlerts ?? 0,
+      ),
+    );
 
     ref.listen<String>(activeTabProvider, (prev, next) {
       if (prev != next) {
@@ -573,13 +596,19 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
                                           index == 0 ||
                                           navTabs[index - 1]['category'] !=
                                               tab['category'];
-                                      return _buildNavItem(
-                                        tab,
-                                        isSelected,
-                                        isCategoryHeader,
-                                        showExpanded: showExpanded,
-                                        isFirstItem: index == 0,
-                                      );
+                                        return _buildNavItem(
+                                          tab,
+                                          isSelected,
+                                          isCategoryHeader,
+                                          showExpanded: showExpanded,
+                                          isFirstItem: index == 0,
+                                          shortcutLabel: 'Ctrl+${index + 1}',
+                                          badgeCount:
+                                              tab['label'] == 'Dashboard' &&
+                                                      attentionAlerts > 0
+                                                  ? attentionAlerts
+                                                  : null,
+                                        );
                                     },
                                   ),
                                 ),
@@ -661,89 +690,118 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
       );
     }
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final activeYear = ref.watch(
+      dashboardKpisProvider.select((a) => a.valueOrNull?.activeAcademicYear),
+    );
+    final cleanYear = (activeYear ?? '')
+        .replaceAll(RegExp(r'^(s\.?y\.?\s*)', caseSensitive: false), '')
+        .trim();
+
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 14, 10, 10),
-      child: Row(
+      padding: const EdgeInsets.fromLTRB(16, 14, 10, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          GestureDetector(
-            onLongPressStart: (_) {
-              _holdTimer = Timer(const Duration(seconds: 3), () {
-                _showCapstoneMembers(context);
-              });
-            },
-            onLongPressEnd: (_) => _holdTimer?.cancel(),
-            onLongPressCancel: () => _holdTimer?.cancel(),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(7),
-              child: Image.asset(
-                'assets/images/logo.webp',
-                width: 28,
-                height: 28,
-                cacheWidth: 56,
-                cacheHeight: 56,
-                fit: BoxFit.contain,
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              'TIS RMS',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                color: onSurface,
-                letterSpacing: 0.9,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          Tooltip(
-            message: 'User Guide & Documentation',
-            waitDuration: const Duration(milliseconds: 300),
-            child: Material(
-              color: Colors.transparent,
-              borderRadius: BorderRadius.circular(8),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(8),
-                hoverColor: onSurface.withValues(alpha: 0.08),
-                onTap: () => DocumentationScreen.open(context),
-                child: SizedBox(
-                  width: 30,
-                  height: 30,
-                  child: Icon(
-                    Icons.menu_book_outlined,
-                    color: onSurface.withValues(alpha: 0.62),
-                    size: 18,
+          Row(
+            children: [
+              GestureDetector(
+                onLongPressStart: (_) {
+                  _holdTimer = Timer(const Duration(seconds: 3), () {
+                    _showCapstoneMembers(context);
+                  });
+                },
+                onLongPressEnd: (_) => _holdTimer?.cancel(),
+                onLongPressCancel: () => _holdTimer?.cancel(),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(7),
+                  child: Image.asset(
+                    'assets/images/logo.webp',
+                    width: 28,
+                    height: 28,
+                    cacheWidth: 56,
+                    cacheHeight: 56,
+                    fit: BoxFit.contain,
                   ),
                 ),
               ),
-            ),
-          ),
-          const SizedBox(width: 2),
-          Tooltip(
-            message: 'Collapse Sidebar (Ctrl+B)',
-            waitDuration: const Duration(milliseconds: 300),
-            child: Material(
-              color: Colors.transparent,
-              borderRadius: BorderRadius.circular(8),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(8),
-                hoverColor: onSurface.withValues(alpha: 0.08),
-                onTap: () => setState(() => _isMinimized = true),
-                child: SizedBox(
-                  width: 30,
-                  height: 30,
-                  child: Icon(
-                    Icons.view_sidebar_outlined,
-                    color: onSurface.withValues(alpha: 0.65),
-                    size: 19,
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'TIS RMS',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: onSurface,
+                    letterSpacing: 0.9,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              Tooltip(
+                message: 'Collapse Sidebar (Ctrl+B)',
+                waitDuration: const Duration(milliseconds: 300),
+                child: Material(
+                  color: Colors.transparent,
+                  borderRadius: BorderRadius.circular(8),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    hoverColor: onSurface.withValues(alpha: 0.08),
+                    onTap: () => setState(() => _isMinimized = true),
+                    child: SizedBox(
+                      width: 30,
+                      height: 30,
+                      child: Icon(
+                        Icons.view_sidebar_outlined,
+                        color: onSurface.withValues(alpha: 0.65),
+                        size: 19,
+                      ),
+                    ),
                   ),
                 ),
               ),
-            ),
+            ],
           ),
+          if (cleanYear.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: AppColors.primaryGreen.withValues(
+                  alpha: isDark ? 0.16 : 0.09,
+                ),
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(
+                  color: AppColors.primaryGreen.withValues(alpha: 0.25),
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.calendar_today_rounded,
+                    size: 11,
+                    color: isDark
+                        ? AppColors.primaryGreenLight
+                        : AppColors.primaryGreen,
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    'S.Y. $cleanYear',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: isDark
+                          ? AppColors.primaryGreenLight
+                          : AppColors.primaryGreen,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -765,10 +823,7 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
     String activeTab,
   ) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
     final onSurface = theme.colorScheme.onSurface;
-    final primaryColor = theme.colorScheme.primary;
-    final isSettingsActive = activeTab == 'Settings';
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -776,7 +831,7 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
         Divider(height: 1, color: Theme.of(context).dividerColor),
         if (showExpanded)
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 10, 12),
+            padding: const EdgeInsets.fromLTRB(12, 10, 8, 12),
             child: Row(
               children: [
                 Expanded(
@@ -823,37 +878,29 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
                     },
                   ),
                 ),
-                const SizedBox(width: 4),
+                const SizedBox(width: 2),
                 Tooltip(
-                  message: 'Settings',
+                  message: 'User Guide & Documentation',
                   waitDuration: const Duration(milliseconds: 300),
                   child: Material(
-                    color: isSettingsActive
-                        ? AppColors.primaryGreen
-                            .withValues(alpha: isDark ? 0.18 : 0.12)
-                        : Colors.transparent,
+                    color: Colors.transparent,
                     borderRadius: BorderRadius.circular(8),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(8),
                       hoverColor: onSurface.withValues(alpha: 0.08),
-                      onTap: () => _selectTab('Settings'),
+                      onTap: () => DocumentationScreen.open(context),
                       child: SizedBox(
-                        width: 30,
-                        height: 30,
+                        width: 28,
+                        height: 28,
                         child: Icon(
-                          isSettingsActive
-                              ? Icons.settings_rounded
-                              : Icons.settings_outlined,
-                          size: 18,
-                          color: isSettingsActive
-                              ? primaryColor
-                              : onSurface.withValues(alpha: 0.62),
+                          Icons.menu_book_outlined,
+                          size: 17,
+                          color: onSurface.withValues(alpha: 0.62),
                         ),
                       ),
                     ),
                   ),
                 ),
-                const SizedBox(width: 2),
                 Tooltip(
                   message: 'Logout',
                   waitDuration: const Duration(milliseconds: 300),
@@ -865,11 +912,11 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
                       hoverColor: onSurface.withValues(alpha: 0.08),
                       onTap: () => showLogoutConfirmationDialog(context),
                       child: SizedBox(
-                        width: 30,
-                        height: 30,
+                        width: 28,
+                        height: 28,
                         child: Icon(
                           Icons.logout_rounded,
-                          size: 18,
+                          size: 17,
                           color: onSurface.withValues(alpha: 0.62),
                         ),
                       ),
@@ -885,53 +932,6 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Tooltip(
-                  message: 'Settings',
-                  waitDuration: const Duration(milliseconds: 300),
-                  child: Material(
-                    color: isSettingsActive
-                        ? AppColors.primaryGreen
-                            .withValues(alpha: isDark ? 0.18 : 0.12)
-                        : Colors.transparent,
-                    borderRadius: BorderRadius.circular(8),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      hoverColor: onSurface.withValues(alpha: 0.08),
-                      onTap: () => _selectTab('Settings'),
-                      child: SizedBox(
-                        width: 44,
-                        height: 38,
-                        child: Stack(
-                          alignment: Alignment.center,
-                          children: [
-                            if (isSettingsActive)
-                              Positioned(
-                                left: 0,
-                                child: Container(
-                                  width: 3,
-                                  height: 18,
-                                  decoration: BoxDecoration(
-                                    color: primaryColor,
-                                    borderRadius: BorderRadius.circular(2),
-                                  ),
-                                ),
-                              ),
-                            Icon(
-                              isSettingsActive
-                                  ? Icons.settings_rounded
-                                  : Icons.settings_outlined,
-                              size: 20,
-                              color: isSettingsActive
-                                  ? primaryColor
-                                  : onSurface.withValues(alpha: 0.62),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 2),
                 Tooltip(
                   message: 'User Guide & Documentation',
                   waitDuration: const Duration(milliseconds: 300),
