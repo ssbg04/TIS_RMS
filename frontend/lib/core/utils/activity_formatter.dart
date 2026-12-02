@@ -52,7 +52,7 @@ class ActivityFormatter {
   static const Color _red = Color(0xFFEF4444); // Delete / Security Alert
 
   static final RegExp _pluralCountRegex = RegExp(
-    r'\b([2-9]|\d{2,})\s+(students|documents|files|records|users|enrollments|items)\b',
+    r'\b([2-9]|\d{2,})\s+(?:students?|documents?|files?|records?|users?|enrollments?|items?)(?:\(s\)|\b)',
     caseSensitive: false,
   );
 
@@ -191,6 +191,9 @@ class ActivityFormatter {
         if (descLower.contains('restor') || act.contains('RESTORE')) {
           return 'Bulk Restored Documents';
         }
+        if (descLower.contains('permanently delet')) {
+          return 'Bulk Permanently Deleted';
+        }
         if (descLower.contains('archiv') || act.contains('ARCHIVE')) {
           return 'Bulk Archived Documents';
         }
@@ -207,11 +210,16 @@ class ActivityFormatter {
         return 'Bulk Updated Documents';
       }
 
+      if (descLower.contains('restor') || act.contains('RESTORE')) {
+        return descLower.contains('recycle bin')
+            ? 'Restored from Recycle Bin'
+            : 'Restored Document';
+      }
+      if (descLower.contains('permanently delet')) {
+        return 'Permanently Deleted Document';
+      }
       if (descLower.contains('recycle bin')) {
         return 'Moved to Recycle Bin';
-      }
-      if (descLower.contains('restor') || act.contains('RESTORE')) {
-        return 'Restored Document';
       }
       if (descLower.contains('archiv') || act.contains('ARCHIVE')) {
         return 'Archived Document';
@@ -249,6 +257,9 @@ class ActivityFormatter {
 
     // ── Students ────────────────────────────────────────────────────
     if (entity == 'student' || entity == 'students') {
+      if (descLower.contains('auto-archiv')) {
+        return 'Auto-Archived Students';
+      }
       if (isBulk) {
         if (act.contains('DELETE') || descLower.contains('delet')) {
           return 'Bulk Deleted Students';
@@ -437,6 +448,7 @@ class ActivityFormatter {
 
   static Color _resolveColor(String act, String entity, String descLower) {
     // Red: Delete / Drop / Security lockout / Deletion request
+    final isRestore = act.contains('RESTORE') || descLower.contains('restor');
     if (act.contains('DELETE') ||
         act.contains('DROP') ||
         act == 'FAILED_LOGIN' ||
@@ -444,7 +456,7 @@ class ActivityFormatter {
         descLower.contains('lockout') ||
         descLower.contains('permanently deleted') ||
         descLower.contains('self-deleted') ||
-        descLower.contains('recycle bin')) {
+        (descLower.contains('recycle bin') && !isRestore)) {
       return _red;
     }
 
@@ -530,6 +542,11 @@ class ActivityFormatter {
         act.contains('DROP') ||
         descLower.contains('recycle bin') ||
         descLower.contains('delet')) {
+      if (descLower.contains('permanently delet')) {
+        return isBulk
+            ? Icons.delete_sweep_outlined
+            : Icons.delete_forever_outlined;
+      }
       return isBulk
           ? Icons.delete_sweep_outlined
           : Icons.delete_outline_rounded;

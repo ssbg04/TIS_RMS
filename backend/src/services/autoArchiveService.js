@@ -97,7 +97,7 @@ const checkAndRunAutoArchive = (userId = 1) => {
               AND s.id NOT IN (
                   SELECT student_id FROM enrollments WHERE academic_year_id = ?
               )
-            ORDER BY s.id ASC
+            ORDER BY s.last_name ASC, s.first_name ASC, s.id ASC
         `).all(activeYear.id);
 
         if (unEnrolledStudents.length === 0) {
@@ -115,22 +115,40 @@ const checkAndRunAutoArchive = (userId = 1) => {
             WHERE student_id = ? AND deleted_at IS NULL AND status != 'Archived'
         `);
 
+        const archivedDetails = [];
+        let totalDocsArchived = 0;
+
         db.transaction(() => {
             for (const st of unEnrolledStudents) {
                 updateStudentStatus.run(st.id);
-                archiveStudentDocs.run(st.id);
+                const docRes = archiveStudentDocs.run(st.id);
+                const docsArchived = docRes?.changes || 0;
+                totalDocsArchived += docsArchived;
+                archivedDetails.push({ ...st, docsArchived });
             }
         })();
 
-        const studentSummary = unEnrolledStudents.slice(0, 20).map(s => `${s.lrn || ''} (${s.first_name} ${s.last_name})`.trim()).join(', ');
-        const extraText = unEnrolledStudents.length > 20 ? ` and ${unEnrolledStudents.length - 20} more` : '';
+        const formatStudentLine = (st) => {
+            const last = (st.last_name || '').trim().toUpperCase();
+            const first = (st.first_name || '').trim().toUpperCase();
+            const fullName = last && first ? `${last}, ${first}` : (last || first || `STUDENT #${st.id}`);
+            const lrnPart = st.lrn ? `LRN: ${st.lrn}` : 'LRN: N/A';
+            const docPart = st.docsArchived > 0 ? ` — ${st.docsArchived} document(s) archived` : '';
+            return `• ${fullName} (${lrnPart})${docPart}`;
+        };
+
+        const docSummary = totalDocsArchived > 0 ? `, ${totalDocsArchived} document(s) archived` : '';
+        const logDescription = [
+            `Auto-archived ${unEnrolledStudents.length} inactive student(s) (AY ${activeYear.year_range}, ${scheduleDesc}${docSummary}):`,
+            ...archivedDetails.map(formatStudentLine)
+        ].join('\n');
 
         logActivity(
             userId,
             'ARCHIVE',
             'student',
             null,
-            `Auto-archived ${unEnrolledStudents.length} student(s) to 'Inactive' (no enrollment in AY ${activeYear.year_range} after ${scheduleDesc}): ${studentSummary}${extraText}`
+            logDescription
         );
 
         return {

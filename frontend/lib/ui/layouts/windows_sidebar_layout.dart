@@ -203,7 +203,6 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
     required bool showExpanded,
     bool isFirstItem = false,
     String? shortcutLabel,
-    int? badgeCount,
   }) {
     final String label = tab['label'] as String;
     final String? category = tab['category'] as String?;
@@ -296,58 +295,17 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
-                            if (badgeCount != null && badgeCount > 0)
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 1.5,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.orange.withValues(
-                                    alpha: isDark ? 0.22 : 0.14,
-                                  ),
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Text(
-                                  badgeCount > 99 ? '99+' : '$badgeCount',
-                                  style: TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: isDark
-                                        ? Colors.orange.shade300
-                                        : Colors.orange.shade800,
-                                  ),
-                                ),
-                              ),
                             const SizedBox(width: 8),
                           ],
                         )
-                      : Stack(
-                          alignment: Alignment.center,
-                          children: [
-                            Center(
-                              child: Icon(
-                                isSelected ? activeIcon : icon,
-                                color: isSelected
-                                    ? primaryColor
-                                    : onSurface.withValues(alpha: 0.62),
-                                size: 21,
-                              ),
-                            ),
-                            if (badgeCount != null && badgeCount > 0)
-                              Positioned(
-                                top: 7,
-                                right: 11,
-                                child: Container(
-                                  width: 7,
-                                  height: 7,
-                                  decoration: BoxDecoration(
-                                    color: Colors.orange.shade600,
-                                    shape: BoxShape.circle,
-                                  ),
-                                ),
-                              ),
-                          ],
+                      : Center(
+                          child: Icon(
+                            isSelected ? activeIcon : icon,
+                            color: isSelected
+                                ? primaryColor
+                                : onSurface.withValues(alpha: 0.62),
+                            size: 21,
+                          ),
                         ),
                 ),
               ),
@@ -432,11 +390,6 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
         )
         .toList();
     final navTabs = tabs;
-    final attentionAlerts = ref.watch(
-      dashboardKpisProvider.select(
-        (a) => a.valueOrNull?.needsAttention?.totalAlerts ?? 0,
-      ),
-    );
 
     ref.listen<String>(activeTabProvider, (prev, next) {
       if (prev != next) {
@@ -603,11 +556,6 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
                                           showExpanded: showExpanded,
                                           isFirstItem: index == 0,
                                           shortcutLabel: 'Ctrl+${index + 1}',
-                                          badgeCount:
-                                              tab['label'] == 'Dashboard' &&
-                                                      attentionAlerts > 0
-                                                  ? attentionAlerts
-                                                  : null,
                                         );
                                     },
                                   ),
