@@ -20,6 +20,7 @@ workflows:
         - pattern: apple-ios-macos
           include: true
           source: true
+    when:
       changeset:
         includes:
           - frontend/**
@@ -92,6 +93,7 @@ workflows:
         - pattern: apple-ios-macos
           include: true
           source: true
+    when:
       changeset:
         includes:
           - frontend/**
