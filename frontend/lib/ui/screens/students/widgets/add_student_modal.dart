@@ -25,6 +25,7 @@ import 'bulk_ocr_import_dialog.dart';
 import '../../../shared/widgets/app_button_loader.dart';
 import '../../../shared/widgets/ocr_scanning_animation.dart';
 import '../../../shared/widgets/adaptive_side_sheet.dart';
+import '../../../shared/inputs/app_text_field.dart';
 
 class AddStudentModal extends ConsumerStatefulWidget {
   final bool isDialog;
@@ -59,6 +60,7 @@ class _AddStudentModalState extends ConsumerState<AddStudentModal> {
   late TextEditingController _middleNameController;
   late TextEditingController _lastNameController;
   late TextEditingController _extController;
+  late TextEditingController _trackStrandController;
 
   int _currentStep = 0;
   String _selectedSex = 'Male';
@@ -116,6 +118,7 @@ class _AddStudentModalState extends ConsumerState<AddStudentModal> {
     _middleNameController = TextEditingController();
     _lastNameController = TextEditingController();
     _extController = TextEditingController();
+    _trackStrandController = TextEditingController();
     HardwareKeyboard.instance.addHandler(_handleEscapeKey);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -135,6 +138,7 @@ class _AddStudentModalState extends ConsumerState<AddStudentModal> {
     _middleNameController.dispose();
     _lastNameController.dispose();
     _extController.dispose();
+    _trackStrandController.dispose();
     super.dispose();
   }
 
@@ -450,6 +454,7 @@ class _AddStudentModalState extends ConsumerState<AddStudentModal> {
       _trackStrand = ocrResult.trackStrand.trim().isEmpty
           ? null
           : ocrResult.trackStrand.trim();
+      _trackStrandController.text = _trackStrand ?? '';
     });
   }
 
@@ -808,6 +813,8 @@ class _AddStudentModalState extends ConsumerState<AddStudentModal> {
                           _middleNameController.clear();
                           _lastNameController.clear();
                           _extController.clear();
+                          _trackStrand = null;
+                          _trackStrandController.clear();
                           _currentStep = 0;
                         });
 
@@ -967,151 +974,141 @@ class _AddStudentModalState extends ConsumerState<AddStudentModal> {
               ],
               const SectionLabel(label: 'LEARNER REFERENCE INFORMATION'),
               const SizedBox(height: AppSizes.p8),
-              TextFormField(
+              AppTextField(
                 controller: _lrnController,
+                label: 'LRN (Learner Reference Number)',
+                isRequired: true,
+                hintText: '12-digit number',
+                prefixIcon: Icons.pin_outlined,
                 keyboardType: TextInputType.number,
                 maxLength: 12,
+                counterText: '',
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 validator: _validateLRN,
-                decoration: const InputDecoration(
-                  labelText: 'LRN (Learner Reference Number)',
-                  hintText: '12-digit number',
-                  prefixIcon: Icon(Icons.pin_outlined),
-                  counterText: '',
-                ),
               ),
               const SizedBox(height: AppSizes.p16),
               const SectionLabel(label: 'NAME'),
               const SizedBox(height: AppSizes.p8),
-              if (wide)
-                Column(
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+              Builder(
+                builder: (_) {
+                  final firstNameField = AppTextField(
+                    controller: _firstNameController,
+                    label: 'First Name',
+                    isRequired: true,
+                    hintText: 'Enter first name',
+                    textCapitalization: TextCapitalization.characters,
+                    inputFormatters: [
+                      UpperCaseWordsFormatter(),
+                      FilteringTextInputFormatter.deny(RegExp(r'[0-9]')),
+                    ],
+                    validator: (v) => _validateRequired(v, 'First name'),
+                  );
+                  final middleNameField = AppTextField(
+                    controller: _middleNameController,
+                    label: 'Middle Name (Optional)',
+                    hintText: 'Enter middle name',
+                    textCapitalization: TextCapitalization.characters,
+                    inputFormatters: [
+                      UpperCaseWordsFormatter(),
+                      FilteringTextInputFormatter.deny(RegExp(r'[0-9]')),
+                    ],
+                  );
+                  final lastNameField = AppTextField(
+                    controller: _lastNameController,
+                    label: 'Last Name',
+                    isRequired: true,
+                    hintText: 'Enter last name',
+                    textCapitalization: TextCapitalization.characters,
+                    inputFormatters: [
+                      UpperCaseWordsFormatter(),
+                      FilteringTextInputFormatter.deny(RegExp(r'[0-9]')),
+                    ],
+                    validator: (v) => _validateRequired(v, 'Last name'),
+                  );
+                  final suffixField = _AppExtensionNameField(
+                    controller: _extController,
+                    suggestions: _extSuggestions,
+                  );
+
+                  if (wide) {
+                    return Column(
                       children: [
-                        Expanded(
-                          child: TextFormField(
-                            controller: _firstNameController,
-                            textCapitalization: TextCapitalization.characters,
-                            inputFormatters: [
-                              UpperCaseWordsFormatter(),
-                              FilteringTextInputFormatter.deny(RegExp(r'[0-9]')),
-                            ],
-                            validator: (v) => _validateRequired(v, 'First name'),
-                            decoration: const InputDecoration(
-                              labelText: 'FIRST NAME',
-                            ),
-                          ),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(child: firstNameField),
+                            const SizedBox(width: AppSizes.p12),
+                            Expanded(child: middleNameField),
+                          ],
                         ),
-                        const SizedBox(width: AppSizes.p12),
-                        Expanded(
-                          child: TextFormField(
-                            controller: _middleNameController,
-                            textCapitalization: TextCapitalization.characters,
-                            inputFormatters: [
-                              UpperCaseWordsFormatter(),
-                              FilteringTextInputFormatter.deny(RegExp(r'[0-9]')),
-                            ],
-                            decoration: const InputDecoration(
-                              labelText: 'MIDDLE NAME (Optional)',
-                            ),
-                          ),
+                        const SizedBox(height: AppSizes.p12),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(child: lastNameField),
+                            const SizedBox(width: AppSizes.p12),
+                            Expanded(child: suffixField),
+                          ],
                         ),
                       ],
-                    ),
-                    const SizedBox(height: AppSizes.p12),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: TextFormField(
-                            controller: _lastNameController,
-                            textCapitalization: TextCapitalization.characters,
-                            inputFormatters: [
-                              UpperCaseWordsFormatter(),
-                              FilteringTextInputFormatter.deny(RegExp(r'[0-9]')),
-                            ],
-                            validator: (v) => _validateRequired(v, 'Last name'),
-                            decoration: const InputDecoration(
-                              labelText: 'LAST NAME',
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: AppSizes.p12),
-                        Expanded(
-                          child: ExtensionNameField(
-                            controller: _extController,
-                            suggestions: _extSuggestions,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                )
-              else
-                Column(
-                  children: [
-                    TextFormField(
-                      controller: _firstNameController,
-                      textCapitalization: TextCapitalization.characters,
-                      inputFormatters: [
-                        UpperCaseWordsFormatter(),
-                        FilteringTextInputFormatter.deny(RegExp(r'[0-9]')),
-                      ],
-                      validator: (v) => _validateRequired(v, 'First name'),
-                      decoration: const InputDecoration(labelText: 'FIRST NAME'),
-                    ),
-                    const SizedBox(height: AppSizes.p12),
-                    TextFormField(
-                      controller: _middleNameController,
-                      textCapitalization: TextCapitalization.characters,
-                      inputFormatters: [
-                        UpperCaseWordsFormatter(),
-                        FilteringTextInputFormatter.deny(RegExp(r'[0-9]')),
-                      ],
-                      decoration: const InputDecoration(labelText: 'MIDDLE NAME (Optional)'),
-                    ),
-                    const SizedBox(height: AppSizes.p12),
-                    TextFormField(
-                      controller: _lastNameController,
-                      textCapitalization: TextCapitalization.characters,
-                      inputFormatters: [
-                        UpperCaseWordsFormatter(),
-                        FilteringTextInputFormatter.deny(RegExp(r'[0-9]')),
-                      ],
-                      validator: (v) => _validateRequired(v, 'Last name'),
-                      decoration: const InputDecoration(labelText: 'LAST NAME'),
-                    ),
-                    const SizedBox(height: AppSizes.p12),
-                    ExtensionNameField(
-                      controller: _extController,
-                      suggestions: _extSuggestions,
-                    ),
-                  ],
-                ),
+                    );
+                  }
+                  return Column(
+                    children: [
+                      firstNameField,
+                      const SizedBox(height: AppSizes.p12),
+                      middleNameField,
+                      const SizedBox(height: AppSizes.p12),
+                      lastNameField,
+                      const SizedBox(height: AppSizes.p12),
+                      suffixField,
+                    ],
+                  );
+                },
+              ),
               const SizedBox(height: AppSizes.p16),
               const SectionLabel(label: 'PERSONAL INFORMATION'),
               const SizedBox(height: AppSizes.p8),
-              DropdownButtonFormField<String>(
-                key: const ValueKey('sex_dropdown'),
-                initialValue: _selectedSex,
-                validator: (v) => v == null ? 'Please select sex.' : null,
-                isExpanded: true,
-                decoration: const InputDecoration(
-                  labelText: 'SEX',
-                  prefixIcon: Icon(Icons.wc),
+              _buildLabeledField(
+                context,
+                label: 'Sex',
+                isRequired: true,
+                child: DropdownButtonFormField<String>(
+                  key: const ValueKey('sex_dropdown'),
+                  initialValue: _selectedSex,
+                  validator: (v) => v == null ? 'Please select sex.' : null,
+                  isExpanded: true,
+                  dropdownColor: isDark ? AppColors.darkSurfaceCard : Colors.white,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w500,
+                    color: isDark
+                        ? AppColors.darkTextPrimary
+                        : AppColors.textPrimary,
+                  ),
+                  decoration: buildAppInputDecoration(
+                    context,
+                    hintText: 'Select sex',
+                    prefixIcon: Icon(
+                      Icons.wc,
+                      size: 18,
+                      color: isDark
+                          ? AppColors.darkTextSecondary
+                          : AppColors.textSecondary,
+                    ),
+                  ),
+                  items: ['Male', 'Female']
+                      .map((s) => DropdownMenuItem(value: s, child: Text(s)))
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) {
+                      setState(() => _selectedSex = v);
+                    }
+                  },
                 ),
-                items: ['Male', 'Female']
-                    .map((s) => DropdownMenuItem(value: s, child: Text(s)))
-                    .toList(),
-                onChanged: (v) {
-                  if (v != null) {
-                    setState(() => _selectedSex = v);
-                  }
-                },
               ),
               const SizedBox(height: AppSizes.p12),
-              DobPicker(
+              _AppDobPicker(
                 initialDate: _selectedDob,
                 onChanged: (val) {
                   setState(() => _selectedDob = val);
@@ -1346,121 +1343,183 @@ class _AddStudentModalState extends ConsumerState<AddStudentModal> {
             const SizedBox(height: AppSizes.p16),
           ],
           const SectionLabel(label: 'ENROLLMENT DETAILS'),
-          const SizedBox(height: AppSizes.p16),
+          const SizedBox(height: AppSizes.p12),
 
           // Academic Year
-          DropdownButtonFormField<int>(
-            key: ValueKey('academic_year_dropdown_$effectiveYearId'),
-            initialValue: effectiveYearId,
-            isExpanded: true,
-            decoration: const InputDecoration(
-              labelText: 'Academic Year',
-              prefixIcon: Icon(Icons.calendar_today),
+          _buildLabeledField(
+            context,
+            label: 'Academic Year',
+            isRequired: true,
+            child: DropdownButtonFormField<int>(
+              key: ValueKey('academic_year_dropdown_$effectiveYearId'),
+              initialValue: effectiveYearId,
+              isExpanded: true,
+              dropdownColor: isDark ? AppColors.darkSurfaceCard : Colors.white,
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w500,
+                color: isDark
+                    ? AppColors.darkTextPrimary
+                    : AppColors.textPrimary,
+              ),
+              decoration: buildAppInputDecoration(
+                context,
+                hintText: 'Select academic year',
+                prefixIcon: Icon(
+                  Icons.calendar_today,
+                  size: 18,
+                  color: isDark
+                      ? AppColors.darkTextSecondary
+                      : AppColors.textSecondary,
+                ),
+              ),
+              items: years
+                  .map((y) => DropdownMenuItem<int>(
+                      value: y.id, child: Text(y.yearRange)))
+                  .toList(),
+              onChanged: (val) {
+                ref.invalidate(academicYearsListProvider);
+                ref.invalidate(sectionsListProvider);
+                ref.invalidate(gradeLevelsListProvider);
+                setState(() {
+                  _selectedAcademicYearId = val;
+                  // Realtime refresh available grade levels for the new academic year
+                  final yearSecs = val != null
+                      ? allSections.where((s) => s.academicYearId == val).toList()
+                      : <SectionModel>[];
+                  final validGrades = yearSecs.isNotEmpty
+                      ? allGrades
+                          .where((g) => yearSecs.any((s) => s.gradeLevel == g.level))
+                          .toList()
+                      : allGrades;
+                  if (!validGrades.any((g) => g.level == _selectedGradeLevel)) {
+                    _selectedGradeLevel = validGrades.any((g) => g.level == 7)
+                        ? 7
+                        : (validGrades.isNotEmpty ? validGrades.first.level : null);
+                  }
+                  _selectedSectionId = null;
+                  if (_selectedGradeLevel != null && _selectedGradeLevel! < 11) {
+                    _trackStrand = null;
+                    _trackStrandController.clear();
+                  }
+                  _errorMessage = null;
+                });
+              },
+              validator: (v) => (v == null && effectiveYearId == null)
+                  ? 'Academic year is required.'
+                  : null,
             ),
-            items: years
-                .map((y) => DropdownMenuItem<int>(
-                    value: y.id, child: Text(y.yearRange)))
-                .toList(),
-            onChanged: (val) {
-              ref.invalidate(academicYearsListProvider);
-              ref.invalidate(sectionsListProvider);
-              ref.invalidate(gradeLevelsListProvider);
-              setState(() {
-                _selectedAcademicYearId = val;
-                // Realtime refresh available grade levels for the new academic year
-                final yearSecs = val != null
-                    ? allSections.where((s) => s.academicYearId == val).toList()
-                    : <SectionModel>[];
-                final validGrades = yearSecs.isNotEmpty
-                    ? allGrades
-                        .where((g) => yearSecs.any((s) => s.gradeLevel == g.level))
-                        .toList()
-                    : allGrades;
-                if (!validGrades.any((g) => g.level == _selectedGradeLevel)) {
-                  _selectedGradeLevel = validGrades.any((g) => g.level == 7)
-                      ? 7
-                      : (validGrades.isNotEmpty ? validGrades.first.level : null);
-                }
-                _selectedSectionId = null;
-                if (_selectedGradeLevel != null && _selectedGradeLevel! < 11) {
-                  _trackStrand = null;
-                }
-                _errorMessage = null;
-              });
-            },
-            validator: (v) => (v == null && effectiveYearId == null)
-                ? 'Academic year is required.'
-                : null,
           ),
           const SizedBox(height: AppSizes.p12),
 
           // Grade Level
-          DropdownButtonFormField<int>(
-            key: ValueKey('grade_level_dropdown_${effectiveYearId}_$effectiveGradeLevel'),
-            initialValue: effectiveGradeLevel,
-            isExpanded: true,
-            decoration: const InputDecoration(
-              labelText: 'Grade Level',
-              prefixIcon: Icon(Icons.grade),
+          _buildLabeledField(
+            context,
+            label: 'Grade Level',
+            isRequired: true,
+            child: DropdownButtonFormField<int>(
+              key: ValueKey('grade_level_dropdown_${effectiveYearId}_$effectiveGradeLevel'),
+              initialValue: effectiveGradeLevel,
+              isExpanded: true,
+              dropdownColor: isDark ? AppColors.darkSurfaceCard : Colors.white,
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w500,
+                color: isDark
+                    ? AppColors.darkTextPrimary
+                    : AppColors.textPrimary,
+              ),
+              decoration: buildAppInputDecoration(
+                context,
+                hintText: 'Select grade level',
+                prefixIcon: Icon(
+                  Icons.grade,
+                  size: 18,
+                  color: isDark
+                      ? AppColors.darkTextSecondary
+                      : AppColors.textSecondary,
+                ),
+              ),
+              items: availableGrades
+                  .map((g) => DropdownMenuItem<int>(
+                      value: g.level, child: Text(g.name)))
+                  .toList(),
+              onChanged: (val) => setState(() {
+                _selectedGradeLevel = val;
+                _selectedSectionId = null;
+                if (val != null && val < 11) {
+                  _trackStrand = null;
+                  _trackStrandController.clear();
+                }
+                _errorMessage = null;
+              }),
+              validator: (v) => (v == null && effectiveGradeLevel == null)
+                  ? 'Grade level is required.'
+                  : null,
             ),
-            items: availableGrades
-                .map((g) => DropdownMenuItem<int>(
-                    value: g.level, child: Text(g.name)))
-                .toList(),
-            onChanged: (val) => setState(() {
-              _selectedGradeLevel = val;
-              _selectedSectionId = null;
-              if (val != null && val < 11) {
-                _trackStrand = null;
-              }
-              _errorMessage = null;
-            }),
-            validator: (v) => (v == null && effectiveGradeLevel == null)
-                ? 'Grade level is required.'
-                : null,
           ),
           const SizedBox(height: AppSizes.p12),
 
           // Section
-          DropdownButtonFormField<int>(
-            key: ValueKey(
-                'section_dropdown_${effectiveYearId}_${effectiveGradeLevel}_$effectiveSectionId'),
-            initialValue: effectiveSectionId,
-            isExpanded: true,
-            decoration: InputDecoration(
-              labelText: 'Section',
-              prefixIcon: const Icon(Icons.segment),
-              hintText: filteredSections.isEmpty
-                  ? 'No sections available'
-                  : 'Select section',
+          _buildLabeledField(
+            context,
+            label: 'Section',
+            isRequired: true,
+            child: DropdownButtonFormField<int>(
+              key: ValueKey(
+                  'section_dropdown_${effectiveYearId}_${effectiveGradeLevel}_$effectiveSectionId'),
+              initialValue: effectiveSectionId,
+              isExpanded: true,
+              dropdownColor: isDark ? AppColors.darkSurfaceCard : Colors.white,
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w500,
+                color: isDark
+                    ? AppColors.darkTextPrimary
+                    : AppColors.textPrimary,
+              ),
+              decoration: buildAppInputDecoration(
+                context,
+                hintText: filteredSections.isEmpty
+                    ? 'No sections available'
+                    : 'Select section',
+                enabled: filteredSections.isNotEmpty,
+                prefixIcon: Icon(
+                  Icons.segment,
+                  size: 18,
+                  color: isDark
+                      ? AppColors.darkTextSecondary
+                      : AppColors.textSecondary,
+                ),
+              ),
+              items: filteredSections
+                  .map((s) => DropdownMenuItem<int>(
+                      value: s.id, child: Text(s.name)))
+                  .toList(),
+              onChanged: filteredSections.isEmpty
+                  ? null
+                  : (val) => setState(() {
+                      _selectedSectionId = val;
+                      _errorMessage = null;
+                    }),
+              validator: (v) {
+                if (v == null && effectiveSectionId == null) {
+                  return 'Please select a valid section.';
+                }
+                return null;
+              },
             ),
-            items: filteredSections
-                .map((s) => DropdownMenuItem<int>(
-                    value: s.id, child: Text(s.name)))
-                .toList(),
-            onChanged: filteredSections.isEmpty
-                ? null
-                : (val) => setState(() {
-                    _selectedSectionId = val;
-                    _errorMessage = null;
-                  }),
-            validator: (v) {
-              if (v == null && effectiveSectionId == null) {
-                return 'Please select a valid section.';
-              }
-              return null;
-            },
           ),
 
           if (effectiveGradeLevel != null && effectiveGradeLevel >= 11) ...[
             const SizedBox(height: AppSizes.p12),
-            TextFormField(
+            AppTextField(
               key: ValueKey('track_strand_input_$effectiveGradeLevel'),
-              initialValue: _trackStrand,
-              decoration: const InputDecoration(
-                labelText: 'Track & Strand (for SHS)',
-                prefixIcon: Icon(Icons.school_outlined),
-              ),
+              controller: _trackStrandController,
+              label: 'Track & Strand (for SHS)',
+              hintText: 'e.g. Academic - STEM',
+              prefixIcon: Icons.school_outlined,
+              showClearButton: true,
               onChanged: (val) =>
                   _trackStrand = val.trim().isEmpty ? null : val.trim(),
             ),
@@ -1994,6 +2053,330 @@ class _AddStudentModalState extends ConsumerState<AddStudentModal> {
         _handleBackPress();
       },
       child: content,
+    );
+  }
+}
+
+// ================================================================
+// LABELED FIELD HELPER (Matches AppTextField above-field label)
+// ================================================================
+Widget _buildLabeledField(
+  BuildContext context, {
+  required String label,
+  bool isRequired = false,
+  required Widget child,
+}) {
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  final labelColor = isDark
+      ? AppColors.darkTextSecondary
+      : AppColors.textSecondary;
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Padding(
+        padding: const EdgeInsets.only(left: 2, bottom: 5),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: labelColor,
+              ),
+            ),
+            if (isRequired)
+              const Text(
+                ' *',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.error,
+                ),
+              ),
+          ],
+        ),
+      ),
+      child,
+    ],
+  );
+}
+
+// ================================================================
+// EXTENSION / SUFFIX FIELD (AppTextField-styled Autocomplete)
+// ================================================================
+class _AppExtensionNameField extends StatefulWidget {
+  final TextEditingController controller;
+  final List<String> suggestions;
+
+  const _AppExtensionNameField({
+    required this.controller,
+    required this.suggestions,
+  });
+
+  @override
+  State<_AppExtensionNameField> createState() => _AppExtensionNameFieldState();
+}
+
+class _AppExtensionNameFieldState extends State<_AppExtensionNameField> {
+  TextEditingController? _fieldController;
+
+  void _onFieldControllerChanged() {
+    if (_fieldController == null) return;
+    final upper = _fieldController!.text.toUpperCase();
+    if (widget.controller.text != upper) {
+      widget.controller.text = upper;
+      widget.controller.selection = TextSelection.fromPosition(
+        TextPosition(offset: upper.length),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _fieldController?.removeListener(_onFieldControllerChanged);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.textPrimary;
+
+    return _buildLabeledField(
+      context,
+      label: 'Suffix (Optional)',
+      child: Autocomplete<String>(
+        initialValue: TextEditingValue(text: widget.controller.text),
+        optionsBuilder: (textEditingValue) {
+          final query = textEditingValue.text.trim().toUpperCase();
+          if (query.isEmpty) return widget.suggestions;
+          return widget.suggestions
+              .where((s) => s.toUpperCase().startsWith(query));
+        },
+        fieldViewBuilder: (ctx, fieldController, focusNode, onSubmit) {
+          if (_fieldController != fieldController) {
+            _fieldController?.removeListener(_onFieldControllerChanged);
+            _fieldController = fieldController;
+            _fieldController?.addListener(_onFieldControllerChanged);
+          }
+          return TextFormField(
+            controller: fieldController,
+            focusNode: focusNode,
+            textCapitalization: TextCapitalization.characters,
+            inputFormatters: [
+              UpperCaseWordsFormatter(),
+              FilteringTextInputFormatter.deny(RegExp(r'[0-9]')),
+            ],
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w500,
+              color: textPrimary,
+            ),
+            decoration: buildAppInputDecoration(
+              ctx,
+              hintText: 'Jr. / III',
+            ),
+            onFieldSubmitted: (_) => onSubmit(),
+          );
+        },
+        onSelected: (selection) {
+          if (selection == 'N/A') {
+            widget.controller.clear();
+            _fieldController?.clear();
+          } else {
+            final upper = selection.toUpperCase();
+            widget.controller.text = upper;
+            _fieldController?.text = upper;
+          }
+        },
+        optionsViewBuilder: (ctx, onSelected, options) {
+          return Align(
+            alignment: Alignment.topLeft,
+            child: Material(
+              elevation: 4,
+              color: isDark ? AppColors.darkSurfaceCard : Colors.white,
+              borderRadius: BorderRadius.circular(AppSizes.radiusMedium),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 200, maxHeight: 200),
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  padding: EdgeInsets.zero,
+                  itemCount: options.length,
+                  separatorBuilder: (_, _) => const Divider(height: 1),
+                  itemBuilder: (ctx, index) {
+                    final opt = options.elementAt(index);
+                    final isNa = opt == 'N/A';
+                    return InkWell(
+                      onTap: () => onSelected(opt),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 10,
+                        ),
+                        child: Text(
+                          opt,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13.5,
+                            color: isNa
+                                ? AppColors.textSecondary
+                                : textPrimary,
+                            fontStyle:
+                                isNa ? FontStyle.italic : FontStyle.normal,
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+// ================================================================
+// DOB PICKER (AppTextField-styled)
+// ================================================================
+class _AppDobPicker extends StatefulWidget {
+  final DateTime? initialDate;
+  final ValueChanged<DateTime?> onChanged;
+
+  const _AppDobPicker({this.initialDate, required this.onChanged});
+
+  @override
+  State<_AppDobPicker> createState() => _AppDobPickerState();
+}
+
+class _AppDobPickerState extends State<_AppDobPicker> {
+  late final TextEditingController _ctrl;
+  DateTime? _lastParsedDate;
+
+  static String _fmt(DateTime d) =>
+      '${d.month.toString().padLeft(2, '0')}-'
+      '${d.day.toString().padLeft(2, '0')}-'
+      '${d.year}';
+
+  @override
+  void initState() {
+    super.initState();
+    _lastParsedDate = widget.initialDate;
+    _ctrl = TextEditingController(
+      text: widget.initialDate != null ? _fmt(widget.initialDate!) : '',
+    );
+    _ctrl.addListener(_onTextChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant _AppDobPicker oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialDate != _lastParsedDate) {
+      _lastParsedDate = widget.initialDate;
+      final newText = widget.initialDate != null ? _fmt(widget.initialDate!) : '';
+      if (_ctrl.text != newText) {
+        _ctrl.removeListener(_onTextChanged);
+        _ctrl.text = newText;
+        _ctrl.addListener(_onTextChanged);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.removeListener(_onTextChanged);
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  void _onTextChanged() => _parseAndNotify();
+
+  String get _rawDigits => _ctrl.text.replaceAll('-', '');
+
+  int _maxDayForMonth(int month, int? year) {
+    if (month == 2) {
+      if (year != null &&
+          (year % 4 == 0 && (year % 100 != 0 || year % 400 == 0))) {
+        return 29;
+      }
+      return 28;
+    }
+    if ([4, 6, 9, 11].contains(month)) return 30;
+    return 31;
+  }
+
+  void _parseAndNotify() {
+    final raw = _rawDigits;
+    DateTime? parsed;
+    if (raw.length == 8) {
+      final mm = int.tryParse(raw.substring(0, 2));
+      final dd = int.tryParse(raw.substring(2, 4));
+      final yyyy = int.tryParse(raw.substring(4, 8));
+      final now = DateTime.now().year;
+      if (mm != null &&
+          dd != null &&
+          yyyy != null &&
+          mm >= 1 &&
+          mm <= 12 &&
+          dd >= 1 &&
+          dd <= _maxDayForMonth(mm, yyyy) &&
+          yyyy >= 1900 &&
+          yyyy <= now) {
+        parsed = DateTime(yyyy, mm, dd);
+      }
+    }
+    _lastParsedDate = parsed;
+    widget.onChanged(parsed);
+  }
+
+  Future<void> _pickDate() async {
+    final now = DateTime.now();
+    final defaultYear = now.year - 14;
+    final initial = _lastParsedDate ?? DateTime(defaultYear, 1, 1);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial.isAfter(now) ? now : initial,
+      firstDate: DateTime(1900),
+      lastDate: now,
+      helpText: 'SELECT BIRTHDATE',
+    );
+    if (picked != null) {
+      final formatted = _fmt(picked);
+      _ctrl.text = formatted;
+      _lastParsedDate = picked;
+      widget.onChanged(picked);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AppTextField(
+      controller: _ctrl,
+      label: 'Date of Birth (Optional)',
+      hintText: 'MM-DD-YYYY',
+      keyboardType: TextInputType.number,
+      inputFormatters: [DobInputFormatter()],
+      prefixIcon: Icons.cake_outlined,
+      showClearButton: true,
+      suffixIcon: IconButton(
+        icon: const Icon(
+          Icons.calendar_month_rounded,
+          size: 18,
+          color: AppColors.primaryGreen,
+        ),
+        tooltip: 'Choose date',
+        visualDensity: VisualDensity.compact,
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+        onPressed: _pickDate,
+      ),
     );
   }
 }
