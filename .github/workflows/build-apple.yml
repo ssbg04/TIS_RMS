@@ -1,0 +1,226 @@
+name: Build Apple (macOS & iOS)
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_name:
+        description: 'Optional version name (defaults to pubspec.yaml)'
+        required: false
+        default: ''
+        type: string
+  push:
+    branches:
+      - apple-ios-macos
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/build-apple.yml'
+
+concurrency:
+  group: build-apple-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ============================================================
+  # 1. Parallel Job: macOS Release (.dmg & .zip)
+  # ============================================================
+  build-macos:
+    name: Build macOS (.dmg & .zip)
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.8'
+          channel: stable
+          cache: true
+
+      - name: Ensure macOS Platform & Configure Entitlements
+        working-directory: frontend
+        run: |
+          set -e
+          if [ ! -d "macos" ]; then
+            flutter create --platforms=macos --org com.tisrms --project-name frontend .
+          fi
+
+          flutter config --enable-macos-desktop
+          flutter pub get
+
+          if [ ! -f "macos/Podfile" ]; then
+            flutter build macos --config-only || true
+          fi
+
+          if [ -f "macos/Podfile" ]; then
+            sed -i '' "s/^# *platform :osx.*/platform :osx, '11.0'/" macos/Podfile
+            sed -i '' "s/^platform :osx.*/platform :osx, '11.0'/" macos/Podfile
+            if ! grep -q "^platform :osx" macos/Podfile; then
+              printf "platform :osx, '11.0'\n%s\n" "$(cat macos/Podfile)" > macos/Podfile
+            fi
+          fi
+
+          PBXPROJ="macos/Runner.xcodeproj/project.pbxproj"
+          if [ -f "$PBXPROJ" ]; then
+            sed -i '' "s/MACOSX_DEPLOYMENT_TARGET = [0-9.]*;/MACOSX_DEPLOYMENT_TARGET = 11.0;/g" "$PBXPROJ"
+          fi
+
+          for ENTITLEMENT in macos/Runner/Release.entitlements macos/Runner/DebugProfile.entitlements; do
+            if [ -f "$ENTITLEMENT" ]; then
+              /usr/libexec/PlistBuddy -c "Set :com.apple.security.network.client true" "$ENTITLEMENT" 2>/dev/null || \
+                /usr/libexec/PlistBuddy -c "Add :com.apple.security.network.client bool true" "$ENTITLEMENT"
+              /usr/libexec/PlistBuddy -c "Set :com.apple.security.files.user-selected.read-write true" "$ENTITLEMENT" 2>/dev/null || \
+                /usr/libexec/PlistBuddy -c "Add :com.apple.security.files.user-selected.read-write bool true" "$ENTITLEMENT"
+            fi
+          done
+
+      - name: Cache CocoaPods (macOS)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/CocoaPods
+            frontend/macos/Pods
+          key: ${{ runner.os }}-macos-pods-${{ hashFiles('frontend/pubspec.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-macos-pods-
+
+      - name: Install CocoaPods Dependencies (macOS)
+        working-directory: frontend/macos
+        run: |
+          pod install || pod install --repo-update
+
+      - name: Build macOS Release
+        working-directory: frontend
+        run: |
+          set -e
+          BUILD_NAME="${{ github.event.inputs.build_name }}"
+          if [ -n "$BUILD_NAME" ]; then
+            flutter build macos --release --build-name="$BUILD_NAME" --build-number="${{ github.run_number }}"
+          else
+            flutter build macos --release --build-number="${{ github.run_number }}"
+          fi
+
+      - name: Package macOS (.zip & .dmg)
+        working-directory: frontend
+        run: |
+          set -e
+          APP_PATH=$(find build/macos/Build/Products/Release -maxdepth 1 -name "*.app" | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            echo "No .app bundle found in build/macos/Build/Products/Release"
+            exit 1
+          fi
+          echo "Found app: $APP_PATH"
+          mkdir -p ../installers/macos
+          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" ../installers/macos/TIS_RMS_macOS.zip
+          hdiutil create -volname "TIS RMS" -srcfolder "$APP_PATH" -ov -format UDZO ../installers/macos/TIS_RMS_macOS.dmg
+
+      - name: Upload macOS Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-app
+          path: installers/macos/TIS_RMS_macOS.*
+          if-no-files-found: error
+
+  # ============================================================
+  # 2. Parallel Job: iOS Release (Unsigned IPA)
+  # ============================================================
+  build-ios:
+    name: Build iOS (Unsigned IPA)
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.8'
+          channel: stable
+          cache: true
+
+      - name: Ensure iOS Platform & Configure Info.plist
+        working-directory: frontend
+        run: |
+          set -e
+          if [ ! -d "ios" ]; then
+            flutter create --platforms=ios --org com.tisrms --project-name frontend .
+          fi
+
+          flutter pub get
+
+          if [ ! -f "ios/Podfile" ]; then
+            flutter build ios --config-only --no-codesign || true
+          fi
+
+          if [ -f "ios/Podfile" ]; then
+            sed -i '' "s/^# *platform :ios.*/platform :ios, '13.0'/" ios/Podfile
+            sed -i '' "s/^platform :ios.*/platform :ios, '13.0'/" ios/Podfile
+            if ! grep -q "^platform :ios" ios/Podfile; then
+              printf "platform :ios, '13.0'\n%s\n" "$(cat ios/Podfile)" > ios/Podfile
+            fi
+          fi
+
+          PBXPROJ="ios/Runner.xcodeproj/project.pbxproj"
+          if [ -f "$PBXPROJ" ]; then
+            sed -i '' "s/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]*;/IPHONEOS_DEPLOYMENT_TARGET = 13.0;/g" "$PBXPROJ"
+          fi
+
+          PLIST="ios/Runner/Info.plist"
+          if [ -f "$PLIST" ]; then
+            /usr/libexec/PlistBuddy -c "Set :NSCameraUsageDescription 'Camera access is required to scan and upload student documents.'" "$PLIST" 2>/dev/null || \
+              /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'Camera access is required to scan and upload student documents.'" "$PLIST"
+            /usr/libexec/PlistBuddy -c "Set :NSPhotoLibraryUsageDescription 'Photo library access is required to select and attach student documents.'" "$PLIST" 2>/dev/null || \
+              /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryUsageDescription string 'Photo library access is required to select and attach student documents.'" "$PLIST"
+            /usr/libexec/PlistBuddy -c "Set :NSFaceIDUsageDescription 'Face ID is used to securely authenticate your TIS RMS account.'" "$PLIST" 2>/dev/null || \
+              /usr/libexec/PlistBuddy -c "Add :NSFaceIDUsageDescription string 'Face ID is used to securely authenticate your TIS RMS account.'" "$PLIST"
+            /usr/libexec/PlistBuddy -c "Set :NSLocalNetworkUsageDescription 'Local network access is required to discover and connect to the TIS RMS server on your LAN.'" "$PLIST" 2>/dev/null || \
+              /usr/libexec/PlistBuddy -c "Add :NSLocalNetworkUsageDescription string 'Local network access is required to discover and connect to the TIS RMS server on your LAN.'" "$PLIST"
+          fi
+
+      - name: Cache CocoaPods (iOS)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/CocoaPods
+            frontend/ios/Pods
+          key: ${{ runner.os }}-ios-pods-${{ hashFiles('frontend/pubspec.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-ios-pods-
+
+      - name: Install CocoaPods Dependencies (iOS)
+        working-directory: frontend/ios
+        run: |
+          pod install || pod install --repo-update
+
+      - name: Build iOS Release (No Codesign)
+        working-directory: frontend
+        run: |
+          set -e
+          BUILD_NAME="${{ github.event.inputs.build_name }}"
+          if [ -n "$BUILD_NAME" ]; then
+            flutter build ios --release --no-codesign --build-name="$BUILD_NAME" --build-number="${{ github.run_number }}"
+          else
+            flutter build ios --release --no-codesign --build-number="${{ github.run_number }}"
+          fi
+
+      - name: Package Unsigned IPA
+        working-directory: frontend
+        run: |
+          set -e
+          mkdir -p build/ios_artifacts/Payload
+          cp -r build/ios/iphoneos/Runner.app build/ios_artifacts/Payload/
+          mkdir -p ../installers/ios
+          (cd build/ios_artifacts && zip -r ../../installers/ios/TIS_RMS_iOS_unsigned.ipa Payload)
+
+      - name: Upload iOS Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-ipa
+          path: installers/ios/TIS_RMS_iOS_unsigned.ipa
+          if-no-files-found: error
