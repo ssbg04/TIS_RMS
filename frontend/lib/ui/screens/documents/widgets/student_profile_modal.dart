@@ -1211,7 +1211,10 @@ class _StudentProfileModalBodyState
                       prefilledStudentId: student.id,
                       prefilledLrn: student.lrn,
                       prefilledRequirementId: req.id,
-                      prefilledDocumentType: req.name,
+                      prefilledDocumentType: (req.category.isNotEmpty &&
+                              !req.name.toUpperCase().startsWith('${req.category.toUpperCase()} -'))
+                          ? '${req.category} - ${req.name}'
+                          : req.name,
                       onUploadSuccess: () {
                         ref.invalidate(missingRequirementsProvider(student.id));
                         ref.invalidate(studentDocumentsProvider(student.id));

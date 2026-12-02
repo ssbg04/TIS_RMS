@@ -980,6 +980,21 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
     }
   }
 
+  String _withCategoryPrefix(String docType, int? requirementId) {
+    final trimmed = docType.trim();
+    if (trimmed.isEmpty || requirementId == null) return trimmed;
+    if (RegExp(r'^(JHS|SHS)\s*-\s*', caseSensitive: false).hasMatch(trimmed)) {
+      return trimmed;
+    }
+    final reqs = ref.read(documentRequirementsProvider).valueOrNull ?? [];
+    for (final r in reqs) {
+      if (r.id == requirementId && r.category.isNotEmpty) {
+        return '${r.category} - $trimmed';
+      }
+    }
+    return trimmed;
+  }
+
   void _applyAutoDetect(_UploadEntry entry, List<dynamic> requirements) {
     if (widget.prefilledRequirementId != null) {
       entry.selectedRequirementId = widget.prefilledRequirementId;
@@ -1105,13 +1120,15 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
 
           try {
             final ext = entry.fileName.split('.').last;
-            final docType = _batchDocumentType ?? entry.selectedDocumentType ?? 'Document';
+            final rawDocType = _batchDocumentType ?? entry.selectedDocumentType ?? 'Document';
+            final reqId = _batchRequirementId ?? entry.selectedRequirementId;
+            final docType = _withCategoryPrefix(rawDocType, reqId);
             final newFileName = '$docType.$ext';
 
             final formData = FormData.fromMap({
               'studentId': targetStudentId,
               'documentType': docType,
-              'requirementId': _batchRequirementId,
+              'requirementId': reqId,
               'originalFileName': entry.fileName,
               if (entry.studentMatchSource != null) 'detectionMethod': entry.studentMatchSource,
               'detectedConfidence': entry.confidence,
@@ -1313,11 +1330,13 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
 
         try {
           final ext = entry.fileName.split('.').last;
-          final newFileName = '${entry.selectedDocumentType}.$ext';
+          final rawDocType = entry.selectedDocumentType ?? 'Document';
+          final docType = _withCategoryPrefix(rawDocType, entry.selectedRequirementId);
+          final newFileName = '$docType.$ext';
 
           final formData = FormData.fromMap({
             'studentId': finalStudentId,
-            'documentType': entry.selectedDocumentType,
+            'documentType': docType,
             'requirementId': entry.selectedRequirementId,
             'originalFileName': entry.fileName,
             if (entry.detectionMethod != null) 'detectionMethod': entry.detectionMethod,
