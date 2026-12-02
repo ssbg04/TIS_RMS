@@ -17,6 +17,8 @@ import '../../../shared/dialogs/error_dialog.dart';
 import '../../../shared/widgets/app_button_loader.dart';
 import '../../../shared/widgets/ocr_scanning_animation.dart';
 import 'package:flutter/services.dart';
+import '../../documents/widgets/document_preview_modal.dart';
+import 'bulk_import_ui_parts.dart';
 import 'student_form_helpers.dart';
 
 class _UpperCaseAllTextFormatter extends TextInputFormatter {
@@ -91,6 +93,11 @@ class _OcrItem {
     this.gradeLevel,
     this.trackStrand,
   });
+
+  bool get hasLocalFile =>
+      filePath.isNotEmpty && !filePath.startsWith('csv_row_');
+
+  File? get file => hasLocalFile ? File(filePath) : null;
 
   bool get hasRequiredFields =>
       lrn.isNotEmpty &&
@@ -167,6 +174,8 @@ class _BulkOcrImportDialogState extends ConsumerState<BulkOcrImportDialog> {
   Timer? _dragResetTimer;
   bool _isProcessing = false;
   int _processingIndex = -1;
+  String? _batchDefaultDocType;
+  _OcrItem? _previewItem;
 
   // CSV Live Input & Validation
   final TextEditingController _csvTextController = TextEditingController();
@@ -544,7 +553,12 @@ class _BulkOcrImportDialogState extends ConsumerState<BulkOcrImportDialog> {
 
   void _removeItem(int index) {
     if (_isProcessing) return;
-    setState(() => _items.removeAt(index));
+    setState(() {
+      final removed = _items.removeAt(index);
+      if (_previewItem == removed) {
+        _previewItem = null;
+      }
+    });
   }
 
   // ── doc-type detection ────────────────────────────────────────────────────
@@ -587,61 +601,14 @@ class _BulkOcrImportDialogState extends ConsumerState<BulkOcrImportDialog> {
     return null;
   }
 
-  Future<String?> _askDocType(String fileName) {
-    return showDialog<String>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        icon: const Icon(Icons.help_outline_rounded,
-            color: AppColors.primaryGreen, size: 36),
-        title: const Text('Select Document Type',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-        content: Text(
-          'Could not auto-detect the type for:\n"$fileName"\n\nPlease select:',
-          textAlign: TextAlign.center,
-          style:
-              const TextStyle(fontSize: 13, color: AppColors.textSecondary),
-        ),
-        actionsPadding:
-            const EdgeInsets.only(left: 16, right: 16, bottom: 20, top: 8),
-        actions: [
-          Row(children: [
-            Expanded(
-              child: OutlinedButton(
-                onPressed: () => Navigator.of(ctx).pop('SF9'),
-                style: OutlinedButton.styleFrom(
-                  side: const BorderSide(color: AppColors.primaryGreen),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10)),
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                ),
-                child: const Text('SF9\nReport Card',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.primaryGreen)),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: FilledButton(
-                onPressed: () => Navigator.of(ctx).pop('SF10'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.primaryGreen,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10)),
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                ),
-                child: const Text('SF10\nPermanent Record',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontWeight: FontWeight.bold)),
-              ),
-            ),
-          ]),
-        ],
-      ),
+  Future<BulkDocTypePromptResult?> _askDocType(
+    String fileName, {
+    required int remainingUnknownCount,
+  }) {
+    return showBulkDocTypePromptDialog(
+      context,
+      fileName: fileName,
+      remainingUnknownCount: remainingUnknownCount,
     );
   }
 
@@ -734,6 +701,7 @@ class _BulkOcrImportDialogState extends ConsumerState<BulkOcrImportDialog> {
 
   Future<void> _processAll() async {
     if (_items.isEmpty) return;
+    _batchDefaultDocType = null;
     setState(() {
       _isProcessing = true;
       for (final item in _items) {
@@ -759,8 +727,34 @@ class _BulkOcrImportDialogState extends ConsumerState<BulkOcrImportDialog> {
       });
 
       String? docType = _detectDocType(item.fileName);
-      if (docType == null && mounted) {
-        docType = await _askDocType(item.fileName);
+      if (docType == null) {
+        if (_batchDefaultDocType != null) {
+          docType = _batchDefaultDocType;
+        } else if (mounted) {
+          final remainingUnknown = _items
+              .skip(i + 1)
+              .where((other) =>
+                  other.status != _FileStatus.done &&
+                  _detectDocType(other.fileName) == null)
+              .length;
+          final promptResult = await _askDocType(
+            item.fileName,
+            remainingUnknownCount: remainingUnknown,
+          );
+          if (promptResult == null ||
+              promptResult.skipped ||
+              promptResult.docType == null) {
+            setState(() {
+              item.status = _FileStatus.error;
+              item.errorMsg = 'Skipped — document type not selected.';
+            });
+            continue;
+          }
+          docType = promptResult.docType;
+          if (promptResult.applyToAll && docType != null) {
+            _batchDefaultDocType = docType;
+          }
+        }
       }
       if (docType == null) {
         setState(() {
@@ -894,6 +888,7 @@ class _BulkOcrImportDialogState extends ConsumerState<BulkOcrImportDialog> {
       setState(() {
         _importResult = result;
         _isImporting = false;
+        _previewItem = null;
         _step = 2;
       });
     } catch (e) {
@@ -955,82 +950,9 @@ class _BulkOcrImportDialogState extends ConsumerState<BulkOcrImportDialog> {
   // ── stepper ───────────────────────────────────────────────────────────────
   Widget _buildStepper() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    const stepLabels = [
-      '1. Select',
-      '2. Process',
-      '3. Review',
-      '4. Confirm',
-    ];
-    const fullStepLabels = [
-      '1. Select Files',
-      '2. Processing',
-      '3. Review Results',
-      '4. Confirm Commit',
-    ];
-    const totalSteps = 4;
-    final screenWidth = MediaQuery.of(context).size.width;
-    final isCompact = screenWidth < 550;
-    final labels = isCompact ? stepLabels : fullStepLabels;
-
-    return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: isCompact ? 16 : 24,
-        vertical: 10,
-      ),
-      color: isDark ? AppColors.darkPageBackground : const Color(0xFFF8F9FA),
-      child: Column(
-        children: [
-          Row(
-            children: List.generate(totalSteps, (idx) {
-              final activeOrDone = _step >= idx;
-              return Expanded(
-                child: Container(
-                  height: 4,
-                  margin: EdgeInsets.only(right: idx < totalSteps - 1 ? 6 : 0),
-                  decoration: BoxDecoration(
-                    color: activeOrDone
-                        ? AppColors.primaryGreen
-                        : (isDark ? AppColors.darkBorder : Colors.grey.shade300),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              );
-            }),
-          ),
-          const SizedBox(height: 6),
-          Row(
-            children: List.generate(totalSteps, (idx) {
-              final isCurrent = _step == idx;
-              final isDone = _step > idx;
-              return Expanded(
-                child: Text(
-                  labels[idx],
-                  textAlign: idx == 0
-                      ? TextAlign.start
-                      : (idx == totalSteps - 1 ? TextAlign.end : TextAlign.center),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: isCompact ? 10 : 11,
-                    fontWeight: isCurrent || isDone
-                        ? FontWeight.bold
-                        : FontWeight.normal,
-                    color: isCurrent
-                        ? AppColors.primaryGreen
-                        : (isDone
-                            ? (isDark
-                                ? AppColors.darkTextPrimary
-                                : AppColors.textPrimary)
-                            : (isDark
-                                ? AppColors.darkTextMuted
-                                : AppColors.textMuted)),
-                  ),
-                ),
-              );
-            }),
-          ),
-        ],
-      ),
+    return BulkImportStepper(
+      currentStep: _step,
+      isDark: isDark,
     );
   }
 
@@ -1460,6 +1382,10 @@ class _BulkOcrImportDialogState extends ConsumerState<BulkOcrImportDialog> {
               onPressed: () => setState(() {
                 _items.removeWhere(
                     (i) => !i.filePath.startsWith('csv_row_'));
+                if (_previewItem != null &&
+                    !_previewItem!.filePath.startsWith('csv_row_')) {
+                  _previewItem = null;
+                }
               }),
               icon: const Icon(Icons.clear_all, size: 16),
               label: const Text('Clear All'),
@@ -1509,238 +1435,11 @@ class _BulkOcrImportDialogState extends ConsumerState<BulkOcrImportDialog> {
   }
 
   Widget _buildCsvFormatGuide(bool isDark) {
-    final cardBg = isDark ? AppColors.darkSurfaceCard : Colors.white;
-    final borderColor = isDark ? AppColors.darkBorder : Colors.grey.shade300;
-
-    return Container(
-      decoration: BoxDecoration(
-        color: cardBg,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: borderColor),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.04),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Header with icon and action buttons
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: BoxDecoration(
-              color: isDark
-                  ? AppColors.primaryGreen.withValues(alpha: 0.12)
-                  : const Color(0xFFF0FAF4),
-              borderRadius:
-                  const BorderRadius.vertical(top: Radius.circular(13)),
-              border: Border(
-                bottom: BorderSide(
-                  color: isDark
-                      ? AppColors.darkBorder
-                      : AppColors.primaryGreen.withValues(alpha: 0.2),
-                ),
-              ),
-            ),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final isNarrow = constraints.maxWidth < 500;
-                final titleCol = Row(
-                  children: [
-                    const Icon(
-                      Icons.menu_book_outlined,
-                      size: 20,
-                      color: AppColors.primaryGreen,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'CSV Format Reference & Sample Template',
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.bold,
-                              color: isDark
-                                  ? AppColors.darkTextPrimary
-                                  : AppColors.textPrimary,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '8 Columns: LRN, First Name, Middle Name, Last Name, Extension, Sex, Birth Date, 4Ps',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              color: isDark
-                                  ? AppColors.darkTextSecondary
-                                  : AppColors.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                );
-
-                final actionButtons = Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    OutlinedButton.icon(
-                      onPressed: _loadSampleData,
-                      icon: const Icon(Icons.flash_on_rounded, size: 15),
-                      label: const Text('Fill Example',
-                          style: TextStyle(fontSize: 12)),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.primaryGreen,
-                        side: BorderSide(
-                          color: AppColors.primaryGreen.withValues(alpha: 0.5),
-                        ),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 6),
-                        visualDensity: VisualDensity.compact,
-                      ),
-                    ),
-                    FilledButton.icon(
-                      onPressed: _copyTemplate,
-                      icon: const Icon(Icons.copy_rounded, size: 15),
-                      label: const Text('Copy Template',
-                          style: TextStyle(fontSize: 12)),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: AppColors.primaryGreen,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 6),
-                        visualDensity: VisualDensity.compact,
-                      ),
-                    ),
-                  ],
-                );
-
-                if (isNarrow) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      titleCol,
-                      const SizedBox(height: 10),
-                      actionButtons,
-                    ],
-                  );
-                }
-
-                return Row(
-                  children: [
-                    Expanded(child: titleCol),
-                    const SizedBox(width: 12),
-                    actionButtons,
-                  ],
-                );
-              },
-            ),
-          ),
-
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Column definitions badges
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    _buildColumnBadge(
-                        '1. LRN', '12 Digits (Req.)', true, isDark),
-                    _buildColumnBadge(
-                        '2. First Name', 'Required', true, isDark),
-                    _buildColumnBadge(
-                        '3. Middle Name', 'Optional', false, isDark),
-                    _buildColumnBadge(
-                        '4. Last Name', 'Required', true, isDark),
-                    _buildColumnBadge(
-                        '5. Extension', 'Jr, Sr, III (Opt.)', false, isDark),
-                    _buildColumnBadge(
-                        '6. Sex', 'Male / Female (Req.)', true, isDark),
-                    _buildColumnBadge(
-                        '7. Birth Date', 'YYYY-MM-DD (Opt.)', false, isDark),
-                    _buildColumnBadge('8. 4Ps', 'Yes / No (Opt.)', false, isDark),
-                  ],
-                ),
-                const SizedBox(height: 14),
-
-                // Sample CSV code box
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: isDark
-                        ? AppColors.darkSurface2
-                        : const Color(0xFFF8F9FA),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color:
-                          isDark ? AppColors.darkBorder : Colors.grey.shade300,
-                    ),
-                  ),
-                  child: SelectableText(
-                    _sampleCsvTemplate,
-                    style: TextStyle(
-                      fontFamily: 'monospace',
-                      fontSize: 12,
-                      height: 1.5,
-                      color: isDark
-                          ? Colors.green.shade300
-                          : const Color(0xFF2E7D32),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildColumnBadge(
-      String title, String subtitle, bool isRequired, bool isDark) {
-    final badgeColor = isRequired ? AppColors.primaryGreen : Colors.blueGrey;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: badgeColor.withValues(alpha: isDark ? 0.18 : 0.08),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: badgeColor.withValues(alpha: isDark ? 0.4 : 0.25),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            title,
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.bold,
-              color:
-                  isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
-            ),
-          ),
-          Text(
-            subtitle,
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: isRequired ? FontWeight.w600 : FontWeight.normal,
-              color: badgeColor,
-            ),
-          ),
-        ],
-      ),
+    return BulkCollapsibleCsvGuide(
+      isDark: isDark,
+      onFillExample: _loadSampleData,
+      onCopyTemplate: _copyTemplate,
+      sampleCsv: _sampleCsvTemplate,
     );
   }
 
@@ -2696,20 +2395,56 @@ class _BulkOcrImportDialogState extends ConsumerState<BulkOcrImportDialog> {
 
   // ── STEP 2: REVIEW & MATCH (Priority 5) ───────────────────────────────────
   Widget _buildReviewStep() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final academicYearsAsync = ref.watch(academicYearsListProvider);
     final gradeLevelsAsync = ref.watch(gradeLevelsListProvider);
     final sectionsAsync = ref.watch(sectionsListProvider);
     final doneItems = _items.where((i) => i.status == _FileStatus.done).toList();
+    final isWideDesktop = MediaQuery.sizeOf(context).width >= 1020;
+
+    final activePreview = (_previewItem != null &&
+            doneItems.contains(_previewItem) &&
+            _previewItem!.file != null)
+        ? _previewItem
+        : null;
+
+    final Widget reviewList = doneItems.isEmpty
+        ? const Center(
+            child: Text('No successfully scanned records.',
+                style: TextStyle(color: AppColors.textSecondary)))
+        : _buildReviewList(doneItems, isWideDesktop: isWideDesktop);
 
     return Column(children: [
       _buildSharedEnrollmentPicker(academicYearsAsync, gradeLevelsAsync, sectionsAsync),
       _buildReviewSummaryBar(doneItems),
       Expanded(
-        child: doneItems.isEmpty
-            ? const Center(
-                child: Text('No successfully scanned records.',
-                    style: TextStyle(color: AppColors.textSecondary)))
-            : _buildReviewList(doneItems),
+        child: (isWideDesktop && activePreview != null)
+            ? Row(
+                children: [
+                  Expanded(flex: 6, child: reviewList),
+                  VerticalDivider(
+                    width: 1,
+                    thickness: 1,
+                    color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+                  ),
+                  Expanded(
+                    flex: 4,
+                    child: DocumentPreviewPane(
+                      key: ValueKey(activePreview.filePath),
+                      localFile: activePreview.file!,
+                      localFileName: activePreview.fileName,
+                      subtitle: activePreview.docType,
+                      onClose: () => setState(() => _previewItem = null),
+                      onExpandFullscreen: () => showDocumentPreview(
+                        context: context,
+                        localFile: activePreview.file!,
+                        localFileName: activePreview.fileName,
+                      ),
+                    ),
+                  ),
+                ],
+              )
+            : reviewList,
       ),
     ]);
   }
@@ -3048,29 +2783,79 @@ class _BulkOcrImportDialogState extends ConsumerState<BulkOcrImportDialog> {
                 ),
 
                 // Section
-                SizedBox(
-                  width: isMobile ? double.infinity : 200,
-                  child: DropdownButtonFormField<int>(
-                    key: ValueKey('bulk_section_${effectiveYearId}_${effectiveGradeLevel}_$effectiveSectionId'),
-                    initialValue: effectiveSectionId,
-                    isExpanded: true,
-                    decoration: _compactDeco(
+                Builder(
+                  builder: (context) {
+                    final needsSection = effectiveYearId != null &&
+                        effectiveGradeLevel != null &&
+                        effectiveSectionId == null &&
+                        filteredSections.isNotEmpty;
+                    final amberBorder = OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: BorderSide(
+                        color: Colors.orange.withValues(alpha: 0.65),
+                        width: 1.5,
+                      ),
+                    );
+                    final baseDeco = _compactDeco(
                       context,
-                      filteredSections.isEmpty ? 'No sections available' : 'Section',
-                    ),
-                    items: filteredSections
-                        .map((s) =>
-                            DropdownMenuItem<int>(value: s.id, child: Text(s.name)))
-                        .toList(),
-                    onChanged: filteredSections.isEmpty
-                        ? null
-                        : (val) => setState(() {
-                            _sharedSectionId = val;
-                            for (final item in _items) {
-                              item.sectionId = val;
-                            }
-                          }),
-                  ),
+                      filteredSections.isEmpty
+                          ? 'No sections available'
+                          : (needsSection ? 'Select Section *' : 'Section'),
+                    );
+                    final sectionDeco = needsSection
+                        ? baseDeco.copyWith(
+                            hintText: 'Select Section *',
+                            labelStyle: TextStyle(
+                              color: isDark
+                                  ? Colors.orange.shade300
+                                  : Colors.orange.shade800,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            border: amberBorder,
+                            enabledBorder: amberBorder,
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: BorderSide(
+                                color: Colors.orange.shade700,
+                                width: 1.8,
+                              ),
+                            ),
+                          )
+                        : baseDeco;
+
+                    return SizedBox(
+                      width: isMobile ? double.infinity : 200,
+                      child: DropdownButtonFormField<int>(
+                        key: ValueKey('bulk_section_${effectiveYearId}_${effectiveGradeLevel}_$effectiveSectionId'),
+                        initialValue: effectiveSectionId,
+                        isExpanded: true,
+                        hint: needsSection
+                            ? Text(
+                                'Select Section *',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: isDark
+                                      ? Colors.orange.shade300
+                                      : Colors.orange.shade800,
+                                ),
+                              )
+                            : null,
+                        decoration: sectionDeco,
+                        items: filteredSections
+                            .map((s) => DropdownMenuItem<int>(
+                                value: s.id, child: Text(s.name)))
+                            .toList(),
+                        onChanged: filteredSections.isEmpty
+                            ? null
+                            : (val) => setState(() {
+                                  _sharedSectionId = val;
+                                  for (final item in _items) {
+                                    item.sectionId = val;
+                                  }
+                                }),
+                      ),
+                    );
+                  },
                 ),
 
                 // Track & Strand for Senior High School (Grade 11 & 12)
@@ -3114,7 +2899,7 @@ class _BulkOcrImportDialogState extends ConsumerState<BulkOcrImportDialog> {
     );
   }
 
-  Widget _buildReviewList(List<_OcrItem> items) {
+  Widget _buildReviewList(List<_OcrItem> items, {bool isWideDesktop = false}) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final filtered = items.where((item) {
       if (_reviewFilter == 'needs_review') {
@@ -3151,18 +2936,22 @@ class _BulkOcrImportDialogState extends ConsumerState<BulkOcrImportDialog> {
         final isValid = item.hasRequiredFields;
         final needsDisambiguation = item.matchStatus == _MatchStatus.multiple ||
             item.matchStatus == _MatchStatus.unmatched;
+        final isPreviewed = isWideDesktop && _previewItem == item;
+        final displayName = '${item.firstName} ${item.lastName}'.trim();
 
         return Container(
           decoration: BoxDecoration(
             color: isDark ? AppColors.darkSurfaceCard : Colors.white,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: needsDisambiguation
-                  ? Colors.orange.withValues(alpha: 0.6)
-                  : (isValid
-                      ? AppColors.primaryGreen.withValues(alpha: 0.4)
-                      : AppColors.error.withValues(alpha: 0.5)),
-              width: 1.5,
+              color: isPreviewed
+                  ? AppColors.primaryGreen
+                  : (needsDisambiguation
+                      ? Colors.orange.withValues(alpha: 0.6)
+                      : (isValid
+                          ? AppColors.primaryGreen.withValues(alpha: 0.4)
+                          : AppColors.error.withValues(alpha: 0.5))),
+              width: isPreviewed ? 2.0 : 1.5,
             ),
             boxShadow: [
               BoxShadow(
@@ -3204,33 +2993,106 @@ class _BulkOcrImportDialogState extends ConsumerState<BulkOcrImportDialog> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            '${item.firstName} ${item.lastName}'.trim().isEmpty
-                                ? item.fileName
-                                : '${item.firstName} ${item.lastName}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.bold,
-                              color: isDark ? Colors.white : AppColors.textPrimary,
-                            ),
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  displayName.isEmpty
+                                      ? item.fileName
+                                      : displayName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.bold,
+                                    color: isDark
+                                        ? Colors.white
+                                        : AppColors.textPrimary,
+                                  ),
+                                ),
+                              ),
+                              if (item.docType != null &&
+                                  item.docType!.isNotEmpty) ...[
+                                const SizedBox(width: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 6, vertical: 1.5),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.primaryGreen.withValues(
+                                        alpha: isDark ? 0.2 : 0.12),
+                                    borderRadius: BorderRadius.circular(4),
+                                    border: Border.all(
+                                      color: AppColors.primaryGreen
+                                          .withValues(alpha: 0.35),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    item.docType!,
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.bold,
+                                      color: isDark
+                                          ? Colors.green.shade300
+                                          : AppColors.primaryGreen,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
-                          Text(
-                            '${item.docType ?? 'Document'} • ${item.fileName}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
+                          if (displayName.isNotEmpty)
+                            Text(
+                              item.fileName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: isDark
+                                    ? AppColors.darkTextSecondary
+                                    : AppColors.textSecondary,
+                              ),
                             ),
-                          ),
                         ],
                       ),
                     ),
                     const SizedBox(width: 8),
                     _buildMatchStatusBadge(item, isDark),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 6),
+                    if (item.file != null) ...[
+                      IconButton(
+                        onPressed: () {
+                          if (isWideDesktop) {
+                            setState(() {
+                              _previewItem = _previewItem == item ? null : item;
+                            });
+                          } else {
+                            showDocumentPreview(
+                              context: context,
+                              localFile: item.file!,
+                              localFileName: item.fileName,
+                            );
+                          }
+                        },
+                        icon: Icon(
+                          isPreviewed
+                              ? Icons.visibility_rounded
+                              : Icons.visibility_outlined,
+                          size: 18,
+                          color: isPreviewed
+                              ? AppColors.primaryGreen
+                              : (isDark
+                                  ? AppColors.darkTextSecondary
+                                  : AppColors.textSecondary),
+                        ),
+                        padding: const EdgeInsets.all(4),
+                        constraints: const BoxConstraints(),
+                        visualDensity: VisualDensity.compact,
+                        tooltip: isPreviewed
+                            ? 'Hide document preview'
+                            : 'Preview document',
+                      ),
+                      const SizedBox(width: 4),
+                    ],
                     ElevatedButton.icon(
                       onPressed: () => _showDisambiguationDialog(item),
                       icon: const Icon(Icons.rate_review_outlined, size: 14),
@@ -3245,7 +3107,12 @@ class _BulkOcrImportDialogState extends ConsumerState<BulkOcrImportDialog> {
                     ),
                     const SizedBox(width: 4),
                     IconButton(
-                      onPressed: () => setState(() => _items.removeAt(rowIndex)),
+                      onPressed: () => setState(() {
+                        final removed = _items.removeAt(rowIndex);
+                        if (_previewItem == removed) {
+                          _previewItem = null;
+                        }
+                      }),
                       icon: const Icon(Icons.delete_outline, size: 18, color: AppColors.error),
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(),
@@ -3298,16 +3165,31 @@ class _BulkOcrImportDialogState extends ConsumerState<BulkOcrImportDialog> {
               else if (item.matchStatus == _MatchStatus.unmatched)
                 Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                  color: AppColors.error.withValues(alpha: isDark ? 0.08 : 0.04),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+                  color: isDark
+                      ? Colors.amber.withValues(alpha: 0.06)
+                      : const Color(0xFFFFFBF2),
                   child: Row(
                     children: [
-                      const Icon(Icons.help_outline_rounded, size: 14, color: AppColors.error),
+                      Icon(
+                        Icons.info_outline_rounded,
+                        size: 13.5,
+                        color: isDark
+                            ? Colors.amber.shade300
+                            : Colors.amber.shade800,
+                      ),
                       const SizedBox(width: 6),
-                      const Expanded(
+                      Expanded(
                         child: Text(
-                          '✕ Student record not matched. Click [ Review ] to search school database or create as a new student.',
-                          style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.error),
+                          'Not matched yet — fill required fields or click Review to link an existing student.',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: isDark
+                                ? AppColors.darkTextSecondary
+                                : Colors.amber.shade900,
+                          ),
                         ),
                       ),
                     ],
@@ -3810,6 +3692,7 @@ class _BulkOcrImportDialogState extends ConsumerState<BulkOcrImportDialog> {
   Widget _buildRowEditFields(_OcrItem item) => Wrap(
         spacing: 12,
         runSpacing: 10,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           _editLrnField(item),
           _editField('Last Name', item.lastName, (v) => item.lastName = v,
@@ -3818,8 +3701,9 @@ class _BulkOcrImportDialogState extends ConsumerState<BulkOcrImportDialog> {
               (v) => item.firstName = v, width: 160, toUpperCase: true),
           _editField('Middle Name', item.middleName,
               (v) => item.middleName = v, width: 140, toUpperCase: true),
-          _editField('Extension', item.extension,
-              (v) => item.extension = v, width: 90, toUpperCase: true),
+          _editField('Ext.', item.extension,
+              (v) => item.extension = v,
+              width: 96, hint: 'Jr., III', toUpperCase: true),
           _sexDropdown(item),
           _editDobField(item),
           _is4psCheckbox(item),
@@ -3975,12 +3859,25 @@ class _BulkOcrImportDialogState extends ConsumerState<BulkOcrImportDialog> {
   Widget _sexDropdown(_OcrItem item) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return SizedBox(
-      width: 110,
+      width: 112,
       child: DropdownButtonFormField<String>(
         initialValue: item.sex,
         isExpanded: true,
-        decoration: _compactDeco(context, 'Sex'),
-        style: TextStyle(fontSize: 13, color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary),
+        isDense: true,
+        decoration: InputDecoration(
+          hintText: 'Sex',
+          isDense: true,
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+          filled: true,
+          fillColor:
+              isDark ? AppColors.darkSurface2 : const Color(0xFFF8F9FA),
+        ),
+        style: TextStyle(
+          fontSize: 13,
+          color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+        ),
         items: ['Male', 'Female']
             .map((s) => DropdownMenuItem<String>(value: s, child: Text(s)))
             .toList(),
@@ -4137,6 +4034,17 @@ class _BulkOcrImportDialogState extends ConsumerState<BulkOcrImportDialog> {
   // ── footer ────────────────────────────────────────────────────────────────
   Widget _buildFooter() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final subtleBorder = isDark ? AppColors.darkBorder : Colors.grey.shade300;
+    final mutedText =
+        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
+    final secondaryBtnStyle = OutlinedButton.styleFrom(
+      foregroundColor: mutedText,
+      side: BorderSide(color: subtleBorder),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(8),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+    );
     final validItems = _items
         .where((i) => i.status == _FileStatus.done && i.hasRequiredFields)
         .toList();
@@ -4178,15 +4086,7 @@ class _BulkOcrImportDialogState extends ConsumerState<BulkOcrImportDialog> {
                 onPressed: _isProcessing || _isImporting
                     ? null
                     : () => Navigator.of(context).pop(),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: isDark ? Colors.white : Colors.black,
-                  side: BorderSide(color: isDark ? Colors.white : Colors.black),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 20, vertical: 12),
-                ),
+                style: secondaryBtnStyle,
                 child: const Text('Cancel'),
               ),
               const SizedBox(width: 12),
@@ -4234,42 +4134,29 @@ class _BulkOcrImportDialogState extends ConsumerState<BulkOcrImportDialog> {
                 },
                 icon: const Icon(Icons.skip_next_rounded, size: 18),
                 label: const Text('Skip to Review →'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: isDark ? Colors.white : Colors.black,
-                  side: BorderSide(color: isDark ? Colors.white : Colors.black),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 20, vertical: 12),
-                ),
+                style: secondaryBtnStyle,
               ),
             ],
 
             // Step 2: Review & Match Results
             if (_step == 2) ...[
               OutlinedButton.icon(
-                onPressed: () => setState(() => _step = 0),
-                icon: Icon(Icons.arrow_back,
-                    size: 16, color: isDark ? Colors.white : Colors.black),
-                label: Text('Back to Upload',
-                    style:
-                        TextStyle(color: isDark ? Colors.white : Colors.black)),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: isDark ? Colors.white : Colors.black,
-                  side: BorderSide(color: isDark ? Colors.white : Colors.black),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 20, vertical: 12),
-                ),
+                onPressed: () => setState(() {
+                  _previewItem = null;
+                  _step = 0;
+                }),
+                icon: const Icon(Icons.arrow_back, size: 16),
+                label: const Text('Back to Upload'),
+                style: secondaryBtnStyle,
               ),
               const SizedBox(width: 12),
               ElevatedButton.icon(
                 onPressed: validItems.isEmpty
                     ? null
-                    : () => setState(() => _step = 3),
+                    : () => setState(() {
+                          _previewItem = null;
+                          _step = 3;
+                        }),
                 icon: const Icon(Icons.arrow_forward_rounded, size: 20),
                 label: Text('Proceed to Confirm (${validItems.length}) →'),
                 style: ElevatedButton.styleFrom(
@@ -4290,20 +4177,9 @@ class _BulkOcrImportDialogState extends ConsumerState<BulkOcrImportDialog> {
                 onPressed: _isImporting
                     ? null
                     : () => setState(() => _step = 2),
-                icon: Icon(Icons.arrow_back,
-                    size: 16, color: isDark ? Colors.white : Colors.black),
-                label: Text('Back to Review',
-                    style:
-                        TextStyle(color: isDark ? Colors.white : Colors.black)),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: isDark ? Colors.white : Colors.black,
-                  side: BorderSide(color: isDark ? Colors.white : Colors.black),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 20, vertical: 12),
-                ),
+                icon: const Icon(Icons.arrow_back, size: 16),
+                label: const Text('Back to Review'),
+                style: secondaryBtnStyle,
               ),
               const SizedBox(width: 12),
               ElevatedButton.icon(
