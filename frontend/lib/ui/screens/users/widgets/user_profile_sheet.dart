@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -57,6 +59,8 @@ class _UserProfileSheetState extends ConsumerState<UserProfileSheet> {
   SectionModel? _selectedSection;
 
   final Map<int, Future<PaginatedUserHistory>> _activityFutures = {};
+  OverlayEntry? _copyToastEntry;
+  Timer? _copyToastTimer;
 
   @override
   void initState() {
@@ -86,6 +90,7 @@ class _UserProfileSheetState extends ConsumerState<UserProfileSheet> {
 
   @override
   void dispose() {
+    _removeCopyToast();
     for (final ctrl in [
       _firstNameCtrl,
       _middleNameCtrl,
@@ -231,20 +236,92 @@ class _UserProfileSheetState extends ConsumerState<UserProfileSheet> {
     });
   }
 
+  void _removeCopyToast() {
+    _copyToastTimer?.cancel();
+    _copyToastTimer = null;
+    if (_copyToastEntry != null) {
+      if (_copyToastEntry!.mounted) {
+        _copyToastEntry!.remove();
+      }
+      _copyToastEntry = null;
+    }
+  }
+
   Future<void> _copyToClipboard(String label, String value) async {
     await Clipboard.setData(ClipboardData(text: value));
     HapticService.light();
     if (!mounted) return;
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    messenger?.hideCurrentSnackBar();
-    messenger?.showSnackBar(
-      SnackBar(
-        content: Text('$label copied to clipboard'),
-        behavior: SnackBarBehavior.floating,
-        duration: const Duration(milliseconds: 1600),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+
+    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    if (overlay == null) return;
+
+    _removeCopyToast();
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    _copyToastEntry = OverlayEntry(
+      builder: (ctx) => Positioned(
+        left: 20,
+        right: 20,
+        bottom: MediaQuery.of(ctx).padding.bottom + 24,
+        child: IgnorePointer(
+          child: Center(
+            child: Material(
+              color: Colors.transparent,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? AppColors.darkSurfaceCard
+                      : const Color(0xFF1E293B),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: isDark
+                        ? AppColors.darkBorder
+                        : Colors.white.withValues(alpha: 0.12),
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.22),
+                      blurRadius: 16,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.check_circle_rounded,
+                      size: 16,
+                      color: AppColors.primaryGreen,
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        '$label copied to clipboard',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
+
+    overlay.insert(_copyToastEntry!);
+    _copyToastTimer = Timer(const Duration(milliseconds: 1600), () {
+      _removeCopyToast();
+    });
   }
 
   Future<void> _handleSave() async {
