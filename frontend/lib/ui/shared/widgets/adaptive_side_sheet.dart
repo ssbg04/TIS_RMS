@@ -8,7 +8,12 @@ import '../../../core/constants/app_colors.dart';
 /// inside `build()` before stripping `Dialog` / `Material` wrappers so they
 /// never break if opened via a regular `showDialog`.
 class _AdaptiveSideSheetScope extends InheritedWidget {
-  const _AdaptiveSideSheetScope({required super.child});
+  final void Function(double? width) setWidth;
+
+  const _AdaptiveSideSheetScope({
+    required this.setWidth,
+    required super.child,
+  });
 
   @override
   bool updateShouldNotify(covariant _AdaptiveSideSheetScope oldWidget) => false;
@@ -19,6 +24,14 @@ class _AdaptiveSideSheetScope extends InheritedWidget {
 bool isInsideAdaptiveSideSheet(BuildContext context) {
   return context.dependOnInheritedWidgetOfExactType<_AdaptiveSideSheetScope>() !=
       null;
+}
+
+/// Dynamically updates the width of the enclosing Windows adaptive side sheet.
+/// Pass `null` to reset to the sheet's initial width.
+void setAdaptiveSideSheetWidth(BuildContext context, double? width) {
+  final scope =
+      context.getInheritedWidgetOfExactType<_AdaptiveSideSheetScope>();
+  scope?.setWidth(width);
 }
 
 /// Returns true when running on Windows desktop with enough width (>= 760px)
@@ -48,9 +61,6 @@ Future<T?> showAdaptiveSideSheet<T>({
   EdgeInsets? desktopPadding,
 }) {
   if (useWindowsRightSideSheet(context)) {
-    final screenWidth = MediaQuery.sizeOf(context).width;
-    final resolvedWidth = (width ?? (screenWidth * 0.36).clamp(380.0, 520.0))
-        .clamp(320.0, screenWidth - 48.0);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final panelBg = isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite;
     final borderColor = isDark
@@ -73,21 +83,11 @@ Future<T?> showAdaptiveSideSheet<T>({
             child: Align(
               alignment: Alignment.centerRight,
               child: RepaintBoundary(
-                child: Material(
-                  color: panelBg,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    side: BorderSide(color: borderColor, width: 1),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: SizedBox(
-                    width: resolvedWidth,
-                    height: double.infinity,
-                    child: _AdaptiveSideSheetScope(
-                      child: Builder(builder: builder),
-                    ),
-                  ),
+                child: _AdaptiveSideSheetHost(
+                  initialWidth: width,
+                  panelBg: panelBg,
+                  borderColor: borderColor,
+                  builder: builder,
                 ),
               ),
             ),
@@ -128,4 +128,60 @@ Future<T?> showAdaptiveSideSheet<T>({
     backgroundColor: Colors.transparent,
     builder: builder,
   );
+}
+
+class _AdaptiveSideSheetHost extends StatefulWidget {
+  final double? initialWidth;
+  final Color panelBg;
+  final Color borderColor;
+  final WidgetBuilder builder;
+
+  const _AdaptiveSideSheetHost({
+    required this.initialWidth,
+    required this.panelBg,
+    required this.borderColor,
+    required this.builder,
+  });
+
+  @override
+  State<_AdaptiveSideSheetHost> createState() => _AdaptiveSideSheetHostState();
+}
+
+class _AdaptiveSideSheetHostState extends State<_AdaptiveSideSheetHost> {
+  double? _overrideWidth;
+
+  void _setWidth(double? width) {
+    if (_overrideWidth == width) return;
+    setState(() => _overrideWidth = width);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final baseWidth =
+        _overrideWidth ??
+        widget.initialWidth ??
+        (screenWidth * 0.36).clamp(380.0, 520.0);
+    final resolvedWidth = baseWidth.clamp(320.0, screenWidth - 24.0);
+
+    return Material(
+      color: widget.panelBg,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: widget.borderColor, width: 1),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 210),
+        curve: Curves.easeOutCubic,
+        width: resolvedWidth,
+        height: double.infinity,
+        child: _AdaptiveSideSheetScope(
+          setWidth: _setWidth,
+          child: Builder(builder: widget.builder),
+        ),
+      ),
+    );
+  }
 }

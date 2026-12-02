@@ -47,6 +47,38 @@ void showDocumentPreview({
   );
 }
 
+/// Embeddable document preview pane for side-by-side desktop inspection
+/// (e.g. inside the Student Profile split side sheet).
+class DocumentPreviewPane extends StatelessWidget {
+  final DocumentModel document;
+  final bool isArchive;
+  final VoidCallback onClose;
+  final VoidCallback? onExpandFullscreen;
+  final VoidCallback? onDocumentMutated;
+
+  const DocumentPreviewPane({
+    super.key,
+    required this.document,
+    this.isArchive = false,
+    required this.onClose,
+    this.onExpandFullscreen,
+    this.onDocumentMutated,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return _DocumentPreviewDialog(
+      document: document,
+      isArchive: isArchive,
+      embedded: true,
+      hideViewStudentAction: true,
+      onClose: onClose,
+      onExpandFullscreen: onExpandFullscreen,
+      onDocumentMutated: onDocumentMutated,
+    );
+  }
+}
+
 // ──────────────────────────────────────────────────────────────
 // Internal dialog widget
 // ──────────────────────────────────────────────────────────────
@@ -55,12 +87,22 @@ class _DocumentPreviewDialog extends ConsumerStatefulWidget {
   final File? localFile;
   final String? localFileName;
   final bool isArchive;
+  final bool embedded;
+  final bool hideViewStudentAction;
+  final VoidCallback? onClose;
+  final VoidCallback? onExpandFullscreen;
+  final VoidCallback? onDocumentMutated;
 
   const _DocumentPreviewDialog({
     this.document,
     this.localFile,
     this.localFileName,
     this.isArchive = false,
+    this.embedded = false,
+    this.hideViewStudentAction = false,
+    this.onClose,
+    this.onExpandFullscreen,
+    this.onDocumentMutated,
   });
 
   @override
@@ -100,6 +142,21 @@ class _DocumentPreviewDialogState
     _loadToken();
     if (widget.localFile != null && (_isPdf || _isExcel)) {
       _previewPdfFuture = _loadInlinePdfBytes();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _DocumentPreviewDialog oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.document?.id != widget.document?.id ||
+        oldWidget.localFile?.path != widget.localFile?.path) {
+      _imageError = false;
+      _imageTransformationController.value = Matrix4.identity();
+      if ((_isPdf || _isExcel) && (widget.localFile != null || _token != null)) {
+        _previewPdfFuture = _loadInlinePdfBytes();
+      } else {
+        _previewPdfFuture = null;
+      }
     }
   }
 
@@ -296,7 +353,12 @@ class _DocumentPreviewDialogState
     try {
       await ref.read(documentMutationProvider.notifier).deleteDocument(widget.document!.id);
       if (!mounted) return;
-      Navigator.of(context).pop();
+      widget.onDocumentMutated?.call();
+      if (widget.embedded && widget.onClose != null) {
+        widget.onClose!();
+      } else {
+        Navigator.of(context).pop();
+      }
       showSuccessDialog(context, message: 'Document moved to Recycle Bin.');
     } catch (e) {
       if (!mounted) return;
@@ -446,7 +508,12 @@ class _DocumentPreviewDialogState
     if (prePickedPath == null) {
       final uploaded = await UploadVersionModal.show(context, document: doc);
       if (uploaded == true && mounted) {
-        Navigator.of(context).pop();
+        widget.onDocumentMutated?.call();
+        if (widget.embedded && widget.onClose != null) {
+          widget.onClose!();
+        } else {
+          Navigator.of(context).pop();
+        }
       }
       return;
     }
@@ -583,7 +650,7 @@ class _DocumentPreviewDialogState
         iconData: Icons.info_outline_rounded,
         onTap: _showProperties,
       ));
-      if (widget.document!.studentId != null) {
+      if (widget.document!.studentId != null && !widget.hideViewStudentAction) {
         directActions.add(_PreviewActionItem(
           id: 'view_student',
           label: 'View Student Profile',
@@ -626,8 +693,190 @@ class _DocumentPreviewDialogState
     }
 
     if (widget.document != null && _token == null) {
+      if (widget.embedded) {
+        return const Center(
+          child: CircularProgressIndicator(color: AppColors.primaryGreen),
+        );
+      }
       return const Dialog.fullscreen(
         child: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    if (widget.embedded) {
+      final embeddedDirect = directActions.take(3).toList();
+      final embeddedMenu = [
+        ...directActions.skip(3),
+        ...menuActions,
+      ];
+      return Container(
+        color: isDark ? AppColors.darkPageBackground : AppColors.pageBackground,
+        child: Column(
+          children: [
+            Container(
+              height: 44,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                color: isDark
+                    ? AppColors.darkSurfaceCard
+                    : AppColors.surfaceWhite,
+                border: Border(
+                  bottom: BorderSide(
+                    color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+                  ),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(_typeIcon, color: AppColors.primaryGreen, size: 18),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _fileName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: isDark
+                                ? AppColors.darkTextPrimary
+                                : AppColors.textPrimary,
+                          ),
+                        ),
+                        if (widget.document?.documentType != null &&
+                            widget.document!.documentType!.isNotEmpty)
+                          Text(
+                            widget.document!.documentType!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              color: isDark
+                                  ? AppColors.darkTextSecondary
+                                  : AppColors.textSecondary,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  ...embeddedDirect.map(
+                    (action) => IconButton(
+                      icon: action.isLoading
+                          ? const SizedBox(
+                              width: 15,
+                              height: 15,
+                              child: CircularProgressIndicator(
+                                color: AppColors.primaryGreen,
+                                strokeWidth: 2,
+                              ),
+                            )
+                          : Icon(
+                              action.iconData,
+                              size: 18,
+                              color: action.color ??
+                                  (isDark
+                                      ? AppColors.darkTextSecondary
+                                      : AppColors.textSecondary),
+                            ),
+                      tooltip: action.label,
+                      visualDensity: VisualDensity.compact,
+                      constraints:
+                          const BoxConstraints(minWidth: 30, minHeight: 30),
+                      padding: EdgeInsets.zero,
+                      onPressed: action.onTap,
+                    ),
+                  ),
+                  if (embeddedMenu.isNotEmpty)
+                    PopupMenuButton<String>(
+                      icon: Icon(
+                        Icons.more_vert_rounded,
+                        size: 18,
+                        color: isDark
+                            ? AppColors.darkTextSecondary
+                            : AppColors.textSecondary,
+                      ),
+                      tooltip: 'More Actions',
+                      padding: EdgeInsets.zero,
+                      onSelected: (id) {
+                        final action =
+                            embeddedMenu.firstWhere((a) => a.id == id);
+                        action.onTap?.call();
+                      },
+                      itemBuilder: (context) => embeddedMenu.map((action) {
+                        return PopupMenuItem<String>(
+                          value: action.id,
+                          child: Row(
+                            children: [
+                              if (action.isLoading)
+                                const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                      strokeWidth: 2),
+                                )
+                              else
+                                Icon(
+                                  action.iconData,
+                                  size: 18,
+                                  color: action.color ??
+                                      (isDark
+                                          ? Colors.white70
+                                          : Colors.black87),
+                                ),
+                              const SizedBox(width: 10),
+                              Text(
+                                action.label,
+                                style: TextStyle(
+                                  color: action.color,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  if (widget.onExpandFullscreen != null)
+                    IconButton(
+                      icon: Icon(
+                        Icons.open_in_full_rounded,
+                        size: 17,
+                        color: isDark
+                            ? AppColors.darkTextSecondary
+                            : AppColors.textSecondary,
+                      ),
+                      tooltip: 'Open Fullscreen',
+                      visualDensity: VisualDensity.compact,
+                      constraints:
+                          const BoxConstraints(minWidth: 30, minHeight: 30),
+                      padding: EdgeInsets.zero,
+                      onPressed: widget.onExpandFullscreen,
+                    ),
+                  IconButton(
+                    icon: Icon(
+                      Icons.close_rounded,
+                      size: 18,
+                      color: isDark
+                          ? AppColors.darkTextSecondary
+                          : AppColors.textSecondary,
+                    ),
+                    tooltip: 'Close Preview',
+                    visualDensity: VisualDensity.compact,
+                    constraints:
+                        const BoxConstraints(minWidth: 30, minHeight: 30),
+                    padding: EdgeInsets.zero,
+                    onPressed: widget.onClose,
+                  ),
+                ],
+              ),
+            ),
+            Expanded(child: _buildContent(false)),
+          ],
+        ),
       );
     }
 
