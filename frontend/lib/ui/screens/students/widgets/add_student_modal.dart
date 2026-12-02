@@ -777,90 +777,179 @@ class _AddStudentModalState extends ConsumerState<AddStudentModal> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (_ocrScannedFile != null) ...[
-                Container(
-                  padding: const EdgeInsets.all(AppSizes.p12),
-                  decoration: BoxDecoration(
-                    color: AppColors.info.withValues(alpha: 0.08),
-                    border: Border.all(color: AppColors.info.withValues(alpha: 0.3)),
-                    borderRadius: BorderRadius.circular(AppSizes.radiusMedium),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Icon(Icons.check_circle_outline, color: AppColors.info, size: 20),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                Builder(
+                  builder: (bannerCtx) {
+                    final canSplit = isInsideAdaptiveSideSheet(bannerCtx) &&
+                        MediaQuery.sizeOf(bannerCtx).width >= 960;
+                    final isSplitPreviewVisible = canSplit && _showOcrPreview;
+
+                    void resetScan() => setState(() {
+                          _errorMessage = null;
+                          _ocrScannedFile = null;
+                          _ocrScannedDocType = null;
+                          _saveOcrDocumentToRecords = true;
+                          _ocrSavedEnrollments.clear();
+                          _lrnController.clear();
+                          _firstNameController.clear();
+                          _middleNameController.clear();
+                          _lastNameController.clear();
+                          _extController.clear();
+                          _currentStep = 0;
+                        });
+
+                    if (isSplitPreviewVisible) {
+                      return Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 7,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.primaryGreen
+                              .withValues(alpha: isDark ? 0.14 : 0.07),
+                          border: Border.all(
+                            color: AppColors.primaryGreen
+                                .withValues(alpha: isDark ? 0.35 : 0.25),
+                          ),
+                          borderRadius:
+                              BorderRadius.circular(AppSizes.radiusMedium),
+                        ),
+                        child: Row(
                           children: [
-                            Text(
-                              'Scan complete! OCR extracted data from your document. Please review and verify all auto-filled fields before proceeding.',
-                              style: TextStyle(
-                                color: isDark
-                                    ? AppColors.darkTextPrimary
-                                    : AppColors.textPrimary,
-                                fontSize: 13,
+                            const Icon(
+                              Icons.check_circle_rounded,
+                              color: AppColors.primaryGreen,
+                              size: 16,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'OCR auto-filled — verify fields against scan',
+                                style: TextStyle(
+                                  color: isDark
+                                      ? AppColors.darkTextPrimary
+                                      : AppColors.textPrimary,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                ),
                               ),
                             ),
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                OutlinedButton.icon(
-                                  style: OutlinedButton.styleFrom(
-                                    visualDensity: VisualDensity.compact,
-                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                  ),
-                                  onPressed: () {
-                                    if (_ocrScannedFile != null) {
-                                      final canSplit =
-                                          isInsideAdaptiveSideSheet(context) &&
-                                          MediaQuery.sizeOf(context).width >= 960;
-                                      if (canSplit && !_showOcrPreview) {
-                                        setState(() => _showOcrPreview = true);
-                                      } else {
-                                        showDocumentPreview(
-                                          context: context,
-                                          localFile: _ocrScannedFile!,
-                                          localFileName: _scannedFileName,
-                                        );
-                                      }
-                                    }
-                                  },
-                                  icon: const Icon(Icons.visibility_outlined, size: 14),
-                                  label: const Text('Preview Document', style: TextStyle(fontSize: 12)),
+                            TextButton.icon(
+                              style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2,
                                 ),
-                                TextButton.icon(
-                                  style: TextButton.styleFrom(
-                                    visualDensity: VisualDensity.compact,
-                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                  ),
-                                  onPressed: () => setState(() {
-                                    _errorMessage = null;
-                                    _ocrScannedFile = null;
-                                    _ocrScannedDocType = null;
-                                    _saveOcrDocumentToRecords = true;
-                                    _ocrSavedEnrollments.clear();
-                                    _lrnController.clear();
-                                    _firstNameController.clear();
-                                    _middleNameController.clear();
-                                    _lastNameController.clear();
-                                    _extController.clear();
-                                    _currentStep = 0;
-                                  }),
-                                  icon: const Icon(Icons.refresh, size: 14, color: AppColors.primaryGreen),
-                                  label: const Text('Scan Another', style: TextStyle(fontSize: 12, color: AppColors.primaryGreen)),
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                              onPressed: resetScan,
+                              icon: const Icon(
+                                Icons.refresh_rounded,
+                                size: 14,
+                                color: AppColors.primaryGreen,
+                              ),
+                              label: const Text(
+                                'Scan Another',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.primaryGreen,
                                 ),
-                              ],
+                              ),
                             ),
                           ],
                         ),
+                      );
+                    }
+
+                    return Container(
+                      padding: const EdgeInsets.all(AppSizes.p12),
+                      decoration: BoxDecoration(
+                        color: AppColors.info.withValues(alpha: 0.08),
+                        border: Border.all(
+                            color: AppColors.info.withValues(alpha: 0.3)),
+                        borderRadius:
+                            BorderRadius.circular(AppSizes.radiusMedium),
                       ),
-                    ],
-                  ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(Icons.check_circle_outline,
+                              color: AppColors.info, size: 18),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'OCR auto-filled from your document. Review and verify fields before proceeding.',
+                                  style: TextStyle(
+                                    color: isDark
+                                        ? AppColors.darkTextPrimary
+                                        : AppColors.textPrimary,
+                                    fontSize: 12.5,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 6,
+                                  children: [
+                                    OutlinedButton.icon(
+                                      style: OutlinedButton.styleFrom(
+                                        visualDensity: VisualDensity.compact,
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 10, vertical: 4),
+                                      ),
+                                      onPressed: () {
+                                        if (canSplit) {
+                                          setState(
+                                              () => _showOcrPreview = true);
+                                        } else if (_ocrScannedFile != null) {
+                                          showDocumentPreview(
+                                            context: context,
+                                            localFile: _ocrScannedFile!,
+                                            localFileName: _scannedFileName,
+                                          );
+                                        }
+                                      },
+                                      icon: const Icon(
+                                          Icons.visibility_outlined,
+                                          size: 14),
+                                      label: Text(
+                                        canSplit
+                                            ? 'Show Scan'
+                                            : 'Preview Document',
+                                        style: const TextStyle(fontSize: 12),
+                                      ),
+                                    ),
+                                    TextButton.icon(
+                                      style: TextButton.styleFrom(
+                                        visualDensity: VisualDensity.compact,
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 10, vertical: 4),
+                                      ),
+                                      onPressed: resetScan,
+                                      icon: const Icon(Icons.refresh,
+                                          size: 14,
+                                          color: AppColors.primaryGreen),
+                                      label: const Text('Scan Another',
+                                          style: TextStyle(
+                                              fontSize: 12,
+                                              color: AppColors.primaryGreen)),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
                 ),
-                const SizedBox(height: AppSizes.p16),
+                const SizedBox(height: AppSizes.p12),
               ],
               const SectionLabel(label: 'LEARNER REFERENCE INFORMATION'),
               const SizedBox(height: AppSizes.p8),
