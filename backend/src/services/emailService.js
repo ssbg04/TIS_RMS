@@ -5,8 +5,13 @@ const fs = require('fs');
 require('dotenv').config();
 const { validateEmailMEV, validateEmailQEV, extractEmail, parseRecipientEmails } = require('./emailVerifier');
 
-// ── Embedded images ────────────────────────────────────────────────────────────
-// Find the absolute path to the school logo (WebP preferred for smaller email payload)
+// ── Logo URL & Embedded images ───────────────────────────────────────────────
+// Remote hosted WebP logo URL (preferred — minimizes email payload and eliminates CID attachment overhead)
+const REMOTE_LOGO_URL = process.env.EMAIL_LOGO_URL !== 'false'
+    ? (process.env.EMAIL_LOGO_URL || 'https://tisrms.de5.net/tis_logo.webp')
+    : null;
+
+// Find the absolute path to the local school logo (fallback if offline/no remote URL)
 function getLogoPath() {
     const candidates = [
         // WebP optimized copy inside backend (primary — works standalone/deployed)
@@ -29,6 +34,8 @@ const LOGO_FILENAME = LOGO_PATH ? path.basename(LOGO_PATH) : 'logo.webp';
 const LOGO_CONTENT_TYPE = LOGO_PATH && LOGO_PATH.toLowerCase().endsWith('.png') ? 'image/png' : 'image/webp';
 
 function getLogoAttachment() {
+    // If using hosted public logo URL, no binary file attachment is needed
+    if (REMOTE_LOGO_URL) return [];
     if (!LOGO_PATH) return [];
     return [{
         filename: LOGO_FILENAME,
@@ -86,6 +93,11 @@ const isConfigured = () => {
 };
 
 const sendMailWithFallback = async (mailOptions) => {
+    // Strip empty attachments array to prevent empty multipart headers
+    if (Array.isArray(mailOptions.attachments) && mailOptions.attachments.length === 0) {
+        delete mailOptions.attachments;
+    }
+
     // ── Email Verification Check (MEV) ────────────────────────────────────────
     if (!mailOptions.skipVerification && mailOptions.to) {
         const recipients = parseRecipientEmails(mailOptions.to);
@@ -139,9 +151,11 @@ const sendMailWithFallback = async (mailOptions) => {
 // ── Shared layout helpers ──────────────────────────────────────────────────────
 const YEAR = new Date().getFullYear();
 
-const headerLogo = LOGO_PATH
-    ? `<img src="cid:school-logo" alt="Talisay Integrated School" width="72" height="72" style="display:block;margin:0 auto 12px;border-radius:50%;border:3px solid rgba(255,255,255,0.3);">`
-    : '';
+const headerLogo = REMOTE_LOGO_URL
+    ? `<img src="${REMOTE_LOGO_URL}" alt="Talisay Integrated School" width="72" height="72" style="display:block;margin:0 auto 12px;border-radius:50%;border:3px solid rgba(255,255,255,0.3);">`
+    : (LOGO_PATH
+        ? `<img src="cid:school-logo" alt="Talisay Integrated School" width="72" height="72" style="display:block;margin:0 auto 12px;border-radius:50%;border:3px solid rgba(255,255,255,0.3);">`
+        : '');
 
 function emailShell(bodyContent) {
     return `<!DOCTYPE html>

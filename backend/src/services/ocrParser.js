@@ -573,7 +573,14 @@ exports.extractTextFromFile = async (filePath, originalName = '', mimeType = '')
 
     try {
         console.log('[ocrParser] Running Native Tesseract on image:', imagePathToScan);
-        const defaultTessData = path.join(__dirname, '..', '..', 'tesseract', 'tessdata');
+        const candidateTessDirs = [
+            path.join(__dirname, '..', 'tesseract', 'tessdata'),
+            path.join(__dirname, '..', '..', 'tesseract', 'tessdata'),
+            path.join(__dirname, '..', '..', '..', 'tesseract', 'tessdata'),
+            path.join(process.cwd(), 'tesseract', 'tessdata'),
+            path.join(process.cwd(), 'app', 'tesseract', 'tessdata')
+        ];
+        const defaultTessData = candidateTessDirs.find(p => fs.existsSync(p)) || candidateTessDirs[0];
         const tessEnv = {
             ...process.env,
             TESSDATA_PREFIX: process.env.TESSDATA_PREFIX || defaultTessData

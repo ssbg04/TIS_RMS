@@ -95,15 +95,20 @@ app.use('/api', (req, res) => {
 
 // ─── 2. Web / Browser Domain Routes (/) ────────────────────────────────────
 // Browser visitors to root (/) receive the static 404-ish Cloudflare-style page
+const staticHtmlPath = [
+    path.join(__dirname, 'index.html'),
+    path.join(__dirname, '..', 'index.html')
+].find(p => fs.existsSync(p)) || path.join(__dirname, 'index.html');
+
 app.get('/', (req, res) => {
     res.set('X-TIS-RMS', 'true');
-    return res.status(200).sendFile(path.join(__dirname, 'index.html'));
+    return res.status(200).sendFile(staticHtmlPath);
 });
 
 // All other non-API browser paths also serve the static 404-ish joke page (Express 5 safe catch-all)
 app.use((req, res) => {
     res.set('X-TIS-RMS', 'true');
-    return res.status(404).sendFile(path.join(__dirname, 'index.html'));
+    return res.status(404).sendFile(staticHtmlPath);
 });
 
 server.listen(PORT, '0.0.0.0', () => {

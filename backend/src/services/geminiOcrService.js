@@ -87,7 +87,7 @@ function normalizeExtracted(raw) {
     }
 
     // 6. Section and School Year
-    const section = String(data.section || '').replace(/^[^A-Za-z0-9]+/, '').trim();
+    let section = String(data.section || '').replace(/^[^A-Za-z0-9]+/, '').trim();
     let schoolYear = String(data.schoolYear || '').replace(/\s+/g, '').trim();
     const syMatch = schoolYear.match(/(\d{4})[-/]?(\d{4})/);
     if (syMatch) {
@@ -95,7 +95,7 @@ function normalizeExtracted(raw) {
     }
 
     const trackStrand = String(data.trackStrand || '').trim();
-    const adviserName = String(data.adviserName || '').trim();
+    let adviserName = String(data.adviserName || '').trim();
     const semester = String(data.semester || '').trim().toUpperCase();
 
     // 7. Scholastic Records

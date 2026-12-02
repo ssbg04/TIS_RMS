@@ -14,13 +14,36 @@ function setupSystemEnvironment() {
     console.log(`[System Setup] Operating System detected: ${process.platform} (${isWindows ? 'Windows' : isLinux ? 'Linux/Ubuntu' : 'Other'})`);
 
     if (isWindows) {
-        // WINDOWS: Use bundled binaries inside backend directory
-        const gsPath = path.join(__dirname, '..', '..', 'ghostscript', 'bin');
-        const tessPath = path.join(__dirname, '..', '..', 'tesseract');
+        // WINDOWS: Use bundled binaries inside backend directory (supports both dev and dist bundle)
+        const candidateDirs = [
+            path.join(__dirname, '..'),              // from dist/index.js -> backend/app
+            path.join(__dirname, '..', '..'),        // from src/config -> backend/app
+            path.join(__dirname, '..', '..', '..'),  // root/backend
+            process.cwd(),
+            path.join(process.cwd(), 'app')
+        ];
+
+        let gsPath = '';
+        let tessPath = '';
+        let localTessData = '';
+
+        for (const dir of candidateDirs) {
+            const checkGs = path.join(dir, 'ghostscript', 'bin');
+            if (!gsPath && fs.existsSync(checkGs)) gsPath = checkGs;
+
+            const checkTess = path.join(dir, 'tesseract');
+            if (!tessPath && fs.existsSync(checkTess)) tessPath = checkTess;
+
+            const checkData = path.join(dir, 'tesseract', 'tessdata');
+            if (!localTessData && fs.existsSync(checkData)) localTessData = checkData;
+        }
+
+        if (!gsPath) gsPath = path.join(__dirname, '..', 'ghostscript', 'bin');
+        if (!tessPath) tessPath = path.join(__dirname, '..', 'tesseract');
+        if (!localTessData) localTessData = path.join(tessPath, 'tessdata');
         
         process.env.PATH = `${gsPath}${path.delimiter}${tessPath}${path.delimiter}${process.env.PATH}`;
 
-        const localTessData = path.join(__dirname, '..', '..', 'tesseract', 'tessdata');
         if (fs.existsSync(localTessData)) {
             process.env.TESSDATA_PREFIX = localTessData;
         }
