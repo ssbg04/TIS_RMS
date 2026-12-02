@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:printing/printing.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../shared/inputs/app_text_field.dart';
 import '../../../shared/widgets/adaptive_side_sheet.dart';
 import '../../../shared/widgets/app_error_state.dart';
 import '../../../../core/constants/app_sizes.dart';
@@ -788,19 +789,13 @@ class _PrintQueueModalState extends ConsumerState<PrintQueueModal> {
                             );
                             return Padding(
                               padding: const EdgeInsets.only(bottom: 8),
-                              child: TextFormField(
+                              child: AppTextField(
                                 controller: ctrl,
                                 keyboardType: TextInputType.emailAddress,
-                                decoration: InputDecoration(
-                                  labelText: '$sName ($docCount document${docCount > 1 ? "s" : ""}) Email',
-                                  hintText: 'e.g. guardian@gmail.com',
-                                  prefixIcon: const Icon(Icons.person_outline, size: 18),
-                                  isDense: true,
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                ),
-                                style: const TextStyle(fontSize: 12.5),
+                                label:
+                                    '$sName ($docCount document${docCount > 1 ? "s" : ""}) Email',
+                                hintText: 'e.g. guardian@gmail.com',
+                                prefixIcon: Icons.person_outline,
                               ),
                             );
                           }),
@@ -808,19 +803,12 @@ class _PrintQueueModalState extends ConsumerState<PrintQueueModal> {
                       );
                     }
 
-                    return TextFormField(
+                    return AppTextField(
                       controller: _studentEmailController,
                       keyboardType: TextInputType.emailAddress,
-                      decoration: InputDecoration(
-                        labelText: 'Student / Guardian Email',
-                        hintText: 'e.g. student@gmail.com',
-                        prefixIcon: const Icon(Icons.email_outlined, size: 18),
-                        isDense: true,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                      style: const TextStyle(fontSize: 13),
+                      label: 'Student / Guardian Email',
+                      hintText: 'e.g. student@gmail.com',
+                      prefixIcon: Icons.email_outlined,
                     );
                   }),
                   const SizedBox(height: 10),
@@ -859,18 +847,11 @@ class _PrintQueueModalState extends ConsumerState<PrintQueueModal> {
                     ],
                   ),
                   const SizedBox(height: 10),
-                  TextFormField(
+                  AppTextField(
                     controller: _pickupNoteController,
                     maxLines: 2,
-                    decoration: InputDecoration(
-                      labelText: 'Office Note / Instructions (Optional)',
-                      hintText: 'e.g. Please claim at Room 102 between 1-3 PM.',
-                      isDense: true,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                    ),
-                    style: const TextStyle(fontSize: 12),
+                    label: 'Office Note / Instructions (Optional)',
+                    hintText: 'e.g. Please claim at Room 102 between 1-3 PM.',
                   ),
                 ],
               ),

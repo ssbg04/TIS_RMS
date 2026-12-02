@@ -6,7 +6,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_sizes.dart';
 import '../../../core/utils/validators.dart';
 import '../../../domain/entities/system_user.dart';
-import '../../shared/inputs/custom_text_field.dart';
+import '../../shared/inputs/app_text_field.dart';
 import '../../shared/inputs/app_search_bar.dart';
 import '../../shared/widgets/app_skeleton_loader.dart';
 import '../../shared/buttons/primary_button.dart';
@@ -1564,7 +1564,7 @@ Widget _field(
   List<TextInputFormatter>? inputFormatters,
   void Function(String)? onChanged,
 }) {
-  return CustomTextField(
+  return AppTextField(
     hintText: hint,
     prefixIcon: icon,
     controller: ctrl,
@@ -2054,7 +2054,7 @@ class _ResetPasswordConfirmationDialogState
                   const SizedBox(height: 16),
 
                   // Admin Password
-                  CustomTextField(
+                  AppTextField(
                     hintText: 'Your Admin Password',
                     prefixIcon: Icons.lock_outline,
                     controller: _passwordCtrl,

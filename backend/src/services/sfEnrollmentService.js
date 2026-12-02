@@ -15,22 +15,14 @@ const logActivity = (userId, action, entityType, entityId, description) => {
     }
 };
 
-function maskLrn(lrn) {
-    if (!lrn) return '';
-    const str = String(lrn).trim();
-    if (str.length <= 4) return str;
-    const bullets = '•'.repeat(str.length - 4);
-    return `${bullets}${str.slice(-4)}`;
-}
-
 function getEnrollmentLogDesc(year, gradeLevel, secName, lrn, studentName = '') {
     const gradeStr = String(gradeLevel).toLowerCase().startsWith('grade') ? gradeLevel : `Grade ${gradeLevel}`;
-    const masked = maskLrn(lrn);
+    const cleanLrn = lrn ? String(lrn).trim() : '';
     const details = [year, gradeStr, secName].filter(Boolean).join(' - ');
     if (details) {
-        return `Enrolled student ${masked} in ${details}`;
+        return `Enrolled student ${cleanLrn} in ${details}`;
     }
-    return `Enrolled student ${masked}`;
+    return `Enrolled student ${cleanLrn}`;
 }
 
 const findTeacherUser = (db, adviserName) => {
@@ -305,8 +297,9 @@ exports.autoEnrollFromSF = async ({ studentId, file, documentType = '', userId =
     // 8. Log Activity
     const student = db.prepare('SELECT first_name, last_name, lrn FROM students WHERE id = ?').get(studentId);
     const studentName = student ? `${student.first_name} ${student.last_name}`.trim() : `Student #${studentId}`;
+    const studentLrn = student?.lrn ? ` (${student.lrn})` : '';
     const latestRec = processedRecords[processedRecords.length - 1] || {};
-    const logMsg = `Successful OCR scan of ${docLabel} for ${studentName} - Processed ${processedRecords.length} enrollment record(s): latest SY ${latestRec.schoolYear || 'N/A'}, Grade ${latestRec.gradeLevel || 'N/A'}, Section ${latestRec.section || 'N/A'}`;
+    const logMsg = `Successful OCR scan of ${docLabel} for ${studentName}${studentLrn} - Processed ${processedRecords.length} enrollment record(s): latest SY ${latestRec.schoolYear || 'N/A'}, Grade ${latestRec.gradeLevel || 'N/A'}, Section ${latestRec.section || 'N/A'}`;
     logActivity(userId || null, 'CREATE', 'enrollment', studentId, logMsg);
 
     return {

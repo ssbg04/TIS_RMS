@@ -56,6 +56,7 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
   // Folder open state
   int? _openedFolderStudentId;
   String? _openedFolderName;
+  int? _lastLoadedArchiveStudentId;
 
   // Folder pagination
   int _foldersPage = 1;
@@ -566,7 +567,7 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
               if (_isMultiSelectMode)
                 _buildInlineMultiSelectHeader()
               else
-                _buildTopHeader(isMobile, isFolderOpened, query),
+                _buildTopHeader(isMobile, isFolderOpened, query, docState),
 
               // ── Tab Body ──
               Expanded(
@@ -774,10 +775,29 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
     );
   }
 
+  void _navigateToStudentFolderFromDoc(DocumentModel doc) {
+    if (doc.studentId == null) return;
+    final rawName = doc.studentName?.trim();
+    final name =
+        (rawName != null && rawName.isNotEmpty) ? rawName : 'Student Archives';
+    setState(() {
+      _openedFolderStudentId = doc.studentId;
+      _openedFolderName = name;
+      _isMultiSelectMode = false;
+      _selectedDocumentIds.clear();
+    });
+    _tabController.animateTo(0);
+    ref.read(archiveDocumentQueryProvider.notifier).setStudentId(doc.studentId);
+    ref.read(openedArchiveFolderProvider.notifier).setFolder(
+          OpenedArchiveFolderData(id: doc.studentId!, name: name),
+        );
+  }
+
   Widget _buildTopHeader(
     bool isMobile,
     bool isFolderOpened,
     ArchiveDocumentQueryParams query,
+    AsyncValue<DocumentPage> docState,
   ) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isMobileOrAndroid =
@@ -871,9 +891,53 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
+                    if (!docState.isLoading &&
+                        docState.valueOrNull != null &&
+                        query.studentId == _openedFolderStudentId) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.primaryGreen.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          '${docState.valueOrNull!.total} ${docState.valueOrNull!.total == 1 ? 'item' : 'items'}',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.primaryGreen,
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
+              IconButton(
+                icon: Icon(
+                  Icons.person_outline_rounded,
+                  size: 20,
+                  color: isDark
+                      ? AppColors.darkTextSecondary
+                      : AppColors.textSecondary,
+                ),
+                tooltip: 'View Student Profile',
+                padding: const EdgeInsets.all(8),
+                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                onPressed: () {
+                  showStudentProfileModal(
+                    context,
+                    studentId: _openedFolderStudentId!,
+                    userRole: widget.userRole,
+                    hideEnrollmentActions: true,
+                  );
+                },
+              ),
+              const SizedBox(width: 2),
             ] else ...[
               _buildSegmentedTabSwitcher(isDark, isMobile, isMobileOrAndroid),
               const Spacer(),
@@ -1344,33 +1408,25 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
                                                   overflow:
                                                       TextOverflow.ellipsis,
                                                 ),
-                                                const SizedBox(height: 3),
-                                                Row(
-                                                  mainAxisSize:
-                                                      MainAxisSize.min,
-                                                  children: [
-                                                    Flexible(
-                                                      child: Text(
-                                                        display.subtitle,
-                                                        maxLines: 1,
-                                                        overflow: TextOverflow
-                                                            .ellipsis,
-                                                        style: TextStyle(
-                                                          fontSize: 11,
-                                                          color: isDark
-                                                              ? AppColors
-                                                                    .darkTextSecondary
-                                                              : AppColors
-                                                                    .textSecondary,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                    const SizedBox(width: 8),
-                                                    _buildStudentStatusChip(
-                                                      folder.studentStatus ??
-                                                          'Archived',
-                                                    ),
-                                                  ],
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  display.subtitle,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 11,
+                                                    color: isDark
+                                                        ? AppColors
+                                                              .darkTextSecondary
+                                                        : AppColors
+                                                              .textSecondary,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 4),
+                                                _buildStudentStatusChip(
+                                                  folder.studentStatus ??
+                                                      'Archived',
                                                 ),
                                               ],
                                             ),
@@ -1431,7 +1487,7 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
                 crossAxisCount: cols,
                 crossAxisSpacing: isMobile ? 10 : 14,
                 mainAxisSpacing: isMobile ? 10 : 14,
-                mainAxisExtent: isMobile ? 172 : 186,
+                mainAxisExtent: isMobile ? 176 : 192,
               ),
               itemCount: paginatedFolders.length,
               itemBuilder: (ctx, i) {
@@ -1480,7 +1536,7 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
                               child: Text(
                                 display.title,
                                 textAlign: TextAlign.center,
-                                maxLines: 2,
+                                maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontWeight: FontWeight.bold,
@@ -1501,6 +1557,10 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
                                 fontWeight: FontWeight.w500,
                                 color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
                               ),
+                            ),
+                            const SizedBox(height: 5),
+                            _buildStudentStatusChip(
+                              folder.studentStatus ?? 'Archived',
                             ),
                           ],
                         ),
@@ -1659,17 +1719,27 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
     bool isFolderMode = false,
   }) {
     final DocumentPage? pageData = docState.valueOrNull;
+    final bool isLoading = docState.isLoading;
+    final bool hasError = docState.hasError && !isLoading;
+
+    if (!isLoading && pageData != null) {
+      _lastLoadedArchiveStudentId = query.studentId;
+    }
+
     if (pageData != null && pageData.totalPages > 0) {
       _lastDocTotalPages = pageData.totalPages;
     }
 
-    final bool isLoading = docState.isLoading;
-    final bool hasError = docState.hasError && !isLoading;
-
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bool showSkeleton = isLoading &&
+        (pageData == null ||
+            (isFolderMode && _lastLoadedArchiveStudentId != query.studentId) ||
+            (!isFolderMode &&
+                _lastLoadedArchiveStudentId != null &&
+                query.studentId == null));
 
     Widget content;
-    if (isLoading && pageData == null) {
+    if (showSkeleton) {
       // Use list skeleton loader when in list mode, grid skeleton loader in grid mode
       content = _isGridView
           ? _buildCardContainer(
@@ -1693,7 +1763,12 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
             )
           : const DocumentListSkeletonLoader(count: 8, isFolder: false);
     } else {
-      final List<DocumentModel> documents = pageData.documents;
+      final List<DocumentModel> documents =
+          (isFolderMode && _openedFolderStudentId != null)
+              ? pageData.documents
+                  .where((d) => d.studentId == _openedFolderStudentId)
+                  .toList()
+              : pageData.documents;
       if (documents.isEmpty) {
         content = _buildCardContainer(
           child: _buildEmptyState(
@@ -1707,7 +1782,11 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
       } else {
         content = _isGridView
             ? _buildCardContainer(
-                child: _buildArchiveGridView(documents, isMobile),
+                child: _buildArchiveGridView(
+                  documents,
+                  isMobile,
+                  isFolderMode: isFolderMode,
+                ),
                 isMobile: isMobile,
                 isDark: isDark,
               )
@@ -1838,6 +1917,9 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
                         }
                       },
                       onActionSelected: (a) => _handleDocumentAction(a, doc),
+                      onOpenFolder: (!isFolderMode && doc.studentId != null)
+                          ? () => _navigateToStudentFolderFromDoc(doc)
+                          : null,
                       onViewProfile: (sid) => showStudentProfileModal(
                         context,
                         studentId: sid,
@@ -1866,8 +1948,9 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
   // ════════════════════════════════════════════════════════════════
   Widget _buildArchiveGridView(
     List<DocumentModel> documents,
-    bool isMobile,
-  ) {
+    bool isMobile, {
+    bool isFolderMode = false,
+  }) {
     return LayoutBuilder(
       builder: (ctx, c) {
         final isMobileGrid = isMobile;
@@ -1938,6 +2021,9 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
                 }
               },
               onActionSelected: (a) => _handleDocumentAction(a, documents[i]),
+              onOpenFolder: (!isFolderMode && documents[i].studentId != null)
+                  ? () => _navigateToStudentFolderFromDoc(documents[i])
+                  : null,
               onViewProfile: (sid) => showStudentProfileModal(
                 context,
                 studentId: sid,

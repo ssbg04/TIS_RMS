@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
-import '../../shared/inputs/custom_text_field.dart';
+import '../../shared/inputs/app_text_field.dart';
 import '../../shared/buttons/primary_button.dart';
 import '../../shared/widgets/app_button_loader.dart';
 import '../../shared/dialogs/success_dialog.dart';
@@ -556,11 +556,17 @@ class _RequirementsModalState extends ConsumerState<RequirementsModal>
               Expanded(
                 child: SizedBox(
                   height: 38,
-                  child: TextField(
+                  child: AppTextField(
                     controller: _searchCtrl,
                     focusNode: _searchFocusNode,
+                    hintText: 'Search requirements...',
+                    prefixIcon: Icons.search,
                     textInputAction: TextInputAction.search,
-                    onSubmitted: (v) {
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    onFieldSubmitted: (v) {
                       _searchDebounce?.cancel();
                       _searchFocusNode.unfocus();
                       setState(() => _searchQuery = v);
@@ -582,32 +588,17 @@ class _RequirementsModalState extends ConsumerState<RequirementsModal>
                       fontSize: 13,
                       color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
                     ),
-                    decoration: InputDecoration(
-                      hintText: 'Search requirements...',
-                      hintStyle: TextStyle(
-                        fontSize: 13,
-                        color: isDark ? AppColors.darkTextMuted : AppColors.textMuted,
-                      ),
-                      prefixIcon: const Icon(Icons.search, size: 18),
-                      suffixIcon: _searchQuery.isNotEmpty
-                          ? IconButton(
-                              icon: const Icon(Icons.clear, size: 16),
-                              onPressed: () {
-                                _searchDebounce?.cancel();
-                                _searchCtrl.clear();
-                                _searchFocusNode.unfocus();
-                                setState(() => _searchQuery = '');
-                              },
-                            )
-                          : null,
-                      contentPadding: EdgeInsets.zero,
-                      filled: true,
-                      fillColor: isDark ? AppColors.darkSurface2 : const Color(0xFFF1F3F5),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                        borderSide: BorderSide.none,
-                      ),
-                    ),
+                    suffixIcon: _searchQuery.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.clear, size: 16),
+                            onPressed: () {
+                              _searchDebounce?.cancel();
+                              _searchCtrl.clear();
+                              _searchFocusNode.unfocus();
+                              setState(() => _searchQuery = '');
+                            },
+                          )
+                        : null,
                   ),
                 ),
               ),
@@ -1617,7 +1608,7 @@ class _RequirementFormModalState extends ConsumerState<RequirementFormModal> {
                         Icons.description_outlined,
                         isDark,
                       ),
-                      CustomTextField(
+                      AppTextField(
                         hintText: 'Requirement Name *',
                         prefixIcon: Icons.badge_outlined,
                         controller: _nameController,
@@ -1625,7 +1616,7 @@ class _RequirementFormModalState extends ConsumerState<RequirementFormModal> {
                             v?.trim().isEmpty == true ? 'Name is required' : null,
                       ),
                       const SizedBox(height: 10),
-                      CustomTextField(
+                      AppTextField(
                         hintText: 'Description (optional)',
                         prefixIcon: Icons.notes_rounded,
                         controller: _descController,
@@ -1639,7 +1630,7 @@ class _RequirementFormModalState extends ConsumerState<RequirementFormModal> {
                               onTap: _pickDueDate,
                               borderRadius: BorderRadius.circular(10),
                               child: IgnorePointer(
-                                child: CustomTextField(
+                                child: AppTextField(
                                   hintText: 'Due Date (MM/DD/YYYY) - optional',
                                   controller: _dueDateController,
                                   prefixIcon: Icons.calendar_today_outlined,

@@ -10,6 +10,7 @@ import '../../../../domain/entities/setup_models.dart';
 import '../../../providers/setup_provider.dart';
 import '../../../shared/dialogs/success_dialog.dart';
 import '../../../shared/dialogs/error_dialog.dart';
+import '../../../shared/inputs/app_text_field.dart';
 import '../../../shared/modals/custom_modal.dart';
 
 const List<int> _kValidGradeLevels = [7, 8, 9, 10, 11, 12];
@@ -467,42 +468,15 @@ class _BulkAcademicImportModalState
                   const SizedBox(height: 8),
 
                   // Text Area
-                  TextField(
+                  AppTextField(
                     controller: _textController,
                     minLines: 4,
                     maxLines: 7,
+                    hintText:
+                        'Paste or type CSV rows here...\n2024-2025, 7, Rizal\n2024-2025, 10, Diamond',
                     style: const TextStyle(
                       fontFamily: 'Courier',
                       fontSize: 12.5,
-                    ),
-                    decoration: InputDecoration(
-                      hintText: 'Paste or type CSV rows here...\n2024-2025, 7, Rizal\n2024-2025, 10, Diamond',
-                      hintStyle: TextStyle(
-                        fontFamily: 'Courier',
-                        fontSize: 12,
-                        color: isDark ? AppColors.darkTextMuted : Colors.grey.shade400,
-                      ),
-                      filled: true,
-                      fillColor: isDark ? AppColors.darkSurfaceCard : Colors.grey.shade50,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                        borderSide: BorderSide(
-                          color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
-                        ),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                        borderSide: BorderSide(
-                          color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
-                        ),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                        borderSide: const BorderSide(
-                          color: AppColors.primaryGreen,
-                          width: 1.5,
-                        ),
-                      ),
                     ),
                     onChanged: (_) => _parseInput(),
                   ),

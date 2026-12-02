@@ -17,7 +17,7 @@ import '../../../../core/network/api_constants.dart';
 import '../../../providers/document_provider.dart';
 import '../../../providers/student_provider.dart';
 import '../../../providers/system_settings_provider.dart';
-import '../../../shared/inputs/custom_text_field.dart';
+import '../../../shared/inputs/app_text_field.dart';
 import '../../../shared/buttons/primary_button.dart';
 import '../../../shared/dialogs/error_dialog.dart';
 import '../../../../domain/entities/student_model.dart';
@@ -979,6 +979,21 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
     }
   }
 
+  String _withCategoryPrefix(String docType, int? requirementId) {
+    final trimmed = docType.trim();
+    if (trimmed.isEmpty || requirementId == null) return trimmed;
+    if (RegExp(r'^(JHS|SHS)\s*-\s*', caseSensitive: false).hasMatch(trimmed)) {
+      return trimmed;
+    }
+    final reqs = ref.read(documentRequirementsProvider).valueOrNull ?? [];
+    for (final r in reqs) {
+      if (r.id == requirementId && r.category.isNotEmpty) {
+        return '${r.category} - $trimmed';
+      }
+    }
+    return trimmed;
+  }
+
   void _applyAutoDetect(_UploadEntry entry, List<dynamic> requirements) {
     if (widget.prefilledRequirementId != null) {
       entry.selectedRequirementId = widget.prefilledRequirementId;
@@ -1104,13 +1119,15 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
 
           try {
             final ext = entry.fileName.split('.').last;
-            final docType = _batchDocumentType ?? entry.selectedDocumentType ?? 'Document';
+            final rawDocType = _batchDocumentType ?? entry.selectedDocumentType ?? 'Document';
+            final reqId = _batchRequirementId ?? entry.selectedRequirementId;
+            final docType = _withCategoryPrefix(rawDocType, reqId);
             final newFileName = '$docType.$ext';
 
             final formData = FormData.fromMap({
               'studentId': targetStudentId,
               'documentType': docType,
-              'requirementId': _batchRequirementId,
+              'requirementId': reqId,
               'originalFileName': entry.fileName,
               if (entry.studentMatchSource != null) 'detectionMethod': entry.studentMatchSource,
               'detectedConfidence': entry.confidence,
@@ -1312,11 +1329,13 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
 
         try {
           final ext = entry.fileName.split('.').last;
-          final newFileName = '${entry.selectedDocumentType}.$ext';
+          final rawDocType = entry.selectedDocumentType ?? 'Document';
+          final docType = _withCategoryPrefix(rawDocType, entry.selectedRequirementId);
+          final newFileName = '$docType.$ext';
 
           final formData = FormData.fromMap({
             'studentId': finalStudentId,
-            'documentType': entry.selectedDocumentType,
+            'documentType': docType,
             'requirementId': entry.selectedRequirementId,
             'originalFileName': entry.fileName,
             if (entry.detectionMethod != null) 'detectionMethod': entry.detectionMethod,
@@ -1384,51 +1403,97 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
       _entries.isNotEmpty &&
       _entries.every((e) => e.status == UploadStatus.done);
 
+  bool get _isAnalyzing => _entries.any((e) => e.isIdentifying);
+
+  Future<void> _handleBackOrClose() async {
+    if (_isUploading ||
+        _isAnalyzing ||
+        _entries.any((e) => e.status == UploadStatus.uploading)) {
+      return;
+    }
+    final pendingCount =
+        _entries.where((e) => e.status != UploadStatus.done).length;
+    if (_entries.isNotEmpty && pendingCount > 0) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Discard Selected Files?'),
+          content: Text(
+            'You have $pendingCount file(s) not yet uploaded. Are you sure you want to close?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              style: TextButton.styleFrom(foregroundColor: AppColors.error),
+              child: const Text('Discard'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed == true && mounted) {
+        Navigator.of(context).pop();
+      }
+    } else {
+      if (mounted) Navigator.of(context).pop();
+    }
+  }
+
   // ── BUILD ─────────────────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
     final screenSize = MediaQuery.of(context).size;
     final isSmall = screenSize.width < 600 || screenSize.height < 600;
 
-    return Padding(
-      padding: EdgeInsets.all(isSmall ? AppSizes.p16 : AppSizes.p24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // No-student notice
-          if (widget.prefilledStudentId == null && widget.prefilledLrn == null) ...[
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppColors.warning.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(8),
-                border:
-                    Border.all(color: AppColors.warning.withValues(alpha: 0.3)),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.info_outline, color: AppColors.warning, size: 20),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'You are not inside a student folder. Make sure you provide the correct LRN.',
-                      style:
-                          TextStyle(fontSize: 12, color: Theme.of(context).brightness == Brightness.dark ? AppColors.darkTextPrimary : AppColors.textPrimary),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        await _handleBackOrClose();
+      },
+      child: Padding(
+        padding: EdgeInsets.all(isSmall ? AppSizes.p16 : AppSizes.p24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // No-student notice
+            if (widget.prefilledStudentId == null && widget.prefilledLrn == null) ...[
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.warning.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(8),
+                  border:
+                      Border.all(color: AppColors.warning.withValues(alpha: 0.3)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.info_outline, color: AppColors.warning, size: 20),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'You are not inside a student folder. Make sure you provide the correct LRN.',
+                        style:
+                            TextStyle(fontSize: 12, color: Theme.of(context).brightness == Brightness.dark ? AppColors.darkTextPrimary : AppColors.textPrimary),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: 16),
-          ],
+              const SizedBox(height: 16),
+            ],
 
-          // ── Content ──
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 300),
-            child: _currentStep == 0 ? _buildStep0() : _buildStep1(),
-          ),
-        ],
+            // ── Content ──
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 300),
+              child: _currentStep == 0 ? _buildStep0() : _buildStep1(),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1442,7 +1507,7 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
         Row(
           children: [
             Expanded(
-              child: CustomTextField(
+              child: AppTextField(
                 hintText: 'Student LRN (12 Digits)',
                 prefixIcon: Icons.pin_outlined,
                 controller: _lrnController,
@@ -2419,14 +2484,11 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
               height: 360,
               child: Column(
                 children: [
-                  TextField(
+                  AppTextField(
                     controller: searchCtrl,
-                    decoration: InputDecoration(
-                      hintText: 'Search by LRN or student name...',
-                      prefixIcon: const Icon(Icons.search, size: 18),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                    ),
+                    hintText: 'Search by LRN or student name...',
+                    prefixIcon: Icons.search,
+                    showClearButton: true,
                     onChanged: (v) => runSearch(v, setDlgState),
                   ),
                   const SizedBox(height: 10),

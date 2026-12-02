@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_sizes.dart';
-import '../../shared/inputs/custom_text_field.dart';
+import '../../shared/inputs/app_text_field.dart';
 import '../../shared/dialogs/success_dialog.dart';
 import '../../shared/dialogs/error_dialog.dart';
 import '../../providers/auth_provider.dart';
@@ -246,7 +246,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               children: [
                 const Text('Type "CONFIRM" to save your profile changes.'),
                 const SizedBox(height: 16),
-                CustomTextField(
+                AppTextField(
                   hintText: 'CONFIRM',
                   controller: ctrl,
                   validator: (v) {
@@ -1601,7 +1601,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              CustomTextField(
+                              AppTextField(
                                 hintText: 'First Name',
                                 prefixIcon: Icons.badge_outlined,
                                 controller: _firstNameCtrl,
@@ -1611,7 +1611,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                     AppValidators.validateRequired(v, 'First Name'),
                               ),
                               const SizedBox(height: AppSizes.p16),
-                              CustomTextField(
+                              AppTextField(
                                 hintText: 'Middle Name (Optional)',
                                 prefixIcon: Icons.badge_outlined,
                                 controller: _middleNameCtrl,
@@ -1619,7 +1619,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 inputFormatters: [TitleCaseTextInputFormatter()],
                               ),
                               const SizedBox(height: AppSizes.p16),
-                              CustomTextField(
+                              AppTextField(
                                 hintText: 'Last Name',
                                 prefixIcon: Icons.badge_outlined,
                                 controller: _lastNameCtrl,
@@ -1659,7 +1659,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                       _extCtrl.text.isNotEmpty) {
                                     controller.text = _extCtrl.text;
                                   }
-                                  return CustomTextField(
+                                  return AppTextField(
                                     hintText: 'Suffix (Optional)',
                                     prefixIcon: Icons.text_format,
                                     controller: controller,
@@ -1671,7 +1671,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 },
                               ),
                               const SizedBox(height: AppSizes.p16),
-                              CustomTextField(
+                              AppTextField(
                                 hintText: 'Phone Number (Starts with 09)',
                                 prefixIcon: Icons.phone_outlined,
                                 controller: _phoneCtrl,
@@ -1683,7 +1683,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 validator: AppValidators.validatePhone,
                               ),
                               const SizedBox(height: AppSizes.p16),
-                              CustomTextField(
+                              AppTextField(
                                 hintText: 'Email Address',
                                 prefixIcon: Icons.email_outlined,
                                 controller: _emailCtrl,
@@ -3887,14 +3887,10 @@ class _DeactivateConfirmationDialogState
             style: TextStyle(fontWeight: FontWeight.w500),
           ),
           const SizedBox(height: 12),
-          TextField(
+          AppTextField(
             controller: _confirmController,
             autofocus: true,
-            decoration: const InputDecoration(
-              hintText: 'Type DEACTIVATE',
-              border: OutlineInputBorder(),
-              isDense: true,
-            ),
+            hintText: 'Type DEACTIVATE',
             onChanged: (_) => setState(() {}),
           ),
         ],

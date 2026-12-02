@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../domain/entities/folder_model.dart';
 import '../../shared/inputs/app_search_bar.dart';
+import '../../providers/archives_provider.dart';
 import '../../providers/document_provider.dart';
 import '../../providers/student_provider.dart';
 import '../../providers/auth_provider.dart';
@@ -74,6 +75,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
   // --- Windows Explorer State Variables ---
   int? _openedFolderStudentId;
   String? _openedFolderName;
+  int? _lastLoadedDocStudentId;
 
   // Filter values — kept in sync with provider
   String _selectedStatus = 'All Statuses';
@@ -847,6 +849,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
                   isStudentFiltered,
                   query,
                   isFolderOpened,
+                  docState,
                   requirementsAsync,
                   academicYearsAsync,
                   statusesAsync,
@@ -956,7 +959,9 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
   void _openFolder(dynamic folder) {
     final sId = folder.studentId as int?;
     if (sId == null) return;
-    final name = folder.name as String? ?? 'Student';
+    final String name = folder is FolderModel
+        ? _formatFolderDisplay(folder).title
+        : (folder.name as String? ?? 'Student');
     final String? lrn = (folder is FolderModel ? folder.studentLrn : null);
 
     setState(() {
@@ -966,6 +971,31 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
     ref.read(documentQueryProvider.notifier).setStudentId(sId);
     ref.read(openedFolderProvider.notifier).setFolder(
       OpenedFolderData(id: sId, name: name, lrn: lrn),
+    );
+    _searchFocusNode.unfocus();
+    _searchController.clear();
+    ref.read(documentQueryProvider.notifier).setSearch('');
+  }
+
+  void _navigateToStudentFolderFromDoc(DocumentModel doc) {
+    if (doc.studentId == null) return;
+    final trimmedName = doc.studentName?.trim();
+    final name = (trimmedName != null && trimmedName.isNotEmpty)
+        ? trimmedName
+        : 'Student Documents';
+    _skipFilterClearOnNextTabChange = true;
+    setState(() {
+      _openedFolderStudentId = doc.studentId;
+      _openedFolderName = name;
+    });
+    _tabController.animateTo(0);
+    ref.read(documentQueryProvider.notifier).setStudentId(doc.studentId);
+    ref.read(openedFolderProvider.notifier).setFolder(
+      OpenedFolderData(
+        id: doc.studentId!,
+        name: name,
+        lrn: doc.studentLrn,
+      ),
     );
     _searchFocusNode.unfocus();
     _searchController.clear();
@@ -1120,6 +1150,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
     bool isStudentFiltered,
     DocumentQueryParams query,
     bool isFolderOpened,
+    AsyncValue<dynamic> docState,
     AsyncValue<List<dynamic>> requirementsAsync,
     AsyncValue<List<dynamic>> academicYearsAsync,
     AsyncValue<List<String>> statusesAsync,
@@ -1213,6 +1244,78 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
+                    if (docState.valueOrNull != null &&
+                        _lastLoadedDocStudentId == _openedFolderStudentId) ...[
+                      const SizedBox(width: 8),
+                      Builder(
+                        builder: (context) {
+                          final rawDocs =
+                              docState.valueOrNull!.documents ?? const [];
+                          final int fileCount = rawDocs
+                              .where(
+                                (d) =>
+                                    (d as DocumentModel).status != 'Archived' &&
+                                    d.studentId == _openedFolderStudentId,
+                              )
+                              .length;
+                          final int totalCount =
+                              (docState.valueOrNull!.total as int?) ?? fileCount;
+                          final int displayCount =
+                              totalCount > rawDocs.length ? totalCount : fileCount;
+                          return Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isDark
+                                  ? AppColors.darkSurface2
+                                  : const Color(0xFFF1F3F5),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: isDark
+                                    ? Colors.white.withValues(alpha: 0.08)
+                                    : const Color(0xFFE9ECEF),
+                              ),
+                            ),
+                            child: Text(
+                              '$displayCount ${displayCount == 1 ? 'file' : 'files'}',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: isDark
+                                    ? AppColors.darkTextSecondary
+                                    : AppColors.textSecondary,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                    if (_openedFolderStudentId != null) ...[
+                      const SizedBox(width: 4),
+                      IconButton(
+                        icon: const Icon(
+                          Icons.person_outline_rounded,
+                          size: 19,
+                        ),
+                        color: isDark
+                            ? AppColors.darkTextSecondary
+                            : AppColors.textSecondary,
+                        tooltip: 'View Student Profile',
+                        padding: const EdgeInsets.all(6),
+                        constraints: const BoxConstraints(
+                          minWidth: 32,
+                          minHeight: 32,
+                        ),
+                        onPressed: () => showStudentProfileModal(
+                          context,
+                          studentId: _openedFolderStudentId!,
+                          userRole: widget.userRole,
+                          hideEnrollmentActions: true,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -1820,14 +1923,34 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
         ],
       ),
       data: (folders) {
-        if (folders.isEmpty) {
+        bool isFuzzyMatch(String text, String search) {
+          if (search.isEmpty) return true;
+          int j = 0;
+          for (int i = 0; i < text.length && j < search.length; i++) {
+            if (text[i].toLowerCase() == search[j].toLowerCase()) {
+              j++;
+            }
+          }
+          return j == search.length;
+        }
+
+        final filteredFolders = query.search.isEmpty
+            ? folders
+            : folders.where((f) => isFuzzyMatch(f.name, query.search)).toList();
+
+        if (filteredFolders.isEmpty) {
+          final hasActiveFilter =
+              query.search.isNotEmpty ||
+              (query.status.isNotEmpty && query.status != 'All Statuses') ||
+              (query.documentType.isNotEmpty &&
+                  query.documentType != 'All Types') ||
+              (query.gradeLevel.isNotEmpty &&
+                  query.gradeLevel != 'All Grades') ||
+              (query.section.isNotEmpty && query.section != 'All Sections') ||
+              (query.schoolYear.isNotEmpty && query.schoolYear != 'All Years');
+
           final hasNoSections =
-              widget.userRole == 'teacher' &&
-              query.search.isEmpty &&
-              query.status.isEmpty &&
-              query.documentType.isEmpty &&
-              query.gradeLevel.isEmpty &&
-              query.schoolYear.isEmpty;
+              widget.userRole == 'teacher' && !hasActiveFilter;
 
           final Widget emptyWidget;
           if (hasNoSections) {
@@ -1873,20 +1996,123 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
               ),
             );
           } else {
-            final hasActiveFilter = query.search.isNotEmpty ||
-                query.status.isNotEmpty ||
-                query.documentType.isNotEmpty ||
-                query.gradeLevel.isNotEmpty ||
-                query.schoolYear.isNotEmpty;
-
-            emptyWidget = AppEmptyState(
-              icon: Icons.folder_off_outlined,
-              title: hasActiveFilter ? 'No Matching Folders' : 'No Student Folders',
-              subtitle: hasActiveFilter
-                  ? 'No student folders match the current search or filters.'
-                  : 'No student folders are currently available in this section.',
-              actionLabel: hasActiveFilter ? 'Clear Filters' : null,
-              onAction: hasActiveFilter ? _clearFilters : null,
+            final canCheckArchives = widget.userRole != 'teacher';
+            emptyWidget = Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.folder_off_outlined,
+                      size: 64,
+                      color: isDark
+                          ? AppColors.darkTextMuted
+                          : Colors.grey.shade400,
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      hasActiveFilter
+                          ? 'No Matching Folders'
+                          : 'No Student Folders',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: isDark
+                            ? AppColors.darkTextPrimary
+                            : AppColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 440),
+                      child: Text(
+                        hasActiveFilter
+                            ? 'No student folders match the current search or filters.\nIf the student is not currently enrolled (Graduated, Transferred, Dropped, or Inactive), check the Archives screen.'
+                            : 'No student folders are currently available.\nIf the student is not currently enrolled (Graduated, Transferred, Dropped, or Inactive), check the Archives screen.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          height: 1.5,
+                          color: isDark
+                              ? AppColors.darkTextSecondary
+                              : AppColors.textSecondary,
+                        ),
+                      ),
+                    ),
+                    if (hasActiveFilter || canCheckArchives) ...[
+                      const SizedBox(height: 20),
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 10,
+                        alignment: WrapAlignment.center,
+                        children: [
+                          if (hasActiveFilter)
+                            OutlinedButton.icon(
+                              onPressed: _clearFilters,
+                              icon: const Icon(
+                                Icons.filter_alt_off_outlined,
+                                size: 18,
+                              ),
+                              label: const Text('Clear Filters'),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: isDark
+                                    ? AppColors.darkTextPrimary
+                                    : AppColors.textPrimary,
+                                side: BorderSide(
+                                  color: isDark
+                                      ? AppColors.darkBorder
+                                      : Colors.grey.shade300,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 18,
+                                  vertical: 11,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                            ),
+                          if (canCheckArchives)
+                            ElevatedButton.icon(
+                              onPressed: () {
+                                if (query.search.isNotEmpty) {
+                                  ref
+                                      .read(
+                                        archiveDocumentQueryProvider.notifier,
+                                      )
+                                      .setSearch(query.search);
+                                }
+                                ref
+                                    .read(activeTabProvider.notifier)
+                                    .setTab('Archives');
+                              },
+                              icon: const Icon(
+                                Icons.inventory_2_outlined,
+                                size: 18,
+                              ),
+                              label: const Text('Check Archives'),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.primaryGreen,
+                                foregroundColor: Colors.white,
+                                elevation: 0,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 20,
+                                  vertical: 11,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             );
           }
 
@@ -1903,21 +2129,6 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
             ],
           );
         }
-
-        bool isFuzzyMatch(String text, String search) {
-          if (search.isEmpty) return true;
-          int j = 0;
-          for (int i = 0; i < text.length && j < search.length; i++) {
-            if (text[i].toLowerCase() == search[j].toLowerCase()) {
-              j++;
-            }
-          }
-          return j == search.length;
-        }
-
-        final filteredFolders = query.search.isEmpty
-            ? folders
-            : folders.where((f) => isFuzzyMatch(f.name, query.search)).toList();
 
         final int totalPages = (filteredFolders.length / _foldersPerPage)
             .ceil();
@@ -2294,8 +2505,19 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
     final bool hasError = docState.hasError && !isLoading;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
+    if (!isLoading && pageData != null) {
+      _lastLoadedDocStudentId = query.studentId;
+    }
+
+    final bool showSkeleton = isLoading &&
+        (pageData == null ||
+            (isFolderMode && _lastLoadedDocStudentId != query.studentId) ||
+            (!isFolderMode &&
+                _lastLoadedDocStudentId != null &&
+                query.studentId == null));
+
     Widget content;
-    if (isLoading && pageData == null) {
+    if (showSkeleton) {
       // Use list skeleton loader when in list mode, grid skeleton loader in grid mode
       content = _isGridView
           ? _buildCardContainer(
@@ -2321,9 +2543,15 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
     } else {
       final List rawDocs = pageData.documents ?? [];
       final activeDocuments = isFolderMode
-          ? rawDocs
-              .where((d) => (d as DocumentModel).status != 'Archived')
-              .toList()
+          ? rawDocs.where((d) {
+              final doc = d as DocumentModel;
+              if (doc.status == 'Archived') return false;
+              if (_openedFolderStudentId != null &&
+                  doc.studentId != _openedFolderStudentId) {
+                return false;
+              }
+              return true;
+            }).toList()
           : rawDocs;
 
       if (activeDocuments.isEmpty) {
@@ -2343,13 +2571,17 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
       } else {
         content = _isGridView
             ? _buildCardContainer(
-                child: _buildGridView(activeDocuments),
+                child: _buildGridView(
+                  activeDocuments,
+                  isFolderMode: isFolderMode,
+                ),
                 isMobile: isMobile,
                 isDark: isDark,
               )
             : _buildListView(
                 activeDocuments,
                 showStudentName: !isFolderMode,
+                isFolderMode: isFolderMode,
               );
       }
     }
@@ -2370,7 +2602,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
     );
   }
 
-  Widget _buildGridView(List documents) {
+  Widget _buildGridView(List documents, {bool isFolderMode = false}) {
     final screenW = MediaQuery.of(context).size.width;
     final isMobileGrid = screenW < 700;
     return LayoutBuilder(
@@ -2397,62 +2629,68 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
               childAspectRatio: aspect,
             ),
             itemCount: documents.length,
-            itemBuilder: (ctx, i) => RepaintBoundary(
-              child: FileFolderCard(
-                document: documents[i],
-                isGrid: true,
-                userRole: widget.userRole,
-                isMultiSelectMode: _isMultiSelectMode,
-                isSelected: _selectedDocumentIds.contains(documents[i].id),
-                onIconTap: () {
-                  setState(() {
-                    if (!_isMultiSelectMode) {
-                      _isMultiSelectMode = true;
-                      _selectedDocumentIds.add(documents[i].id);
-                    } else {
-                      if (_selectedDocumentIds.contains(documents[i].id)) {
-                        _selectedDocumentIds.remove(documents[i].id);
-                      } else {
-                        _selectedDocumentIds.add(documents[i].id);
-                      }
-                    }
-                  });
-                },
-                onSelectedChanged: (val) {
-                  setState(() {
-                    if (val == true) {
-                      _selectedDocumentIds.add(documents[i].id);
-                      _isMultiSelectMode = true;
-                    } else {
-                      _selectedDocumentIds.remove(documents[i].id);
-                    }
-                  });
-                },
-                onTap: () {
-                  if (_isMultiSelectMode) {
+            itemBuilder: (ctx, i) {
+              final doc = documents[i] as DocumentModel;
+              return RepaintBoundary(
+                child: FileFolderCard(
+                  document: doc,
+                  isGrid: true,
+                  userRole: widget.userRole,
+                  isMultiSelectMode: _isMultiSelectMode,
+                  isSelected: _selectedDocumentIds.contains(doc.id),
+                  onIconTap: () {
                     setState(() {
-                      if (_selectedDocumentIds.contains(documents[i].id)) {
-                        _selectedDocumentIds.remove(documents[i].id);
+                      if (!_isMultiSelectMode) {
+                        _isMultiSelectMode = true;
+                        _selectedDocumentIds.add(doc.id);
                       } else {
-                        _selectedDocumentIds.add(documents[i].id);
+                        if (_selectedDocumentIds.contains(doc.id)) {
+                          _selectedDocumentIds.remove(doc.id);
+                        } else {
+                          _selectedDocumentIds.add(doc.id);
+                        }
                       }
                     });
-                  } else {
-                    showDocumentPreview(
-                      context: context,
-                      document: documents[i],
-                    );
-                  }
-                },
-                onActionSelected: (a) => _handleAction(a, documents[i]),
-                onViewProfile: (sid) => showStudentProfileModal(
-                  context,
-                  studentId: sid,
-                  userRole: widget.userRole,
-                  hideEnrollmentActions: true,
+                  },
+                  onSelectedChanged: (val) {
+                    setState(() {
+                      if (val == true) {
+                        _selectedDocumentIds.add(doc.id);
+                        _isMultiSelectMode = true;
+                      } else {
+                        _selectedDocumentIds.remove(doc.id);
+                      }
+                    });
+                  },
+                  onTap: () {
+                    if (_isMultiSelectMode) {
+                      setState(() {
+                        if (_selectedDocumentIds.contains(doc.id)) {
+                          _selectedDocumentIds.remove(doc.id);
+                        } else {
+                          _selectedDocumentIds.add(doc.id);
+                        }
+                      });
+                    } else {
+                      showDocumentPreview(
+                        context: context,
+                        document: doc,
+                      );
+                    }
+                  },
+                  onActionSelected: (a) => _handleAction(a, doc),
+                  onViewProfile: (sid) => showStudentProfileModal(
+                    context,
+                    studentId: sid,
+                    userRole: widget.userRole,
+                    hideEnrollmentActions: true,
+                  ),
+                  onOpenFolder: (!isFolderMode && doc.studentId != null)
+                      ? () => _navigateToStudentFolderFromDoc(doc)
+                      : null,
                 ),
-              ),
-            ),
+              );
+            },
           ),
         );
       },
@@ -2462,7 +2700,11 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
   // ══════════════════════════════════════════════════════════════
   // LIST VIEW
   // ══════════════════════════════════════════════════════════════
-  Widget _buildListView(List documents, {bool showStudentName = true}) {
+  Widget _buildListView(
+    List documents, {
+    bool showStudentName = true,
+    bool isFolderMode = false,
+  }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final screenW = MediaQuery.of(context).size.width;
     final isMobileList = screenW < 700;
@@ -2550,6 +2792,9 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
                     userRole: widget.userRole,
                     hideEnrollmentActions: true,
                   ),
+                  onOpenFolder: (!isFolderMode && doc.studentId != null)
+                      ? () => _navigateToStudentFolderFromDoc(doc)
+                      : null,
                 ),
               );
             },

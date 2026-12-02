@@ -8,6 +8,7 @@ import '../../../providers/student_provider.dart';
 import '../../../shared/dialogs/error_dialog.dart';
 import '../../../shared/dialogs/success_dialog.dart';
 import '../../../shared/widgets/app_button_loader.dart';
+import '../../../shared/inputs/app_text_field.dart';
 
 class StudentCsvEnrollmentModal extends ConsumerStatefulWidget {
   final int studentId;
@@ -634,47 +635,22 @@ class _StudentCsvEnrollmentModalState
                         ],
                       ),
                       const SizedBox(height: 6),
-                      TextField(
+                      AppTextField(
                         controller: _csvTextController,
                         maxLines: 7,
-                        style: const TextStyle(
+                        hintText:
+                            'School Year, Grade Level, Section, Track/Strand\n'
+                            '2021-2022, 7, Diamond,\n'
+                            '2022-2023, 8, Emerald,\n'
+                            '2023-2024, 9, Ruby,\n'
+                            '2024-2025, 10, Sapphire,',
+                        style: TextStyle(
                           fontFamily: 'monospace',
                           fontSize: 12,
                           height: 1.4,
-                        ),
-                        decoration: InputDecoration(
-                          hintText:
-                              'School Year, Grade Level, Section, Track/Strand\n'
-                              '2021-2022, 7, Diamond,\n'
-                              '2022-2023, 8, Emerald,\n'
-                              '2023-2024, 9, Ruby,\n'
-                              '2024-2025, 10, Sapphire,',
-                          hintStyle: TextStyle(
-                            fontFamily: 'monospace',
-                            fontSize: 11,
-                            color: isDark ? Colors.white30 : Colors.black26,
-                          ),
-                          filled: true,
-                          fillColor: isDark ? AppColors.darkSurface2 : Colors.grey.shade50,
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10),
-                            borderSide: BorderSide(
-                              color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
-                            ),
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10),
-                            borderSide: BorderSide(
-                              color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
-                            ),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10),
-                            borderSide: const BorderSide(
-                              color: AppColors.primaryGreen,
-                              width: 1.5,
-                            ),
-                          ),
+                          color: isDark
+                              ? AppColors.darkTextPrimary
+                              : AppColors.textPrimary,
                         ),
                         onChanged: (_) {
                           if (_hasVerified) {

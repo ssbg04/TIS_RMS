@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../providers/document_provider.dart';
+import '../../../shared/inputs/app_text_field.dart';
 import '../../../shared/widgets/adaptive_side_sheet.dart';
 
 class DocumentTypeFilterResult {
@@ -253,10 +254,13 @@ class _DocumentTypeFilterDialogState
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    TextField(
+                    AppTextField(
                       controller: _searchController,
+                      hintText: 'Search document type...',
+                      prefixIcon: Icons.search_rounded,
+                      showClearButton: true,
                       textInputAction: TextInputAction.search,
-                      onSubmitted: (v) {
+                      onFieldSubmitted: (v) {
                         _searchDebounce?.cancel();
                         setState(() => _searchText = v);
                       },
@@ -273,43 +277,6 @@ class _DocumentTypeFilterDialogState
                           );
                         }
                       },
-                      style: TextStyle(fontSize: 13.5, color: textPrimary),
-                      decoration: InputDecoration(
-                        hintText: 'Search document type...',
-                        hintStyle: TextStyle(
-                          fontSize: 13,
-                          color: textSecondary.withValues(alpha: 0.75),
-                        ),
-                        prefixIcon: Icon(
-                          Icons.search_rounded,
-                          size: 19,
-                          color: textSecondary,
-                        ),
-                        suffixIcon: _searchText.isNotEmpty
-                            ? IconButton(
-                                icon: const Icon(Icons.clear_rounded, size: 18),
-                                color: textSecondary,
-                                onPressed: () {
-                                  _searchDebounce?.cancel();
-                                  _searchController.clear();
-                                  setState(() => _searchText = '');
-                                },
-                              )
-                            : null,
-                        isDense: true,
-                        filled: true,
-                        fillColor: isDark
-                            ? AppColors.darkSurface2
-                            : Colors.grey.shade100,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: BorderSide.none,
-                        ),
-                      ),
                     ),
                     const SizedBox(height: 10),
                     SingleChildScrollView(

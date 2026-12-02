@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_sizes.dart';
+import '../inputs/app_text_field.dart';
 import '../widgets/app_button_loader.dart';
 import '../widgets/pdf_excel_preview_view.dart';
 
@@ -595,45 +596,20 @@ class _FileSavePreviewDialogState extends State<_FileSavePreviewDialog> {
         mainAxisSize: MainAxisSize.min,
         children: [
           // File name field
-          TextField(
+          AppTextField(
             controller: _fileNameCtrl,
             enabled: !_isSaving,
+            label: 'File Name',
+            prefixIcon: widget.fileType.icon,
+            prefixIconColor: accent,
             textInputAction: TextInputAction.done,
-            scrollPadding: const EdgeInsets.only(bottom: 120),
             style: TextStyle(
               fontSize: 12.5,
               color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
             ),
-            decoration: InputDecoration(
-              isDense: true,
-              labelText: 'File Name',
-              labelStyle: TextStyle(
-                fontSize: 12,
-                color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
-              ),
-              filled: isDark,
-              fillColor: isDark ? AppColors.darkSurface2 : null,
-              prefixIcon: Icon(widget.fileType.icon, color: accent, size: 17),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: BorderSide(
-                  color: isDark ? AppColors.darkBorder : Colors.grey.shade400,
-                ),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: BorderSide(
-                  color: isDark ? AppColors.darkBorder : Colors.grey.shade400,
-                ),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: BorderSide(color: accent, width: 1.5),
-              ),
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 10,
-              ),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 10,
             ),
           ),
 

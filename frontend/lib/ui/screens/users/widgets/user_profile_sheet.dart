@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,6 +18,7 @@ import '../../../providers/users_provider.dart';
 import '../../../shared/dialogs/confirm_dialog.dart';
 import '../../../shared/dialogs/error_dialog.dart';
 import '../../../shared/dialogs/success_dialog.dart';
+import '../../../shared/inputs/app_text_field.dart';
 import '../../../shared/widgets/adaptive_side_sheet.dart';
 import '../../../shared/widgets/app_button_loader.dart';
 import 'section_roster_pane.dart';
@@ -56,6 +59,8 @@ class _UserProfileSheetState extends ConsumerState<UserProfileSheet> {
   SectionModel? _selectedSection;
 
   final Map<int, Future<PaginatedUserHistory>> _activityFutures = {};
+  OverlayEntry? _copyToastEntry;
+  Timer? _copyToastTimer;
 
   @override
   void initState() {
@@ -85,6 +90,7 @@ class _UserProfileSheetState extends ConsumerState<UserProfileSheet> {
 
   @override
   void dispose() {
+    _removeCopyToast();
     for (final ctrl in [
       _firstNameCtrl,
       _middleNameCtrl,
@@ -230,20 +236,92 @@ class _UserProfileSheetState extends ConsumerState<UserProfileSheet> {
     });
   }
 
+  void _removeCopyToast() {
+    _copyToastTimer?.cancel();
+    _copyToastTimer = null;
+    if (_copyToastEntry != null) {
+      if (_copyToastEntry!.mounted) {
+        _copyToastEntry!.remove();
+      }
+      _copyToastEntry = null;
+    }
+  }
+
   Future<void> _copyToClipboard(String label, String value) async {
     await Clipboard.setData(ClipboardData(text: value));
     HapticService.light();
     if (!mounted) return;
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    messenger?.hideCurrentSnackBar();
-    messenger?.showSnackBar(
-      SnackBar(
-        content: Text('$label copied to clipboard'),
-        behavior: SnackBarBehavior.floating,
-        duration: const Duration(milliseconds: 1600),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+
+    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    if (overlay == null) return;
+
+    _removeCopyToast();
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    _copyToastEntry = OverlayEntry(
+      builder: (ctx) => Positioned(
+        left: 20,
+        right: 20,
+        bottom: MediaQuery.of(ctx).padding.bottom + 24,
+        child: IgnorePointer(
+          child: Center(
+            child: Material(
+              color: Colors.transparent,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? AppColors.darkSurfaceCard
+                      : const Color(0xFF1E293B),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: isDark
+                        ? AppColors.darkBorder
+                        : Colors.white.withValues(alpha: 0.12),
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.22),
+                      blurRadius: 16,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.check_circle_rounded,
+                      size: 16,
+                      color: AppColors.primaryGreen,
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        '$label copied to clipboard',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
+
+    overlay.insert(_copyToastEntry!);
+    _copyToastTimer = Timer(const Duration(milliseconds: 1600), () {
+      _removeCopyToast();
+    });
   }
 
   Future<void> _handleSave() async {
@@ -1832,41 +1910,43 @@ class _UserProfileSheetState extends ConsumerState<UserProfileSheet> {
             LayoutBuilder(
               builder: (context, constraints) {
                 final stackFields = constraints.maxWidth < 340;
-                final firstNameField = _buildLabeledField(
-                  isDark: isDark,
-                  label: 'First Name *',
+                final firstNameField = AppTextField(
+                  label: 'First Name',
+                  isRequired: true,
                   controller: _firstNameCtrl,
                   hintText: 'e.g., Juan',
                   textCapitalization: TextCapitalization.words,
                   inputFormatters: [_TitleCaseTextInputFormatter()],
+                  showClearButton: true,
                   validator: (v) =>
                       AppValidators.validateRequired(v, 'First Name'),
                 );
-                final middleNameField = _buildLabeledField(
-                  isDark: isDark,
+                final middleNameField = AppTextField(
                   label: 'Middle Name',
                   controller: _middleNameCtrl,
                   hintText: 'Optional',
                   textCapitalization: TextCapitalization.words,
                   inputFormatters: [_TitleCaseTextInputFormatter()],
+                  showClearButton: true,
                 );
-                final lastNameField = _buildLabeledField(
-                  isDark: isDark,
-                  label: 'Last Name *',
+                final lastNameField = AppTextField(
+                  label: 'Last Name',
+                  isRequired: true,
                   controller: _lastNameCtrl,
                   hintText: 'e.g., Dela Cruz',
                   textCapitalization: TextCapitalization.words,
                   inputFormatters: [_TitleCaseTextInputFormatter()],
+                  showClearButton: true,
                   validator: (v) =>
                       AppValidators.validateRequired(v, 'Last Name'),
                 );
-                final suffixField = _buildLabeledField(
-                  isDark: isDark,
+                final suffixField = AppTextField(
                   label: 'Suffix',
                   controller: _extCtrl,
                   hintText: 'Jr, Sr, III',
                   textCapitalization: TextCapitalization.words,
                   inputFormatters: [_TitleCaseTextInputFormatter()],
+                  showClearButton: true,
                 );
 
                 if (stackFields) {
@@ -1919,13 +1999,14 @@ class _UserProfileSheetState extends ConsumerState<UserProfileSheet> {
               ),
             ),
             const SizedBox(height: 10),
-            _buildLabeledField(
-              isDark: isDark,
-              label: 'Email Address *',
+            AppTextField(
+              label: 'Email Address',
+              isRequired: true,
               controller: _emailCtrl,
               hintText: 'name@example.com',
               prefixIcon: Icons.email_outlined,
               keyboardType: TextInputType.emailAddress,
+              showClearButton: true,
               validator: (v) {
                 final email = _emailCtrl.text.trim();
                 final phone = _phoneCtrl.text.trim();
@@ -1940,15 +2021,16 @@ class _UserProfileSheetState extends ConsumerState<UserProfileSheet> {
             ),
             _buildEmailDomainSuggestions(),
             const SizedBox(height: 12),
-            _buildLabeledField(
-              isDark: isDark,
+            AppTextField(
               label: 'Phone Number (Starts with 09)',
               controller: _phoneCtrl,
               hintText: '09123456789',
               prefixIcon: Icons.phone_outlined,
               keyboardType: TextInputType.phone,
               maxLength: 11,
+              counterText: '',
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              showClearButton: true,
               validator: (v) {
                 final email = _emailCtrl.text.trim();
                 final phone = _phoneCtrl.text.trim();
@@ -2003,98 +2085,6 @@ class _UserProfileSheetState extends ConsumerState<UserProfileSheet> {
           ],
         ),
       ),
-    );
-  }
-
-  Widget _buildLabeledField({
-    required bool isDark,
-    required String label,
-    required TextEditingController controller,
-    String? hintText,
-    IconData? prefixIcon,
-    TextInputType? keyboardType,
-    TextCapitalization textCapitalization = TextCapitalization.none,
-    int? maxLength,
-    List<TextInputFormatter>? inputFormatters,
-    String? Function(String?)? validator,
-  }) {
-    final textPrimary =
-        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
-    final textSecondary =
-        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
-    final fillBg = isDark ? AppColors.darkSurface2 : Colors.white;
-    final borderCol = isDark ? AppColors.darkBorder : const Color(0xFFD1D5DB);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: textSecondary,
-          ),
-        ),
-        const SizedBox(height: 5),
-        TextFormField(
-          controller: controller,
-          keyboardType: keyboardType,
-          textCapitalization: textCapitalization,
-          maxLength: maxLength,
-          inputFormatters: inputFormatters,
-          validator: validator,
-          style: TextStyle(
-            fontSize: 13.5,
-            fontWeight: FontWeight.w500,
-            color: textPrimary,
-          ),
-          decoration: InputDecoration(
-            hintText: hintText,
-            hintStyle: TextStyle(
-              fontSize: 13,
-              color: textSecondary.withValues(alpha: 0.55),
-            ),
-            counterText: maxLength != null ? '' : null,
-            isDense: true,
-            filled: true,
-            fillColor: fillBg,
-            prefixIcon: prefixIcon != null
-                ? Icon(prefixIcon, size: 17, color: textSecondary)
-                : null,
-            prefixIconConstraints: prefixIcon != null
-                ? const BoxConstraints(minWidth: 38, minHeight: 38)
-                : null,
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 11,
-            ),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(8),
-              borderSide: BorderSide(color: borderCol, width: 1),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(8),
-              borderSide: BorderSide(color: borderCol, width: 1),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(8),
-              borderSide: const BorderSide(
-                color: AppColors.primaryGreen,
-                width: 1.5,
-              ),
-            ),
-            errorBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(8),
-              borderSide: const BorderSide(color: AppColors.error, width: 1),
-            ),
-            focusedErrorBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(8),
-              borderSide: const BorderSide(color: AppColors.error, width: 1.5),
-            ),
-          ),
-        ),
-      ],
     );
   }
 

@@ -9,6 +9,7 @@ import '../../../providers/student_provider.dart';
 import 'requirements_settings_modal.dart';
 import 'student_profile_modal.dart';
 import 'upload_ocr_modal.dart';
+import '../../../shared/inputs/app_text_field.dart';
 import '../../../shared/widgets/adaptive_side_sheet.dart';
 import '../../../shared/widgets/app_error_state.dart';
 import '../../templates/templates_screen.dart';
@@ -419,112 +420,34 @@ class _DocumentRequirementsViewState
   // CONTROLS BAR: SEARCH
   // ══════════════════════════════════════════════════════════════════════════
   Widget _buildControlsBar(bool isDark) {
-    return ListenableBuilder(
-      listenable: _searchFocusNode,
-      builder: (context, _) {
-        final hasFocus = _searchFocusNode.hasFocus;
-        return AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          height: 46,
-          decoration: BoxDecoration(
-            color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: hasFocus
-                  ? AppColors.primaryGreen
-                  : (isDark ? AppColors.darkBorder : Colors.grey.shade300),
-              width: hasFocus ? 1.6 : 1.0,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: hasFocus
-                    ? AppColors.primaryGreen.withValues(alpha: isDark ? 0.2 : 0.12)
-                    : Colors.black.withValues(alpha: isDark ? 0.18 : 0.04),
-                blurRadius: hasFocus ? 12 : 8,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
-          child: TextField(
-            controller: _searchController,
-            focusNode: _searchFocusNode,
-            textInputAction: TextInputAction.search,
-            onSubmitted: (val) {
-              _searchDebounce?.cancel();
-              _searchFocusNode.unfocus();
-              final trimmed = val.trim();
-              if (_searchQuery != trimmed) {
-                setState(() => _searchQuery = trimmed);
-              }
-            },
-            onChanged: (val) {
-              _searchDebounce?.cancel();
-              final trimmed = val.trim();
-              if (trimmed.isEmpty) {
-                if (_searchQuery.isNotEmpty) {
-                  setState(() => _searchQuery = '');
-                }
-                return;
-              }
-              _searchDebounce = Timer(const Duration(milliseconds: 250), () {
-                if (!mounted) return;
-                setState(() => _searchQuery = trimmed);
-              });
-            },
-            decoration: InputDecoration(
-              hintText: 'Search requirements (e.g. SF9, PSA, SF10)...',
-              hintStyle: TextStyle(
-                fontSize: 13,
-                color: isDark ? Colors.white38 : Colors.grey.shade500,
-              ),
-              prefixIcon: Padding(
-                padding: const EdgeInsets.only(left: 10, right: 6),
-                child: Container(
-                  width: 30,
-                  height: 30,
-                  decoration: BoxDecoration(
-                    color: hasFocus
-                        ? AppColors.primaryGreen.withValues(alpha: 0.14)
-                        : (isDark
-                            ? Colors.white.withValues(alpha: 0.06)
-                            : Colors.grey.shade100),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Icon(
-                    Icons.search_rounded,
-                    size: 18,
-                    color: hasFocus
-                        ? AppColors.primaryGreen
-                        : (isDark ? Colors.white60 : Colors.grey.shade600),
-                  ),
-                ),
-              ),
-              prefixIconConstraints: const BoxConstraints(minWidth: 46, minHeight: 30),
-              suffixIcon: _searchQuery.isNotEmpty
-                  ? IconButton(
-                      tooltip: 'Clear search',
-                      icon: Icon(
-                        Icons.close_rounded,
-                        size: 18,
-                        color: isDark ? Colors.white60 : Colors.grey.shade600,
-                      ),
-                      onPressed: () {
-                        _searchDebounce?.cancel();
-                        _searchController.clear();
-                        _searchFocusNode.unfocus();
-                        setState(() => _searchQuery = '');
-                      },
-                    )
-                  : null,
-              contentPadding: const EdgeInsets.symmetric(vertical: 12),
-              border: InputBorder.none,
-            ),
-            style: TextStyle(
-              fontSize: 13.5,
-              color: isDark ? Colors.white : AppColors.textPrimary,
-            ),
-          ),
-        );
+    return AppTextField(
+      controller: _searchController,
+      focusNode: _searchFocusNode,
+      hintText: 'Search requirements (e.g. SF9, PSA, SF10)...',
+      prefixIcon: Icons.search_rounded,
+      showClearButton: true,
+      textInputAction: TextInputAction.search,
+      onFieldSubmitted: (val) {
+        _searchDebounce?.cancel();
+        _searchFocusNode.unfocus();
+        final trimmed = val.trim();
+        if (_searchQuery != trimmed) {
+          setState(() => _searchQuery = trimmed);
+        }
+      },
+      onChanged: (val) {
+        _searchDebounce?.cancel();
+        final trimmed = val.trim();
+        if (trimmed.isEmpty) {
+          if (_searchQuery.isNotEmpty) {
+            setState(() => _searchQuery = '');
+          }
+          return;
+        }
+        _searchDebounce = Timer(const Duration(milliseconds: 250), () {
+          if (!mounted) return;
+          setState(() => _searchQuery = trimmed);
+        });
       },
     );
   }

@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_sizes.dart';
-import '../../shared/inputs/custom_text_field.dart';
+import '../../shared/inputs/app_text_field.dart';
 import '../../shared/buttons/primary_button.dart';
 import '../../shared/widgets/app_error_state.dart';
 import '../../providers/users_provider.dart';
@@ -649,37 +649,18 @@ class _TeacherAdvisersTabState extends ConsumerState<_TeacherAdvisersTab> {
                 children: [
                   SizedBox(
                     height: 38,
-                    child: TextField(
+                    child: AppTextField(
                       controller: _searchController,
-                      onChanged: (val) => setState(() => _searchQuery = val.trim()),
+                      hintText: 'Search teacher name or @username...',
+                      prefixIcon: Icons.search,
+                      showClearButton: true,
                       style: const TextStyle(fontSize: 13),
-                      decoration: InputDecoration(
-                        isDense: true,
-                        hintText: 'Search teacher name or @username...',
-                        hintStyle: TextStyle(
-                          fontSize: 12.5,
-                          color: isDark ? AppColors.darkTextMuted : Colors.grey.shade400,
-                        ),
-                        prefixIcon: const Icon(Icons.search, size: 18),
-                        suffixIcon: _searchQuery.isNotEmpty
-                            ? IconButton(
-                                icon: const Icon(Icons.clear, size: 16),
-                                onPressed: () {
-                                  _searchController.clear();
-                                  setState(() => _searchQuery = '');
-                                },
-                              )
-                            : null,
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          borderSide: BorderSide(color: isDark ? AppColors.darkBorder : Colors.grey.shade300),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                          borderSide: BorderSide(color: isDark ? AppColors.darkBorder : Colors.grey.shade300),
-                        ),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
                       ),
+                      onChanged: (val) =>
+                          setState(() => _searchQuery = val.trim()),
                     ),
                   ),
                   const SizedBox(height: 6),
@@ -2286,24 +2267,17 @@ class _SectionAdviserSelectorModalState
             // Search Bar
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: AppSizes.p16, vertical: AppSizes.p4),
-              child: TextField(
+              child: AppTextField(
                 controller: _searchController,
-                onChanged: (val) => setState(() => _searchQuery = val.trim().toLowerCase()),
-                decoration: InputDecoration(
-                  hintText: 'Search teacher name or username...',
-                  prefixIcon: const Icon(Icons.search, size: 20),
-                  suffixIcon: _searchQuery.isNotEmpty
-                      ? IconButton(
-                          icon: const Icon(Icons.clear, size: 18),
-                          onPressed: () {
-                            _searchController.clear();
-                            setState(() => _searchQuery = '');
-                          },
-                        )
-                      : null,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 10),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                hintText: 'Search teacher name or username...',
+                prefixIcon: Icons.search,
+                showClearButton: true,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 10,
                 ),
+                onChanged: (val) =>
+                    setState(() => _searchQuery = val.trim().toLowerCase()),
               ),
             ),
 
@@ -2635,7 +2609,7 @@ class _AcademicYearFormModalState extends ConsumerState<AcademicYearFormModal> {
                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 6),
-              CustomTextField(
+              AppTextField(
                 hintText: 'Year Range (e.g. 2025-2026)',
                 controller: _yearRangeController,
                 prefixIcon: Icons.calendar_today,
@@ -3402,7 +3376,7 @@ class _SectionFormModalState extends ConsumerState<SectionFormModal> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  CustomTextField(
+                  AppTextField(
                     hintText: 'Section Name',
                     controller: _nameController,
                     prefixIcon: Icons.segment,
@@ -3721,7 +3695,7 @@ class _TeacherSectionsModalState extends ConsumerState<TeacherSectionsModal> {
                                       Expanded(
                                         child: SizedBox(
                                           height: 48,
-                                          child: CustomTextField(
+                                          child: AppTextField(
                                             hintText: 'Search sections...',
                                             prefixIcon: Icons.search,
                                             onChanged: (val) => setState(
