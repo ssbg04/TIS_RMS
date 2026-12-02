@@ -69,11 +69,37 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
   late final Animation<Offset> _pageSlideAnimation;
   late bool _isMinimized;
   bool _isExitDialogOpen = false;
+  List<String> _navTabLabels = const [];
+
+  static const List<LogicalKeyboardKey> _digitKeys = [
+    LogicalKeyboardKey.digit1,
+    LogicalKeyboardKey.digit2,
+    LogicalKeyboardKey.digit3,
+    LogicalKeyboardKey.digit4,
+    LogicalKeyboardKey.digit5,
+    LogicalKeyboardKey.digit6,
+    LogicalKeyboardKey.digit7,
+    LogicalKeyboardKey.digit8,
+    LogicalKeyboardKey.digit9,
+  ];
+
+  static const List<LogicalKeyboardKey> _numpadKeys = [
+    LogicalKeyboardKey.numpad1,
+    LogicalKeyboardKey.numpad2,
+    LogicalKeyboardKey.numpad3,
+    LogicalKeyboardKey.numpad4,
+    LogicalKeyboardKey.numpad5,
+    LogicalKeyboardKey.numpad6,
+    LogicalKeyboardKey.numpad7,
+    LogicalKeyboardKey.numpad8,
+    LogicalKeyboardKey.numpad9,
+  ];
 
   @override
   void initState() {
     super.initState();
     _isMinimized = widget.initialMinimized;
+    HardwareKeyboard.instance.addHandler(_handleGlobalKeyEvent);
     _pageTransitionController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 220),
@@ -130,11 +156,43 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_handleGlobalKeyEvent);
     _holdTimer?.cancel();
     _pageFadeCurve.dispose();
     _pageSlideCurve.dispose();
     _pageTransitionController.dispose();
     super.dispose();
+  }
+
+  bool _handleGlobalKeyEvent(KeyEvent event) {
+    if (event is! KeyDownEvent || !mounted) return false;
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) return false;
+
+    final keyboard = HardwareKeyboard.instance;
+    if (!keyboard.isControlPressed ||
+        keyboard.isAltPressed ||
+        keyboard.isShiftPressed ||
+        keyboard.isMetaPressed) {
+      return false;
+    }
+
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.keyB) {
+      setState(() => _isMinimized = !_isMinimized);
+      return true;
+    }
+
+    int idx = _digitKeys.indexOf(key);
+    if (idx == -1) {
+      idx = _numpadKeys.indexOf(key);
+    }
+    if (idx != -1 && idx < _navTabLabels.length) {
+      _selectTab(_navTabLabels[idx]);
+      return true;
+    }
+
+    return false;
   }
 
   void _selectTab(String label) {
@@ -390,6 +448,7 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
         )
         .toList();
     final navTabs = tabs;
+    _navTabLabels = navTabs.map((t) => t['label'] as String).toList();
 
     ref.listen<String>(activeTabProvider, (prev, next) {
       if (prev != next) {
@@ -479,13 +538,7 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
           }
         }
       },
-      child: CallbackShortcuts(
-        bindings: <ShortcutActivator, VoidCallback>{
-          const SingleActivator(LogicalKeyboardKey.keyB, control: true): () {
-            setState(() => _isMinimized = !_isMinimized);
-          },
-        },
-        child: Scaffold(
+      child: Scaffold(
           backgroundColor: Theme.of(context).scaffoldBackgroundColor,
           body: Column(
             children: [
@@ -601,7 +654,6 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
             ],
           ),
         ),
-      ),
     );
   }
 
