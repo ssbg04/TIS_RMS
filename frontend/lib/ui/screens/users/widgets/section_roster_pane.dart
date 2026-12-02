@@ -6,6 +6,7 @@ import '../../../../domain/entities/setup_models.dart';
 import '../../../../domain/entities/student_model.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/student_provider.dart';
+import '../../../shared/inputs/app_text_field.dart';
 import '../../documents/widgets/student_profile_modal.dart';
 
 class SectionRosterPane extends ConsumerStatefulWidget {
@@ -250,51 +251,12 @@ class _SectionRosterPaneState extends ConsumerState<SectionRosterPane> {
           // ── Search Bar ──────────────────────────────────────────
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: TextField(
+            child: AppTextField(
               controller: _searchCtrl,
+              hintText: 'Search student by name or LRN...',
+              prefixIcon: Icons.search_rounded,
+              showClearButton: true,
               onChanged: (val) => setState(() => _searchQuery = val),
-              style: TextStyle(fontSize: 13.5, color: primaryText),
-              decoration: InputDecoration(
-                hintText: 'Search student by name or LRN...',
-                hintStyle: TextStyle(fontSize: 13.5, color: mutedText),
-                prefixIcon: Icon(
-                  Icons.search_rounded,
-                  size: 19,
-                  color: mutedText,
-                ),
-                suffixIcon: _searchQuery.isNotEmpty
-                    ? IconButton(
-                        tooltip: 'Clear search',
-                        icon: Icon(
-                          Icons.close_rounded,
-                          size: 18,
-                          color: mutedText,
-                        ),
-                        onPressed: () {
-                          _searchCtrl.clear();
-                          setState(() => _searchQuery = '');
-                        },
-                      )
-                    : null,
-                isDense: true,
-                filled: true,
-                fillColor:
-                    isDark ? AppColors.darkSurface2 : AppColors.surfaceWhite,
-                contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide: BorderSide(color: borderColor),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide: BorderSide(color: borderColor),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide: BorderSide(color: accentGreen, width: 1.4),
-                ),
-              ),
             ),
           ),
 

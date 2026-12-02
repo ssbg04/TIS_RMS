@@ -15,7 +15,7 @@ import '../../../../core/network/api_constants.dart';
 import '../../../providers/document_provider.dart';
 import '../../../providers/student_provider.dart';
 import '../../../providers/system_settings_provider.dart';
-import '../../../shared/inputs/custom_text_field.dart';
+import '../../../shared/inputs/app_text_field.dart';
 import '../../../shared/buttons/primary_button.dart';
 import '../../../shared/dialogs/error_dialog.dart';
 import '../../../../domain/entities/student_model.dart';
@@ -1508,7 +1508,7 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
         Row(
           children: [
             Expanded(
-              child: CustomTextField(
+              child: AppTextField(
                 hintText: 'Student LRN (12 Digits)',
                 prefixIcon: Icons.pin_outlined,
                 controller: _lrnController,
@@ -2485,14 +2485,11 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
               height: 360,
               child: Column(
                 children: [
-                  TextField(
+                  AppTextField(
                     controller: searchCtrl,
-                    decoration: InputDecoration(
-                      hintText: 'Search by LRN or student name...',
-                      prefixIcon: const Icon(Icons.search, size: 18),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                    ),
+                    hintText: 'Search by LRN or student name...',
+                    prefixIcon: Icons.search,
+                    showClearButton: true,
                     onChanged: (v) => runSearch(v, setDlgState),
                   ),
                   const SizedBox(height: 10),

@@ -9,7 +9,10 @@ InputDecoration buildAppInputDecoration(
   BuildContext context, {
   String? hintText,
   String? helperText,
+  String? errorText,
   String? counterText,
+  String? prefixText,
+  String? suffixText,
   Widget? prefixIcon,
   Widget? suffixIcon,
   bool enabled = true,
@@ -36,7 +39,10 @@ InputDecoration buildAppInputDecoration(
   return InputDecoration(
     hintText: hintText,
     helperText: helperText,
+    errorText: errorText,
     counterText: counterText,
+    prefixText: prefixText,
+    suffixText: suffixText,
     hintStyle: TextStyle(fontSize: 13, color: hintColor),
     helperStyle: TextStyle(
       fontSize: 11,
@@ -66,54 +72,82 @@ InputDecoration buildAppInputDecoration(
 /// crisp 1px border, smooth focus ring, and optional zero-rebuild clear button.
 class AppTextField extends StatelessWidget {
   final TextEditingController? controller;
+  final String? initialValue;
   final String? label;
   final bool isRequired;
   final String? hintText;
   final String? helperText;
+  final String? errorText;
+  final String? prefixText;
+  final String? suffixText;
   final IconData? prefixIcon;
+  final Color? prefixIconColor;
   final Widget? suffixIcon;
+  final bool isPassword;
+  final VoidCallback? onToggleVisibility;
   final bool showClearButton;
   final bool readOnly;
   final bool enabled;
   final bool obscureText;
   final int? maxLength;
-  final int maxLines;
+  final int? minLines;
+  final int? maxLines;
   final TextInputType? keyboardType;
   final TextInputAction? textInputAction;
   final TextCapitalization textCapitalization;
+  final TextAlign textAlign;
+  final TextStyle? style;
+  final EdgeInsetsGeometry? contentPadding;
   final List<TextInputFormatter>? inputFormatters;
   final String? Function(String?)? validator;
+  final AutovalidateMode? autovalidateMode;
   final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onFieldSubmitted;
   final VoidCallback? onTap;
   final FocusNode? focusNode;
   final String? counterText;
   final bool autofocus;
+  final Iterable<String>? autofillHints;
 
   const AppTextField({
     super.key,
     this.controller,
+    this.initialValue,
     this.label,
     this.isRequired = false,
     this.hintText,
     this.helperText,
+    this.errorText,
+    this.prefixText,
+    this.suffixText,
     this.prefixIcon,
+    this.prefixIconColor,
     this.suffixIcon,
+    this.isPassword = false,
+    this.onToggleVisibility,
     this.showClearButton = false,
     this.readOnly = false,
     this.enabled = true,
     this.obscureText = false,
     this.maxLength,
+    this.minLines,
     this.maxLines = 1,
     this.keyboardType,
     this.textInputAction,
     this.textCapitalization = TextCapitalization.none,
+    this.textAlign = TextAlign.start,
+    this.style,
+    this.contentPadding,
     this.inputFormatters,
     this.validator,
+    this.autovalidateMode,
     this.onChanged,
+    this.onFieldSubmitted,
     this.onTap,
     this.focusNode,
     this.counterText,
     this.autofocus = false,
+    this.autofillHints,
   });
 
   @override
@@ -126,13 +160,29 @@ class AppTextField extends StatelessWidget {
         ? AppColors.darkTextSecondary
         : AppColors.textSecondary;
 
-    Widget? resolvedSuffix = suffixIcon;
+    Widget? baseSuffix = suffixIcon;
+    if (baseSuffix == null && isPassword && onToggleVisibility != null) {
+      baseSuffix = IconButton(
+        icon: Icon(
+          obscureText
+              ? Icons.visibility_off_outlined
+              : Icons.visibility_outlined,
+          size: 18,
+          color: labelColor,
+        ),
+        tooltip: obscureText ? 'Show password' : 'Hide password',
+        visualDensity: VisualDensity.compact,
+        onPressed: onToggleVisibility,
+      );
+    }
+
+    Widget? resolvedSuffix = baseSuffix;
     if (showClearButton && controller != null && enabled && !readOnly) {
       resolvedSuffix = ValueListenableBuilder<TextEditingValue>(
         valueListenable: controller!,
         builder: (ctx, value, _) {
           if (value.text.isEmpty) {
-            return suffixIcon ?? const SizedBox.shrink();
+            return baseSuffix ?? const SizedBox.shrink();
           }
           return Row(
             mainAxisSize: MainAxisSize.min,
@@ -152,7 +202,7 @@ class AppTextField extends StatelessWidget {
                   onChanged?.call('');
                 },
               ),
-              ?suffixIcon,
+              ?baseSuffix,
             ],
           );
         },
@@ -161,33 +211,45 @@ class AppTextField extends StatelessWidget {
 
     final field = TextFormField(
       controller: controller,
+      initialValue: initialValue,
       focusNode: focusNode,
       readOnly: readOnly,
       enabled: enabled,
       obscureText: obscureText,
       autofocus: autofocus,
+      autofillHints: autofillHints,
       maxLength: maxLength,
-      maxLines: maxLines,
+      minLines: minLines,
+      maxLines: obscureText ? 1 : maxLines,
       keyboardType: keyboardType,
       textInputAction: textInputAction,
       textCapitalization: textCapitalization,
+      textAlign: textAlign,
       inputFormatters: inputFormatters,
       validator: validator,
+      autovalidateMode: autovalidateMode,
       onChanged: onChanged,
+      onFieldSubmitted: onFieldSubmitted,
       onTap: onTap,
-      style: TextStyle(
-        fontSize: 13.5,
-        fontWeight: FontWeight.w500,
-        color: enabled ? textPrimary : labelColor,
-      ),
+      style:
+          style ??
+          TextStyle(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w500,
+            color: enabled ? textPrimary : labelColor,
+          ),
       decoration: buildAppInputDecoration(
         context,
         hintText: hintText,
         helperText: helperText,
+        errorText: errorText,
         counterText: counterText,
+        prefixText: prefixText,
+        suffixText: suffixText,
         enabled: enabled,
+        contentPadding: contentPadding,
         prefixIcon: prefixIcon != null
-            ? Icon(prefixIcon, size: 18, color: labelColor)
+            ? Icon(prefixIcon, size: 18, color: prefixIconColor ?? labelColor)
             : null,
         suffixIcon: resolvedSuffix,
       ),

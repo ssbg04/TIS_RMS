@@ -14,7 +14,7 @@ import '../../providers/template_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../shared/dialogs/error_dialog.dart';
 import '../../shared/dialogs/success_dialog.dart';
-import '../../shared/inputs/custom_text_field.dart';
+import '../../shared/inputs/app_text_field.dart';
 import '../../shared/widgets/app_button_loader.dart';
 import '../../shared/widgets/app_error_state.dart';
 import '../../shared/widgets/adaptive_side_sheet.dart';
@@ -321,61 +321,35 @@ class _TemplatesModalState extends ConsumerState<TemplatesModal> {
       color: isDark ? AppColors.darkSurfaceCard : Colors.white,
       child: Column(
         children: [
-          SizedBox(
-            height: 38,
-            child: TextField(
-              controller: _searchCtrl,
-              focusNode: _searchFocusNode,
-              textInputAction: TextInputAction.search,
-              onSubmitted: (v) {
-                _searchDebounce?.cancel();
-                _searchFocusNode.unfocus();
-                setState(() => _searchQuery = v);
-              },
-              onChanged: (v) {
-                _searchDebounce?.cancel();
-                if (v.isEmpty) {
-                  setState(() => _searchQuery = '');
-                } else {
-                  _searchDebounce = Timer(
-                    const Duration(milliseconds: 200),
-                    () {
-                      if (mounted) setState(() => _searchQuery = v);
-                    },
-                  );
-                }
-              },
-              style: TextStyle(
-                fontSize: 13,
-                color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
-              ),
-              decoration: InputDecoration(
-                hintText: 'Search template name, description, requirement...',
-                hintStyle: TextStyle(
-                  fontSize: 13,
-                  color: isDark ? AppColors.darkTextMuted : AppColors.textMuted,
-                ),
-                prefixIcon: const Icon(Icons.search, size: 18),
-                suffixIcon: _searchQuery.isNotEmpty
-                    ? IconButton(
-                        icon: const Icon(Icons.clear, size: 16),
-                        onPressed: () {
-                          _searchDebounce?.cancel();
-                          _searchCtrl.clear();
-                          _searchFocusNode.unfocus();
-                          setState(() => _searchQuery = '');
-                        },
-                      )
-                    : null,
-                contentPadding: EdgeInsets.zero,
-                filled: true,
-                fillColor: isDark ? AppColors.darkSurface2 : const Color(0xFFF1F3F5),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: BorderSide.none,
-                ),
-              ),
+          AppTextField(
+            controller: _searchCtrl,
+            focusNode: _searchFocusNode,
+            hintText: 'Search template name, description, requirement...',
+            prefixIcon: Icons.search,
+            showClearButton: true,
+            textInputAction: TextInputAction.search,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 9,
             ),
+            onFieldSubmitted: (v) {
+              _searchDebounce?.cancel();
+              _searchFocusNode.unfocus();
+              setState(() => _searchQuery = v);
+            },
+            onChanged: (v) {
+              _searchDebounce?.cancel();
+              if (v.isEmpty) {
+                setState(() => _searchQuery = '');
+              } else {
+                _searchDebounce = Timer(
+                  const Duration(milliseconds: 200),
+                  () {
+                    if (mounted) setState(() => _searchQuery = v);
+                  },
+                );
+              }
+            },
           ),
           const SizedBox(height: 8),
           SingleChildScrollView(
@@ -993,9 +967,11 @@ class _TemplateFormDialogState extends ConsumerState<_TemplateFormDialog> {
                   const SizedBox(height: 18),
 
                   // Template Name
-                  CustomTextField(
+                  AppTextField(
                     controller: _nameCtrl,
-                    hintText: 'Template Name * (e.g., SF10 JHS Official DepEd Form)',
+                    label: 'Template Name',
+                    isRequired: true,
+                    hintText: 'e.g., SF10 JHS Official DepEd Form',
                     validator: (v) => (v == null || v.trim().isEmpty)
                         ? 'Template name is required'
                         : null,
@@ -1003,9 +979,10 @@ class _TemplateFormDialogState extends ConsumerState<_TemplateFormDialog> {
                   const SizedBox(height: 14),
 
                   // Description
-                  CustomTextField(
+                  AppTextField(
                     controller: _descCtrl,
-                    hintText: 'Description (Optional notes, revision details)',
+                    label: 'Description',
+                    hintText: 'Optional notes, revision details',
                     maxLines: 2,
                   ),
                   const SizedBox(height: 14),

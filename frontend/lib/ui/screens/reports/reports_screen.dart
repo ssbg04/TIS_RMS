@@ -10,6 +10,7 @@ import '../../../core/constants/app_sizes.dart';
 import '../../../core/utils/download_service.dart';
 import '../../../domain/entities/report_models.dart';
 import '../../shared/buttons/primary_button.dart';
+import '../../shared/inputs/app_text_field.dart';
 import '../../providers/reports_provider.dart';
 import '../../providers/navigation_provider.dart';
 import '../../providers/auth_provider.dart';
@@ -3203,78 +3204,17 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                 ),
                 const SizedBox(height: 12),
                 // ── Search Field (High-visibility for all themes) ───────────
-                Container(
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: isDark
-                          ? AppColors.darkBorder
-                          : const Color(0xFFCBD5E1),
-                      width: 1.2,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(
-                          alpha: isDark ? 0.25 : 0.05,
-                        ),
-                        blurRadius: 4,
-                        offset: const Offset(0, 1),
-                      ),
-                    ],
-                  ),
-                  child: TextField(
-                    controller: _searchController,
-                    focusNode: _searchFocusNode,
-                    onChanged: (val) => setState(() {
-                      _searchQuery = val;
-                      _currentPage = 0;
-                    }),
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w500,
-                      color: isDark
-                          ? AppColors.darkTextPrimary
-                          : AppColors.textPrimary,
-                    ),
-                    decoration: InputDecoration(
-                      hintText: 'Search by student name or LRN...',
-                      hintStyle: TextStyle(
-                        fontSize: 13,
-                        color: isDark
-                            ? AppColors.darkTextSecondary
-                            : AppColors.textSecondary,
-                      ),
-                      prefixIcon: const Icon(
-                        Icons.search_rounded,
-                        size: 20,
-                        color: AppColors.primaryGreen,
-                      ),
-                      suffixIcon: _searchQuery.isNotEmpty
-                          ? IconButton(
-                              icon: Icon(
-                                Icons.close_rounded,
-                                size: 18,
-                                color: isDark
-                                    ? AppColors.darkTextSecondary
-                                    : AppColors.textSecondary,
-                              ),
-                              splashRadius: 16,
-                              onPressed: () => setState(() {
-                                _searchController.clear();
-                                _searchQuery = '';
-                                _currentPage = 0;
-                              }),
-                            )
-                          : null,
-                      border: InputBorder.none,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 12,
-                      ),
-                    ),
-                  ),
+                AppTextField(
+                  controller: _searchController,
+                  focusNode: _searchFocusNode,
+                  hintText: 'Search by student name or LRN...',
+                  prefixIcon: Icons.search_rounded,
+                  prefixIconColor: AppColors.primaryGreen,
+                  showClearButton: true,
+                  onChanged: (val) => setState(() {
+                    _searchQuery = val;
+                    _currentPage = 0;
+                  }),
                 ),
                 // ── Clear All Chip ─────────────────────────────────────────
                 if (hasActiveFilters || _searchQuery.isNotEmpty) ...[

@@ -8,7 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_sizes.dart';
-import '../../shared/inputs/custom_text_field.dart';
+import '../../shared/inputs/app_text_field.dart';
 import '../../shared/buttons/primary_button.dart';
 import '../../layouts/windows_sidebar_layout.dart';
 import '../../layouts/android_bottom_nav_layout.dart';
@@ -865,15 +865,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextField(
+            AppTextField(
               controller: controller,
-              decoration: InputDecoration(
-                labelText: 'Server URL',
-                hintText: 'https://tis-rms.cc.cd/api',
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
+              label: 'Server URL',
+              hintText: 'https://tis-rms.cc.cd/api',
             ),
           ],
         ),
@@ -956,17 +951,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
             ),
           ),
           const SizedBox(height: AppSizes.p24),
-          CustomTextField(
+          AppTextField(
             hintText: 'Username',
             prefixIcon: Icons.person_outline,
             controller: _usernameController,
             focusNode: _usernameFocus,
             autofillHints: const [AutofillHints.username, AutofillHints.email],
             textInputAction: TextInputAction.next,
-            onSubmitted: (_) => FocusScope.of(context).requestFocus(_passwordFocus),
+            onFieldSubmitted: (_) => FocusScope.of(context).requestFocus(_passwordFocus),
           ),
           const SizedBox(height: AppSizes.p16),
-          CustomTextField(
+          AppTextField(
             hintText: 'Password',
             prefixIcon: Icons.lock_outline,
             controller: _passwordController,
@@ -977,7 +972,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
             onToggleVisibility: () =>
                 setState(() => _obscurePassword = !_obscurePassword),
             textInputAction: TextInputAction.done,
-            onSubmitted: (_) => _handleLogin(),
+            onFieldSubmitted: (_) => _handleLogin(),
           ),
           const SizedBox(height: AppSizes.p8),
 
@@ -1596,12 +1591,12 @@ class _ForgotPasswordDialogState extends ConsumerState<_ForgotPasswordDialog> {
                   const SizedBox(height: 16),
                   Form(
                     key: _usernameFormKey,
-                    child: CustomTextField(
+                    child: AppTextField(
                       hintText: 'Username',
                       prefixIcon: Icons.person_outline,
                       controller: _usernameCtrl,
                       textInputAction: TextInputAction.done,
-                      onSubmitted: (_) => _handleSendEmailOtp(),
+                      onFieldSubmitted: (_) => _handleSendEmailOtp(),
                       validator: (v) =>
                           AppValidators.validateRequired(v, 'Username'),
                     ),
@@ -1720,7 +1715,7 @@ class _ForgotPasswordDialogState extends ConsumerState<_ForgotPasswordDialog> {
                           ],
                         ),
                         const SizedBox(height: 6),
-                        CustomTextField(
+                        AppTextField(
                           hintText: '6-digit code',
                           prefixIcon: Icons.pin_outlined,
                           controller: _otpCtrl,
@@ -1741,7 +1736,7 @@ class _ForgotPasswordDialogState extends ConsumerState<_ForgotPasswordDialog> {
 
                         const SizedBox(height: 14),
 
-                        CustomTextField(
+                        AppTextField(
                           hintText: 'New Password',
                           prefixIcon: Icons.lock_outline,
                           controller: _newPassCtrl,
@@ -1764,14 +1759,14 @@ class _ForgotPasswordDialogState extends ConsumerState<_ForgotPasswordDialog> {
 
                         const SizedBox(height: 14),
 
-                        CustomTextField(
+                        AppTextField(
                           hintText: 'Confirm New Password',
                           prefixIcon: Icons.lock_outline,
                           controller: _confirmPassCtrl,
                           isPassword: true,
                           obscureText: _obscurePasswords,
                           textInputAction: TextInputAction.done,
-                          onSubmitted: (_) => _handleResetPassword(),
+                          onFieldSubmitted: (_) => _handleResetPassword(),
                           onToggleVisibility: () => setState(
                               () => _obscurePasswords = !_obscurePasswords),
                           autovalidateMode: AutovalidateMode.onUserInteraction,

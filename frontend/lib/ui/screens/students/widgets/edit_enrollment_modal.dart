@@ -5,6 +5,7 @@ import '../../../../core/constants/app_sizes.dart';
 import '../../../shared/modals/custom_modal.dart';
 import '../../../shared/widgets/app_button_loader.dart';
 import '../../../shared/widgets/adaptive_side_sheet.dart';
+import '../../../shared/inputs/app_text_field.dart';
 import '../../../providers/student_provider.dart';
 import '../../../providers/setup_provider.dart';
 import '../../../providers/auth_provider.dart';
@@ -664,14 +665,12 @@ class _EditEnrollmentModalState extends ConsumerState<EditEnrollmentModal> {
                         if (effectiveGradeLevel != null &&
                             effectiveGradeLevel >= 11) ...[
                           const SizedBox(height: AppSizes.p16),
-                          TextFormField(
+                          AppTextField(
                             key: ValueKey(
                                 'edit_enrollment_track_strand_${effectiveGradeLevel}_${_currentEnrollment?.id}'),
                             initialValue: _trackStrand,
-                            decoration: const InputDecoration(
-                              labelText: 'Track & Strand (for SHS)',
-                              prefixIcon: Icon(Icons.school_outlined),
-                            ),
+                            label: 'Track & Strand (for SHS)',
+                            prefixIcon: Icons.school_outlined,
                             onChanged: (val) => _trackStrand =
                                 val.trim().isEmpty ? null : val.trim(),
                           ),

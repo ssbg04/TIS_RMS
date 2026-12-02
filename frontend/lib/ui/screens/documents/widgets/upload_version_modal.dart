@@ -11,6 +11,7 @@ import '../../../../domain/repositories/document_repository.dart';
 import '../../../providers/document_provider.dart';
 import '../../../shared/dialogs/error_dialog.dart';
 import '../../../shared/dialogs/success_dialog.dart';
+import '../../../shared/inputs/app_text_field.dart';
 
 /// Computes the canonical renamed filename based on [document]'s document type
 /// (matching the initial upload naming rule in [UploadOcrModal]).
@@ -499,58 +500,12 @@ class _UploadVersionModalState extends ConsumerState<UploadVersionModal> {
                         ),
 
                       const SizedBox(height: 14),
-                      Text(
-                        'Version Notes (Optional)',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: textSecondary,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      TextField(
+                      AppTextField(
                         controller: _notesController,
                         enabled: !_isUploading,
                         maxLines: 2,
-                        style: TextStyle(fontSize: 13.5, color: textPrimary),
-                        decoration: InputDecoration(
-                          hintText: 'Optional notes about this revision...',
-                          hintStyle: TextStyle(
-                            fontSize: 13,
-                            color: textSecondary.withValues(alpha: 0.7),
-                          ),
-                          filled: true,
-                          fillColor: isDark
-                              ? AppColors.darkSurface2
-                              : Colors.grey.shade50,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 10,
-                          ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10),
-                            borderSide: BorderSide(
-                              color: isDark
-                                  ? AppColors.darkBorder
-                                  : Colors.grey.shade300,
-                            ),
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10),
-                            borderSide: BorderSide(
-                              color: isDark
-                                  ? AppColors.darkBorder
-                                  : Colors.grey.shade300,
-                            ),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10),
-                            borderSide: const BorderSide(
-                              color: AppColors.primaryGreen,
-                              width: 1.4,
-                            ),
-                          ),
-                        ),
+                        label: 'Version Notes (Optional)',
+                        hintText: 'Optional notes about this revision...',
                       ),
 
                       if (_isUploading) ...[

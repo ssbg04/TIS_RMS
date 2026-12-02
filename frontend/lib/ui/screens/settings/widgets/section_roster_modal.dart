@@ -7,6 +7,7 @@ import '../../../../domain/entities/setup_models.dart';
 import '../../../../domain/entities/student_model.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/student_provider.dart';
+import '../../../shared/inputs/app_text_field.dart';
 import '../../../shared/modals/custom_modal.dart';
 import '../../documents/widgets/student_profile_modal.dart';
 
@@ -155,47 +156,15 @@ class _SectionRosterModalState extends ConsumerState<SectionRosterModal> {
             // Search Bar
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: AppSizes.p20, vertical: 8),
-              child: TextField(
+              child: AppTextField(
                 controller: _searchController,
                 onChanged: _onSearchChanged,
-                decoration: InputDecoration(
-                  hintText: 'Search student name or LRN...',
-                  hintStyle: TextStyle(
-                    fontSize: 13,
-                    color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
-                  ),
-                  prefixIcon: const Icon(Icons.search, size: 20),
-                  suffixIcon: _searchController.text.isNotEmpty
-                      ? IconButton(
-                          icon: const Icon(Icons.clear, size: 18),
-                          onPressed: () {
-                            _searchController.clear();
-                            _onSearchChanged('');
-                          },
-                        )
-                      : null,
-                  filled: true,
-                  fillColor: isDark ? AppColors.darkPageBackground : const Color(0xFFF1F5F9),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8),
-                    borderSide: BorderSide(
-                      color: isDark ? AppColors.darkBorder : const Color(0xFFE2E8F0),
-                    ),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8),
-                    borderSide: BorderSide(
-                      color: isDark ? AppColors.darkBorder : const Color(0xFFE2E8F0),
-                    ),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8),
-                    borderSide: const BorderSide(
-                      color: AppColors.primaryGreen,
-                      width: 1.5,
-                    ),
-                  ),
+                hintText: 'Search student name or LRN...',
+                prefixIcon: Icons.search,
+                showClearButton: true,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
                 ),
               ),
             ),

@@ -7,6 +7,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/network/api_constants.dart';
 import '../../../../core/services/haptic_service.dart';
+import '../../../shared/inputs/app_text_field.dart';
 
 class ReportIssueModal extends StatefulWidget {
   const ReportIssueModal({super.key});
@@ -433,32 +434,15 @@ class _ReportIssueModalState extends State<ReportIssueModal> {
                           ),
                           const SizedBox(height: 16),
 
-                          TextFormField(
+                          AppTextField(
                             controller: _titleController,
                             enabled: !_isSending,
-                            decoration: InputDecoration(
-                              labelText: 'Subject *',
-                              hintText: 'Brief summary of the issue or feedback',
-                              filled: true,
-                              fillColor: isDark
-                                  ? Colors.white.withValues(alpha: 0.03)
-                                  : const Color(0xFFF8FAFC),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(10),
-                                borderSide: BorderSide(
-                                  color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
-                                ),
-                              ),
-                              enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(10),
-                                borderSide: BorderSide(
-                                  color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
-                                ),
-                              ),
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 12,
-                              ),
+                            label: 'Subject',
+                            isRequired: true,
+                            hintText: 'Brief summary of the issue or feedback',
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 12,
                             ),
                             validator: (val) {
                               if (val == null || val.trim().isEmpty) {
@@ -469,32 +453,15 @@ class _ReportIssueModalState extends State<ReportIssueModal> {
                           ),
                           const SizedBox(height: 12),
 
-                          TextFormField(
+                          AppTextField(
                             controller: _descriptionController,
                             enabled: !_isSending,
+                            label: 'Description',
+                            isRequired: true,
+                            hintText:
+                                'Describe what happened or steps to reproduce...',
                             maxLines: 4,
-                            decoration: InputDecoration(
-                              labelText: 'Description *',
-                              hintText: 'Describe what happened or steps to reproduce...',
-                              alignLabelWithHint: true,
-                              filled: true,
-                              fillColor: isDark
-                                  ? Colors.white.withValues(alpha: 0.03)
-                                  : const Color(0xFFF8FAFC),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(10),
-                                borderSide: BorderSide(
-                                  color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
-                                ),
-                              ),
-                              enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(10),
-                                borderSide: BorderSide(
-                                  color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
-                                ),
-                              ),
-                              contentPadding: const EdgeInsets.all(14),
-                            ),
+                            contentPadding: const EdgeInsets.all(14),
                             validator: (val) {
                               if (val == null || val.trim().isEmpty) {
                                 return 'Please describe the issue or feedback';

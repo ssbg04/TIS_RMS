@@ -2164,23 +2164,15 @@ class _AppExtensionNameFieldState extends State<_AppExtensionNameField> {
             _fieldController = fieldController;
             _fieldController?.addListener(_onFieldControllerChanged);
           }
-          return TextFormField(
+          return AppTextField(
             controller: fieldController,
             focusNode: focusNode,
+            hintText: 'Jr. / III',
             textCapitalization: TextCapitalization.characters,
             inputFormatters: [
               UpperCaseWordsFormatter(),
               FilteringTextInputFormatter.deny(RegExp(r'[0-9]')),
             ],
-            style: TextStyle(
-              fontSize: 13.5,
-              fontWeight: FontWeight.w500,
-              color: textPrimary,
-            ),
-            decoration: buildAppInputDecoration(
-              ctx,
-              hintText: 'Jr. / III',
-            ),
             onFieldSubmitted: (_) => onSubmit(),
           );
         },

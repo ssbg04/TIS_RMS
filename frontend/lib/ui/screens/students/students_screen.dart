@@ -32,6 +32,7 @@ import '../../shared/widgets/app_error_state.dart';
 import '../../shared/widgets/app_empty_state.dart';
 import '../../shared/widgets/app_skeleton_loader.dart';
 import '../../shared/widgets/adaptive_side_sheet.dart';
+import '../../shared/inputs/app_text_field.dart';
 
 class StudentsScreen extends ConsumerStatefulWidget {
   final String userRole;
@@ -943,13 +944,10 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
                   const SizedBox(height: 16),
                   const Text('Please type "confirm" to delete:'),
                   const SizedBox(height: 8),
-                  TextField(
+                  AppTextField(
                     controller: confirmController,
-                    decoration: InputDecoration(
-                      labelText: 'Type confirm',
-                      errorText: errorMessage,
-                      border: const OutlineInputBorder(),
-                    ),
+                    hintText: 'Type confirm',
+                    errorText: errorMessage,
                   ),
                 ],
               ),
@@ -1671,61 +1669,51 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
     double height = 42,
     double borderRadius = 10,
   }) {
-    return Container(
+    return SizedBox(
       height: height,
-      decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-        borderRadius: BorderRadius.circular(borderRadius),
-        border: Border.all(
-          color: isDark ? AppColors.darkBorder : AppColors.borderLight,
-          width: 1.0,
-        ),
-      ),
-      child: TextField(
-        controller: _searchController,
-        focusNode: _searchFocusNode,
+      child: TapRegion(
         onTapOutside: (_) => _searchFocusNode.unfocus(),
-        style: TextStyle(
-          fontSize: 13.5,
-          color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
-        ),
-        decoration: InputDecoration(
+        child: AppTextField(
+          controller: _searchController,
+          focusNode: _searchFocusNode,
+          hintText: 'Search by LRN or name...',
+          prefixIcon: Icons.search_rounded,
+          prefixIconColor: isDark
+              ? AppColors.darkTextSecondary
+              : AppColors.textSecondary,
           contentPadding: EdgeInsets.symmetric(
+            horizontal: 12,
             vertical: height <= 38 ? 8 : 10,
           ),
-          isDense: true,
-          border: InputBorder.none,
-          prefixIcon: Icon(
-            Icons.search_rounded,
-            size: height <= 38 ? 18 : 20,
-            color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
+          style: TextStyle(
+            fontSize: 13.5,
+            color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
           ),
-          hintText: 'Search by LRN or name...',
-          hintStyle: TextStyle(
-            fontSize: 13,
-            color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
+          suffixIcon: ValueListenableBuilder<TextEditingValue>(
+            valueListenable: _searchController,
+            builder: (ctx, value, _) {
+              if (value.text.isEmpty) return const SizedBox.shrink();
+              return IconButton(
+                icon: const Icon(Icons.close_rounded, size: 18),
+                color: isDark
+                    ? AppColors.darkTextSecondary
+                    : AppColors.textSecondary,
+                splashRadius: 16,
+                onPressed: () {
+                  _searchController.clear();
+                  _searchFocusNode.unfocus();
+                  if (_viewTab == StudentViewTab.enrolled) {
+                    ref.read(studentEnrolledSearchProvider.notifier).state = '';
+                  } else {
+                    ref.read(studentAllSearchProvider.notifier).state = '';
+                  }
+                  ref.read(studentQueryProvider.notifier).setSearch('');
+                },
+              );
+            },
           ),
-          suffixIcon: _searchController.text.isNotEmpty
-              ? IconButton(
-                  icon: const Icon(Icons.close_rounded, size: 18),
-                  color: isDark
-                      ? AppColors.darkTextSecondary
-                      : AppColors.textSecondary,
-                  splashRadius: 16,
-                  onPressed: () {
-                    _searchController.clear();
-                    _searchFocusNode.unfocus();
-                    if (_viewTab == StudentViewTab.enrolled) {
-                      ref.read(studentEnrolledSearchProvider.notifier).state = '';
-                    } else {
-                      ref.read(studentAllSearchProvider.notifier).state = '';
-                    }
-                    ref.read(studentQueryProvider.notifier).setSearch('');
-                  },
-                )
-              : null,
+          onFieldSubmitted: _onSearchSubmitted,
         ),
-        onSubmitted: _onSearchSubmitted,
       ),
     );
   }
@@ -4090,14 +4078,11 @@ class _BulkEnrollDialogState extends ConsumerState<BulkEnrollDialog> {
                       if (effectiveGradeLevel != null &&
                           effectiveGradeLevel >= 11) ...[
                         const SizedBox(height: AppSizes.p16),
-                        TextFormField(
+                        AppTextField(
                           key: ValueKey('bulk_enroll_strand_$effectiveGradeLevel'),
                           initialValue: _trackStrand,
-                          decoration: const InputDecoration(
-                            labelText: 'Track & Strand (for SHS)',
-                            prefixIcon: Icon(Icons.school_outlined),
-                            border: OutlineInputBorder(),
-                          ),
+                          label: 'Track & Strand (for SHS)',
+                          prefixIcon: Icons.school_outlined,
                           onChanged: (val) =>
                               _trackStrand = val.trim().isEmpty ? null : val.trim(),
                         ),
