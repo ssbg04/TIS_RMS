@@ -107,16 +107,20 @@ void main() async {
     } catch (_) {}
   }
 
-  if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
-    Workmanager().initialize(callbackDispatcher);
-    // Register periodic background sync task
-    Workmanager().registerPeriodicTask(
-      "tis_rms_background_sync",
-      "background_sync_task",
-      frequency: const Duration(minutes: 15),
-      constraints: Constraints(networkType: NetworkType.connected),
-      existingWorkPolicy: ExistingPeriodicWorkPolicy.update,
-    );
+  // Periodic background sync via Workmanager — Android only
+  // (iOS throws on registerPeriodicTask without BGTaskScheduler identifiers)
+  if (!kIsWeb && Platform.isAndroid) {
+    try {
+      Workmanager().initialize(callbackDispatcher);
+      // Register periodic background sync task
+      Workmanager().registerPeriodicTask(
+        "tis_rms_background_sync",
+        "background_sync_task",
+        frequency: const Duration(minutes: 15),
+        constraints: Constraints(networkType: NetworkType.connected),
+        existingWorkPolicy: ExistingPeriodicWorkPolicy.update,
+      );
+    } catch (_) {}
   }
 
   runApp(const ProviderScope(child: TisRmsApp()));

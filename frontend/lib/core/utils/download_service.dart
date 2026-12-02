@@ -116,6 +116,22 @@ class DownloadService {
           path = '${docsDir.path}\\TIS_RMS';
         }
       }
+    } else if (Platform.isMacOS) {
+      try {
+        final downloadsDir = await getDownloadsDirectory();
+        if (downloadsDir != null) {
+          final candidate = Directory('${downloadsDir.path}/TIS_RMS');
+          if (!await candidate.exists()) {
+            await candidate.create(recursive: true);
+          }
+          return candidate.path;
+        }
+      } catch (_) {}
+      final docsDir = await getApplicationDocumentsDirectory();
+      path = '${docsDir.path}/TIS_RMS';
+    } else if (Platform.isIOS) {
+      final docsDir = await getApplicationDocumentsDirectory();
+      path = '${docsDir.path}/TIS_RMS';
     }
 
     if (path == null) {
@@ -246,12 +262,18 @@ class DownloadService {
     }
     try {
       final res = await OpenFilex.open(filePath);
-      if (res.type != ResultType.done && Platform.isWindows) {
-        await Process.run('explorer.exe', [filePath]);
+      if (res.type != ResultType.done) {
+        if (Platform.isWindows) {
+          await Process.run('explorer.exe', [filePath]);
+        } else if (Platform.isMacOS) {
+          await Process.run('open', [filePath]);
+        }
       }
     } catch (_) {
       if (Platform.isWindows) {
         await Process.run('explorer.exe', [filePath]);
+      } else if (Platform.isMacOS) {
+        await Process.run('open', [filePath]);
       }
     }
   }
@@ -302,6 +324,21 @@ class DownloadService {
           await Process.run('explorer.exe', [dirPath]);
         }
       } catch (_) {}
+    } else if (Platform.isMacOS) {
+      try {
+        if (filePath != null && await File(filePath).exists()) {
+          await Process.run('open', ['-R', filePath]);
+        } else {
+          final dirPath = await getDownloadDirectoryPath();
+          await Process.run('open', [dirPath]);
+        }
+      } catch (_) {}
+    } else if (Platform.isIOS) {
+      if (filePath != null) {
+        try {
+          await openDownloadedFile(filePath);
+        } catch (_) {}
+      }
     }
   }
 }

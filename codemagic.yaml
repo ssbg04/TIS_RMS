@@ -25,6 +25,26 @@ workflows:
         script: |
           flutter config --enable-macos-desktop
           flutter pub get
+      - name: Configure macOS Podfile and entitlements
+        script: |
+          if [ ! -f "macos/Podfile" ]; then
+            flutter build macos --config-only || true
+          fi
+          if [ -f "macos/Podfile" ]; then
+            sed -i '' "s/^# *platform :osx.*/platform :osx, '11.0'/" macos/Podfile
+            sed -i '' "s/^platform :osx.*/platform :osx, '11.0'/" macos/Podfile
+            if ! grep -q "^platform :osx" macos/Podfile; then
+              printf "platform :osx, '11.0'\n%s\n" "$(cat macos/Podfile)" > macos/Podfile
+            fi
+          fi
+          for ENTITLEMENT in macos/Runner/Release.entitlements macos/Runner/DebugProfile.entitlements; do
+            if [ -f "$ENTITLEMENT" ]; then
+              /usr/libexec/PlistBuddy -c "Set :com.apple.security.network.client true" "$ENTITLEMENT" 2>/dev/null || \
+                /usr/libexec/PlistBuddy -c "Add :com.apple.security.network.client bool true" "$ENTITLEMENT"
+              /usr/libexec/PlistBuddy -c "Set :com.apple.security.files.user-selected.read-write true" "$ENTITLEMENT" 2>/dev/null || \
+                /usr/libexec/PlistBuddy -c "Add :com.apple.security.files.user-selected.read-write bool true" "$ENTITLEMENT"
+            fi
+          done
       - name: Install CocoaPods dependencies
         script: |
           cd macos && pod install --repo-update
@@ -67,6 +87,29 @@ workflows:
       - name: Get Flutter packages
         script: |
           flutter pub get
+      - name: Configure iOS Podfile and Info.plist
+        script: |
+          if [ ! -f "ios/Podfile" ]; then
+            flutter build ios --config-only --no-codesign || true
+          fi
+          if [ -f "ios/Podfile" ]; then
+            sed -i '' "s/^# *platform :ios.*/platform :ios, '13.0'/" ios/Podfile
+            sed -i '' "s/^platform :ios.*/platform :ios, '13.0'/" ios/Podfile
+            if ! grep -q "^platform :ios" ios/Podfile; then
+              printf "platform :ios, '13.0'\n%s\n" "$(cat ios/Podfile)" > ios/Podfile
+            fi
+          fi
+          PLIST="ios/Runner/Info.plist"
+          if [ -f "$PLIST" ]; then
+            /usr/libexec/PlistBuddy -c "Set :NSCameraUsageDescription 'Camera access is required to scan and upload student documents.'" "$PLIST" 2>/dev/null || \
+              /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'Camera access is required to scan and upload student documents.'" "$PLIST"
+            /usr/libexec/PlistBuddy -c "Set :NSPhotoLibraryUsageDescription 'Photo library access is required to select and attach student documents.'" "$PLIST" 2>/dev/null || \
+              /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryUsageDescription string 'Photo library access is required to select and attach student documents.'" "$PLIST"
+            /usr/libexec/PlistBuddy -c "Set :NSFaceIDUsageDescription 'Face ID is used to securely authenticate your TIS RMS account.'" "$PLIST" 2>/dev/null || \
+              /usr/libexec/PlistBuddy -c "Add :NSFaceIDUsageDescription string 'Face ID is used to securely authenticate your TIS RMS account.'" "$PLIST"
+            /usr/libexec/PlistBuddy -c "Set :NSLocalNetworkUsageDescription 'Local network access is required to discover and connect to the TIS RMS server on your LAN.'" "$PLIST" 2>/dev/null || \
+              /usr/libexec/PlistBuddy -c "Add :NSLocalNetworkUsageDescription string 'Local network access is required to discover and connect to the TIS RMS server on your LAN.'" "$PLIST"
+          fi
       - name: Install CocoaPods dependencies
         script: |
           cd ios && pod install --repo-update

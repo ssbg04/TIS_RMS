@@ -3,11 +3,10 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:google_mlkit_document_scanner/google_mlkit_document_scanner.dart';
 import 'package:desktop_drop/desktop_drop.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_sizes.dart';
-import 'package:flutter/services.dart';
+import '../../../core/utils/document_scanner_helper.dart';
 
 class DocumentSourcePicker extends StatefulWidget {
   // Callbacks to pass data back to whatever screen is using this widget
@@ -68,23 +67,10 @@ class _DocumentSourcePickerState extends State<DocumentSourcePicker> {
   }
 
   Future<void> _takePhoto() async {
-    if (!Platform.isAndroid && !Platform.isIOS) return;
+    if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) return;
     try {
-      final scanner = DocumentScanner(
-        options: DocumentScannerOptions(
-          documentFormats: const {DocumentFormat.jpeg},
-          mode: ScannerMode.full, // Allows edge detection, cropping, filters
-          isGalleryImport:
-              false, // Prevents importing from gallery since we have a separate button for that
-          pageLimit: 1, // Only one document per upload field
-        ),
-      );
-
-      final result = await scanner.scanDocument();
-      scanner.close();
-
-      final images = result.images;
-      if (images != null && images.isNotEmpty) {
+      final images = await scanDocumentsWithCamera(maxPages: 1);
+      if (images.isNotEmpty) {
         final file = File(images.first);
         final bytes = _safeFileSize(file);
         final size = (bytes / (1024 * 1024)).toStringAsFixed(2);
@@ -94,26 +80,16 @@ class _DocumentSourcePickerState extends State<DocumentSourcePicker> {
         widget.onFileSelected(file, name, '$size MB');
       }
     } catch (e) {
-      if (e is PlatformException) {
-        final msg = e.message?.toLowerCase() ?? '';
-        final code = e.code.toLowerCase();
-        final details = e.details?.toString().toLowerCase() ?? '';
-        if (msg.contains('cancel') || code.contains('cancel') || details.contains('cancel') || msg.contains('operation cancelled')) {
-          return;
-        }
-      }
-      final str = e.toString().toLowerCase();
-      if (str.contains('operation cancelled') || str.contains('cancelled') || str.contains('canceled')) {
-        return;
-      }
       widget.onError?.call('Failed to scan document: $e');
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final isMobile = Platform.isAndroid || Platform.isIOS;
-    final isWindows = defaultTargetPlatform == TargetPlatform.windows;
+    final isMobile = !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+    final isDesktopDropSupported =
+        defaultTargetPlatform == TargetPlatform.windows ||
+        defaultTargetPlatform == TargetPlatform.macOS;
     final allowed =
         widget.allowedExtensions ??
         ['pdf', 'jpg', 'png', 'jpeg', 'doc', 'docx', 'xls', 'xlsx', 'csv'];
@@ -164,7 +140,7 @@ class _DocumentSourcePickerState extends State<DocumentSourcePicker> {
               Text(
                 _isDragOver
                     ? 'Drop File Here'
-                    : (isWindows
+                    : (isDesktopDropSupported
                         ? 'Select Document or Drag & Drop'
                         : 'Select Document Source'),
                 textAlign: TextAlign.center,
@@ -249,7 +225,7 @@ class _DocumentSourcePickerState extends State<DocumentSourcePicker> {
           ),
         );
 
-        if (isWindows) {
+        if (isDesktopDropSupported) {
           content = DropTarget(
             onDragEntered: (details) {
               _dragResetTimer?.cancel();

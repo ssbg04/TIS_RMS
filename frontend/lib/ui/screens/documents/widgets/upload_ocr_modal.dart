@@ -8,7 +8,9 @@ import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter/services.dart';
-import 'package:google_mlkit_document_scanner/google_mlkit_document_scanner.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:pdf/widgets.dart' as pw;
+import '../../../../core/utils/document_scanner_helper.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_sizes.dart';
 import '../../../../core/network/api_constants.dart';
@@ -717,31 +719,45 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
     );
   }
 
-  Future<void> _scanDocument() async {
-    if (!Platform.isAndroid && !Platform.isIOS) return;
-    try {
-      final scanner = DocumentScanner(
-        options: DocumentScannerOptions(
-          documentFormats: const {
-            DocumentFormat.pdf,
-            DocumentFormat.jpeg,
-          },
-          mode: ScannerMode.full,
-          isGalleryImport: true,
-          pageLimit: 20,
+  Future<File?> _buildPdfFromScannedImages(
+    List<String> imagePaths,
+    String fileName,
+  ) async {
+    final pdf = pw.Document();
+    var pagesAdded = 0;
+    for (final path in imagePaths) {
+      final file = File(path);
+      if (!file.existsSync()) continue;
+      final bytes = await file.readAsBytes();
+      final image = pw.MemoryImage(bytes);
+      pdf.addPage(
+        pw.Page(
+          margin: pw.EdgeInsets.zero,
+          build: (_) => pw.Center(
+            child: pw.Image(image, fit: pw.BoxFit.contain),
+          ),
         ),
       );
+      pagesAdded++;
+    }
+    if (pagesAdded == 0) return null;
+    final tempDir = await getTemporaryDirectory();
+    final outFile = File('${tempDir.path}${Platform.pathSeparator}$fileName');
+    await outFile.writeAsBytes(await pdf.save());
+    return outFile;
+  }
 
-      final result = await scanner.scanDocument();
-      scanner.close();
+  Future<void> _scanDocument() async {
+    if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) return;
+    try {
+      final images = await scanDocumentsWithCamera(
+        maxPages: 20,
+        isGalleryImportAllowed: true,
+      );
 
-      final hasPdf = result.pdf != null;
-      final hasImages = result.images != null && result.images!.isNotEmpty;
+      if (images.isEmpty) return;
 
-      if (!hasPdf && !hasImages) return;
-
-      final pageCount = result.images?.length ??
-          (result.pdf != null ? result.pdf!.pageCount : 1);
+      final pageCount = images.length;
 
       if (!mounted) return;
 
@@ -752,14 +768,15 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
           ref.read(documentRequirementsProvider).value ?? [];
       final timestamp = DateTime.now().millisecondsSinceEpoch;
 
-      if (format == ScannedSaveFormat.pdf && hasPdf) {
-        final file = File(result.pdf!.uri);
+      if (format == ScannedSaveFormat.pdf) {
+        final name = 'Scanned_Doc_$timestamp.pdf';
+        final file = await _buildPdfFromScannedImages(images, name);
+        if (file == null) return;
         final len = _safeFileSize(file);
         final sizeKb = (len / 1024).toStringAsFixed(1);
         final sizeLabel = len > 1048576
             ? '${(len / 1048576).toStringAsFixed(1)} MB'
             : '$sizeKb KB';
-        final name = 'Scanned_Doc_$timestamp.pdf';
 
         final entry = _UploadEntry(
           file: file,
@@ -768,10 +785,10 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
         );
         _applyAutoDetect(entry, requirements);
         _enqueueEntries([entry]);
-      } else if (hasImages) {
+      } else {
         final newEntries = <_UploadEntry>[];
-        for (int i = 0; i < result.images!.length; i++) {
-          final imagePath = result.images![i];
+        for (int i = 0; i < images.length; i++) {
+          final imagePath = images[i];
           final file = File(imagePath);
           if (!file.existsSync()) continue;
           final len = _safeFileSize(file);
@@ -779,8 +796,7 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
           final sizeLabel = len > 1048576
               ? '${(len / 1048576).toStringAsFixed(1)} MB'
               : '$sizeKb KB';
-          final pageSuffix =
-              result.images!.length > 1 ? '_page${i + 1}' : '';
+          final pageSuffix = images.length > 1 ? '_page${i + 1}' : '';
           final name = 'Scanned_Doc_$timestamp$pageSuffix.jpg';
 
           final entry = _UploadEntry(
@@ -797,23 +813,6 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
         }
       }
     } catch (e) {
-      if (e is PlatformException) {
-        final msg = e.message?.toLowerCase() ?? '';
-        final code = e.code.toLowerCase();
-        final details = e.details?.toString().toLowerCase() ?? '';
-        if (msg.contains('cancel') ||
-            code.contains('cancel') ||
-            details.contains('cancel') ||
-            msg.contains('operation cancelled')) {
-          return;
-        }
-      }
-      final str = e.toString().toLowerCase();
-      if (str.contains('operation cancelled') ||
-          str.contains('cancelled') ||
-          str.contains('canceled')) {
-        return;
-      }
       if (mounted) {
         showErrorDialog(
           context,

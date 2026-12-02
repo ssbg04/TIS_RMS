@@ -35,7 +35,9 @@ class HeartbeatService {
 
   String get _platformName {
     if (Platform.isWindows) return 'windows';
+    if (Platform.isMacOS) return 'macos';
     if (Platform.isAndroid) return 'android';
+    if (Platform.isIOS) return 'ios';
     return 'other';
   }
 

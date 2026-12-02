@@ -34,11 +34,11 @@ void setAdaptiveSideSheetWidth(BuildContext context, double? width) {
   scope?.setWidth(width);
 }
 
-/// Returns true when running on Windows desktop with enough width (>= 760px)
-/// to present an Option A Floating Right-Side Inspector Panel instead of
-/// a centered modal or mobile bottom sheet.
+/// Returns true when running on Windows or macOS desktop with enough width
+/// (>= 760px) to present an Option A Floating Right-Side Inspector Panel
+/// instead of a centered modal or mobile bottom sheet.
 bool useWindowsRightSideSheet(BuildContext context) {
-  if (kIsWeb || !Platform.isWindows) return false;
+  if (kIsWeb || !(Platform.isWindows || Platform.isMacOS)) return false;
   return MediaQuery.sizeOf(context).width >= 760;
 }
 
