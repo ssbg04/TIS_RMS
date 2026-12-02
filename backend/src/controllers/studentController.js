@@ -818,7 +818,52 @@ exports.updateStudent = (req, res) => {
             }
         })();
 
-        logActivity(req.user?.id, 'UPDATE', 'student', id, `Updated student ${firstName.trim()} ${lastName.trim()} (LRN: ${lrn.trim()})`);
+        const formatFullName = (f, m, l, ext) =>
+            [f, m, l, ext].map(v => (v || '').trim()).filter(Boolean).join(' ');
+
+        const changes = [];
+        const oldLrn = (existing.lrn || '').trim();
+        const newLrn = lrn.trim();
+        if (oldLrn !== newLrn) {
+            changes.push(`LRN: ${oldLrn || 'None'} → ${newLrn}`);
+        }
+
+        const oldName = formatFullName(existing.first_name, existing.middle_name, existing.last_name, existing.extension);
+        const newName = formatFullName(firstName, middleName, lastName, extension);
+        if (oldName !== newName) {
+            changes.push(`Name: ${oldName} → ${newName}`);
+        }
+
+        const oldSex = (existing.sex || '').trim() || 'Not set';
+        const newSex = (sex || '').trim() || 'Not set';
+        if (oldSex !== newSex) {
+            changes.push(`Sex: ${oldSex} → ${newSex}`);
+        }
+
+        const oldStatus = existing.status || 'Enrolled';
+        const effectiveNewStatus = status || 'Enrolled';
+        if (oldStatus !== effectiveNewStatus) {
+            changes.push(`Status: ${oldStatus} → ${effectiveNewStatus}`);
+        }
+
+        const oldDob = normalizeBirthDate(existing.birth_date) || 'Not set';
+        const newDob = birthDate || 'Not set';
+        if (oldDob !== newDob) {
+            changes.push(`Date of Birth: ${oldDob} → ${newDob}`);
+        }
+
+        const old4ps = existing.is_4ps ? 'Yes' : 'No';
+        const new4ps = is4ps ? 'Yes' : 'No';
+        if (old4ps !== new4ps) {
+            changes.push(`4Ps Beneficiary: ${old4ps} → ${new4ps}`);
+        }
+
+        const studentHeader = `${lastName.trim()}, ${firstName.trim()} (LRN: ${newLrn})`;
+        const updateLogDesc = changes.length > 0
+            ? `Updated student ${studentHeader}:\n${changes.map(c => `• ${c}`).join('\n')}`
+            : `Updated student ${studentHeader}`;
+
+        logActivity(req.user?.id, 'UPDATE', 'student', id, updateLogDesc);
         createNotification(null, 'Student Updated', `Student ${firstName} ${lastName} (LRN: ${lrn.trim()}) record was updated.`, 'student', 'student', id);
         emitStudentUpdated({ id, lrn: lrn.trim() });
         res.json({ message: 'Student updated successfully.' });
