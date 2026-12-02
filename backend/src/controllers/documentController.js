@@ -1133,32 +1133,40 @@ exports.bulkStatus = (req, res) => {
         return res.status(400).json({ message: 'Invalid status. Must be Completed or Archived.' });
     }
     try {
-        const updatedNames = [];
+        const updatedDocs = [];
         const updateStmt = db.prepare('UPDATE documents SET status = ? WHERE id = ?');
-        const getStmt = db.prepare('SELECT file_name FROM documents WHERE id = ?');
+        const getStmt = db.prepare(`
+            SELECT d.file_name, d.student_id, s.first_name, s.last_name, s.lrn
+            FROM documents d
+            LEFT JOIN students s ON d.student_id = s.id
+            WHERE d.id = ?
+        `);
 
         const transaction = db.transaction(() => {
             for (const id of ids) {
                 const doc = getStmt.get(id);
                 if (doc) {
                     updateStmt.run(status, id);
-                    updatedNames.push(doc.file_name);
+                    updatedDocs.push(doc);
                 }
             }
         });
 
         transaction();
 
-        if (updatedNames.length > 0) {
-            const actionLabel = status === 'Archived' ? 'Bulk archived' : `Bulk updated status to "${status}" for`;
-            const listText = updatedNames.map(n => `• ${n}`).join('\n');
-            const desc = updatedNames.length > 1
-                ? `${actionLabel} ${updatedNames.length} documents:\n${listText}`
-                : `${status === 'Archived' ? 'Archived' : `Updated status to "${status}" for`} 1 document: "${updatedNames[0]}"`;
+        if (updatedDocs.length > 0) {
+            const desc = status === 'Archived'
+                ? formatRecycleBinBulkLog('Archived', 'Bulk archived', '', updatedDocs)
+                : formatRecycleBinBulkLog(
+                    `Updated status to "${status}"`,
+                    `Bulk updated status to "${status}" for`,
+                    '',
+                    updatedDocs
+                );
             logActivity(req.user?.id, 'UPDATE', 'document', null, desc);
         }
 
-        res.json({ message: `Successfully updated status of ${updatedNames.length} documents` });
+        res.json({ message: `Successfully updated status of ${updatedDocs.length} documents` });
     } catch (error) {
         console.error('bulkStatus error:', error);
         res.status(500).json({ message: 'Failed to bulk update status', error: error.message });
