@@ -1,0 +1,117 @@
+name: Build macOS App
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_name:
+        description: 'Optional version name (defaults to pubspec.yaml)'
+        required: false
+        default: ''
+        type: string
+  push:
+    branches:
+      - apple-ios-macos
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/build-macos.yml'
+
+concurrency:
+  group: build-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-macos:
+    name: Build macOS Release (.dmg & .zip)
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.44.8'
+          channel: stable
+          cache: true
+
+      - name: Ensure macOS Platform & Configure Entitlements
+        working-directory: frontend
+        run: |
+          set -e
+          if [ ! -d "macos" ]; then
+            flutter create --platforms=macos --org com.tisrms --project-name frontend .
+          fi
+
+          flutter config --enable-macos-desktop
+          flutter pub get
+
+          if [ ! -f "macos/Podfile" ]; then
+            flutter build macos --config-only || true
+          fi
+
+          if [ -f "macos/Podfile" ]; then
+            sed -i '' "s/^# *platform :osx.*/platform :osx, '11.0'/" macos/Podfile
+            sed -i '' "s/^platform :osx.*/platform :osx, '11.0'/" macos/Podfile
+            if ! grep -q "^platform :osx" macos/Podfile; then
+              printf "platform :osx, '11.0'\n%s\n" "$(cat macos/Podfile)" > macos/Podfile
+            fi
+          fi
+
+          for ENTITLEMENT in macos/Runner/Release.entitlements macos/Runner/DebugProfile.entitlements; do
+            if [ -f "$ENTITLEMENT" ]; then
+              /usr/libexec/PlistBuddy -c "Set :com.apple.security.network.client true" "$ENTITLEMENT" 2>/dev/null || \
+                /usr/libexec/PlistBuddy -c "Add :com.apple.security.network.client bool true" "$ENTITLEMENT"
+              /usr/libexec/PlistBuddy -c "Set :com.apple.security.files.user-selected.read-write true" "$ENTITLEMENT" 2>/dev/null || \
+                /usr/libexec/PlistBuddy -c "Add :com.apple.security.files.user-selected.read-write bool true" "$ENTITLEMENT"
+            fi
+          done
+
+      - name: Cache CocoaPods
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/CocoaPods
+            frontend/macos/Pods
+          key: ${{ runner.os }}-macos-pods-${{ hashFiles('frontend/pubspec.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-macos-pods-
+
+      - name: Install CocoaPods Dependencies
+        working-directory: frontend/macos
+        run: |
+          pod install || pod install --repo-update
+
+      - name: Build macOS Release
+        working-directory: frontend
+        run: |
+          set -e
+          BUILD_NAME="${{ github.event.inputs.build_name }}"
+          if [ -n "$BUILD_NAME" ]; then
+            flutter build macos --release --build-name="$BUILD_NAME" --build-number="${{ github.run_number }}"
+          else
+            flutter build macos --release --build-number="${{ github.run_number }}"
+          fi
+
+      - name: Package macOS (.zip & .dmg)
+        working-directory: frontend
+        run: |
+          set -e
+          APP_PATH=$(find build/macos/Build/Products/Release -maxdepth 1 -name "*.app" | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            echo "No .app bundle found in build/macos/Build/Products/Release"
+            exit 1
+          fi
+          echo "Found app: $APP_PATH"
+          mkdir -p ../installers/macos
+          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" ../installers/macos/TIS_RMS_macOS.zip
+          hdiutil create -volname "TIS RMS" -srcfolder "$APP_PATH" -ov -format UDZO ../installers/macos/TIS_RMS_macOS.dmg
+
+      - name: Upload macOS Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-app
+          path: installers/macos/TIS_RMS_macOS.*
+          if-no-files-found: error
