@@ -580,20 +580,22 @@ class _AddStudentModalState extends ConsumerState<AddStudentModal> {
   // ----------------------------------------------------------------
   Widget _buildOcrStep() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    if (_isLoading) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: AppSizes.p12),
-        child: OcrScanningAnimation(
-          title: 'Scanning Student Document',
-          subtitle: 'Automatically extracting student profile and enrollment records',
-          fileName: _ocrScannedFile != null ? _scannedFileName : null,
-        ),
-      );
-    }
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
+    final Widget content = _isLoading
+        ? Padding(
+            key: const ValueKey('ocr-scanning'),
+            padding: const EdgeInsets.symmetric(vertical: AppSizes.p12),
+            child: OcrScanningAnimation(
+              title: 'Scanning Student Document',
+              subtitle:
+                  'Automatically extracting student profile and enrollment records',
+              fileName: _ocrScannedFile != null ? _scannedFileName : null,
+            ),
+          )
+        : Column(
+            key: const ValueKey('ocr-dropzone'),
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
         if (_errorMessage != null) ...[
           ErrorBanner(message: _errorMessage!),
           const SizedBox(height: AppSizes.p12),
@@ -782,6 +784,20 @@ class _AddStudentModalState extends ConsumerState<AddStudentModal> {
           ),
         ),
       ],
+    );
+
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 300),
+      switchInCurve: Curves.easeInOut,
+      switchOutCurve: Curves.easeInOut,
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: ScaleTransition(
+          scale: Tween<double>(begin: 0.98, end: 1.0).animate(animation),
+          child: child,
+        ),
+      ),
+      child: content,
     );
   }
 
@@ -1732,7 +1748,25 @@ class _AddStudentModalState extends ConsumerState<AddStudentModal> {
                     horizontal: horizontalPadding,
                     vertical: isOcrStep ? 16 : 20,
                   ),
-                  child: stepContent,
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 280),
+                    switchInCurve: Curves.easeInOut,
+                    switchOutCurve: Curves.easeInOut,
+                    transitionBuilder: (child, animation) => FadeTransition(
+                      opacity: animation,
+                      child: SlideTransition(
+                        position: Tween<Offset>(
+                          begin: const Offset(0.03, 0),
+                          end: Offset.zero,
+                        ).animate(animation),
+                        child: child,
+                      ),
+                    ),
+                    child: KeyedSubtree(
+                      key: ValueKey('add-student-step-$_currentStep'),
+                      child: stepContent,
+                    ),
+                  ),
                 ),
               ),
               Builder(
@@ -2413,7 +2447,8 @@ class _LabeledStepper extends StatelessWidget {
             final isDone = currentStep > lineStepIndex;
             return Expanded(
               child: AnimatedContainer(
-                duration: const Duration(milliseconds: 220),
+                duration: const Duration(milliseconds: 260),
+                curve: Curves.easeInOut,
                 height: 2,
                 margin: const EdgeInsets.symmetric(horizontal: 6),
                 decoration: BoxDecoration(
@@ -2432,7 +2467,8 @@ class _LabeledStepper extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               AnimatedContainer(
-                duration: const Duration(milliseconds: 220),
+                duration: const Duration(milliseconds: 260),
+                curve: Curves.easeInOut,
                 width: 22,
                 height: 22,
                 decoration: BoxDecoration(
@@ -2448,24 +2484,36 @@ class _LabeledStepper extends StatelessWidget {
                   ),
                 ),
                 alignment: Alignment.center,
-                child: isCompleted
-                    ? const Icon(
-                        Icons.check_rounded,
-                        size: 13,
-                        color: Colors.white,
-                      )
-                    : Text(
-                        '${stepIdx + 1}',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: isActive ? Colors.white : mutedText,
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 220),
+                  switchInCurve: Curves.easeInOut,
+                  switchOutCurve: Curves.easeInOut,
+                  transitionBuilder: (child, anim) => ScaleTransition(
+                    scale: anim,
+                    child: FadeTransition(opacity: anim, child: child),
+                  ),
+                  child: isCompleted
+                      ? const Icon(
+                          Icons.check_rounded,
+                          key: ValueKey('step-check'),
+                          size: 13,
+                          color: Colors.white,
+                        )
+                      : Text(
+                          '${stepIdx + 1}',
+                          key: ValueKey('step-num-$stepIdx'),
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: isActive ? Colors.white : mutedText,
+                          ),
                         ),
-                      ),
+                ),
               ),
               const SizedBox(width: 6),
-              Text(
-                _labels[stepIdx],
+              AnimatedDefaultTextStyle(
+                duration: const Duration(milliseconds: 240),
+                curve: Curves.easeInOut,
                 style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: isActive
@@ -2475,6 +2523,7 @@ class _LabeledStepper extends StatelessWidget {
                       ? activeText
                       : (isCompleted ? AppColors.primaryGreen : mutedText),
                 ),
+                child: Text(_labels[stepIdx]),
               ),
             ],
           );
