@@ -2156,106 +2156,198 @@ class _AcademicStructureTabState extends ConsumerState<_AcademicStructureTab>
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   if (constraints.maxWidth < 560) {
+                    const unassignedAccent = Color(0xFFD97706);
+                    final isUnassignedActive = widget.unassignedOnly;
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Row(
                           children: [
                             Expanded(child: yearDropdown),
-                            const SizedBox(width: 8),
+                            const SizedBox(width: 6),
                             SizedBox(
-                              height: 42,
-                              child: OutlinedButton.icon(
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: AppColors.primaryGreen,
-                                  side: const BorderSide(color: AppColors.primaryGreen),
-                                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                              height: 40,
+                              width: 40,
+                              child: PopupMenuButton<String>(
+                                tooltip: 'More actions',
+                                padding: EdgeInsets.zero,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                onSelected: (action) {
+                                  if (action == 'years') {
+                                    AcademicYearsOverviewModal.show(context);
+                                  } else if (action == 'import') {
+                                    BulkAcademicImportModal.show(context);
+                                  }
+                                },
+                                itemBuilder: (_) => const [
+                                  PopupMenuItem(
+                                    value: 'years',
+                                    child: Row(
+                                      children: [
+                                        Icon(
+                                          Icons.date_range,
+                                          size: 18,
+                                          color: AppColors.primaryGreen,
+                                        ),
+                                        SizedBox(width: 10),
+                                        Text('Manage Academic Years'),
+                                      ],
+                                    ),
+                                  ),
+                                  PopupMenuItem(
+                                    value: 'import',
+                                    child: Row(
+                                      children: [
+                                        Icon(
+                                          Icons.upload_file,
+                                          size: 18,
+                                          color: AppColors.primaryGreen,
+                                        ),
+                                        SizedBox(width: 10),
+                                        Text('Bulk Import CSV'),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: isDark
+                                        ? AppColors.darkSurface2
+                                        : const Color(0xFFF8FAFC),
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                      color: isDark
+                                          ? AppColors.darkBorder
+                                          : const Color(0xFFCBD5E1),
+                                    ),
+                                  ),
+                                  child: Icon(
+                                    Icons.more_horiz_rounded,
+                                    size: 20,
+                                    color: isDark
+                                        ? AppColors.darkTextPrimary
+                                        : AppColors.textPrimary,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            SizedBox(
+                              height: 40,
+                              child: ElevatedButton.icon(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppColors.primaryGreen,
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                  ),
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(10),
                                   ),
                                 ),
-                                onPressed: () => AcademicYearsOverviewModal.show(context),
-                                icon: const Icon(Icons.date_range, size: 15),
+                                onPressed: () => showDialog(
+                                  context: context,
+                                  builder: (_) => SectionFormModal(
+                                    defaultAcademicYearId: safeFilterYearId,
+                                    defaultGradeLevel: _filterGradeLevel,
+                                  ),
+                                ),
+                                icon: const Icon(Icons.add, size: 17),
                                 label: const Text(
-                                  'Years',
-                                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                                  'Add',
+                                  maxLines: 1,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
                               ),
                             ),
                           ],
                         ),
                         const SizedBox(height: 8),
-                        SizedBox(
-                          height: 38,
-                          child: AppTextField(
-                            controller: _searchController,
-                            hintText: 'Search section or adviser...',
-                            prefixIcon: Icons.search,
-                            showClearButton: true,
-                            style: const TextStyle(fontSize: 13),
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 8,
-                            ),
-                            onChanged: (val) =>
-                                setState(() => _searchQuery = val.trim()),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
                         Row(
                           children: [
-                            _buildUnassignedToggleChip(
-                              unassignedCount: unassignedInScopeCount,
-                              isDark: isDark,
-                              height: 36,
-                              compact: true,
-                            ),
-                            const SizedBox(width: 6),
                             Expanded(
                               child: SizedBox(
-                                height: 36,
-                                child: OutlinedButton.icon(
-                                  style: OutlinedButton.styleFrom(
-                                    foregroundColor: AppColors.primaryGreen,
-                                    side: const BorderSide(color: AppColors.primaryGreen),
-                                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
+                                height: 38,
+                                child: AppTextField(
+                                  controller: _searchController,
+                                  hintText: 'Search section or adviser...',
+                                  prefixIcon: Icons.search,
+                                  showClearButton: true,
+                                  style: const TextStyle(fontSize: 13),
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 8,
                                   ),
-                                  onPressed: () => BulkAcademicImportModal.show(context),
-                                  icon: const Icon(Icons.upload_file, size: 15),
-                                  label: const Text(
-                                    'Import',
-                                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                                  ),
+                                  onChanged: (val) =>
+                                      setState(() => _searchQuery = val.trim()),
                                 ),
                               ),
                             ),
                             const SizedBox(width: 6),
-                            Expanded(
-                              child: SizedBox(
-                                height: 36,
-                                child: ElevatedButton.icon(
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: AppColors.primaryGreen,
-                                    foregroundColor: Colors.white,
-                                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(10),
+                            Tooltip(
+                              message: 'Filter unassigned sections',
+                              child: InkWell(
+                                onTap: widget.onToggleUnassignedOnly,
+                                borderRadius: BorderRadius.circular(10),
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 150),
+                                  height: 38,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: isUnassignedActive
+                                        ? unassignedAccent.withValues(
+                                            alpha: isDark ? 0.25 : 0.14,
+                                          )
+                                        : (isDark
+                                            ? AppColors.darkSurface2
+                                            : const Color(0xFFF8FAFC)),
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                      color: isUnassignedActive
+                                          ? unassignedAccent
+                                          : (isDark
+                                              ? AppColors.darkBorder
+                                              : const Color(0xFFCBD5E1)),
+                                      width: isUnassignedActive ? 1.5 : 1,
                                     ),
                                   ),
-                                  onPressed: () => showDialog(
-                                    context: context,
-                                    builder: (_) => SectionFormModal(
-                                      defaultAcademicYearId: safeFilterYearId,
-                                      defaultGradeLevel: _filterGradeLevel,
-                                    ),
-                                  ),
-                                  icon: const Icon(Icons.add, size: 17),
-                                  label: const Text(
-                                    'Add Section',
-                                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.warning_amber_rounded,
+                                        size: 15,
+                                        color: isUnassignedActive
+                                            ? (isDark
+                                                ? Colors.amber.shade300
+                                                : unassignedAccent)
+                                            : (isDark
+                                                ? AppColors.darkTextSecondary
+                                                : AppColors.textSecondary),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        '$unassignedInScopeCount',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                          color: isUnassignedActive
+                                              ? (isDark
+                                                  ? Colors.white
+                                                  : unassignedAccent)
+                                              : (isDark
+                                                  ? AppColors.darkTextSecondary
+                                                  : AppColors.textSecondary),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ),
