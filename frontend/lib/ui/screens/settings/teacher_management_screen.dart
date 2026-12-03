@@ -7,6 +7,7 @@ import '../../../core/constants/app_sizes.dart';
 import '../../shared/inputs/app_text_field.dart';
 import '../../shared/buttons/primary_button.dart';
 import '../../shared/widgets/app_error_state.dart';
+import '../../shared/widgets/app_guided_tour.dart';
 import '../../shared/widgets/user_avatar.dart';
 import '../../providers/users_provider.dart';
 import '../../providers/setup_provider.dart';
@@ -54,8 +55,81 @@ class _TeacherManagementModalState extends ConsumerState<TeacherManagementModal>
   Timer? _pollingTimer;
   bool _unassignedOnly = false;
 
+  // Interactive mini-tour target keys
+  final GlobalKey _tourUnassignedKpiKey = GlobalKey();
+  final GlobalKey _tourStructureTabKey = GlobalKey();
+  final GlobalKey _tourAdvisersTabKey = GlobalKey();
+  final GlobalKey _tourGraduationTabKey = GlobalKey();
+
   // Tab indices: 0=Academic Structure, 1=Teacher Advisers, 2=Graduation & Archiving
   static const int _tabCount = 3;
+
+  void _startAcademicTour({int? markUserId}) {
+    if (!mounted) return;
+    final steps = <TourStep>[
+      TourStep(
+        id: 'academic_unassigned_kpi',
+        title: 'Clickable Unassigned Filter',
+        description:
+            'Tap the orange Unassigned KPI card anytime to jump straight to sections missing an adviser.',
+        icon: Icons.warning_amber_rounded,
+        targetKey: _tourUnassignedKpiKey,
+      ),
+      TourStep(
+        id: 'academic_structure_tab',
+        title: 'Academic Structure',
+        description:
+            'Manage academic years, add sections, bulk import via CSV, and filter by grade level.',
+        icon: Icons.account_tree_outlined,
+        targetKey: _tourStructureTabKey,
+        onBeforeStep: () => _tabController.animateTo(0),
+      ),
+      TourStep(
+        id: 'academic_advisers_tab',
+        title: 'Teacher Advisers',
+        description:
+            'Assign multiple sections to teachers and toggle between Current Year Only and All Years.',
+        icon: Icons.badge_outlined,
+        targetKey: _tourAdvisersTabKey,
+        onBeforeStep: () => _tabController.animateTo(1),
+      ),
+      TourStep(
+        id: 'academic_graduation_tab',
+        title: 'Graduation & Archiving',
+        description:
+            'Promote or graduate Grade 10 & Grade 12 classes and archive end-of-year records.',
+        icon: Icons.school_outlined,
+        targetKey: _tourGraduationTabKey,
+        onBeforeStep: () => _tabController.animateTo(2),
+      ),
+    ];
+
+    GuidedTourService.start(
+      context,
+      steps: steps,
+      onComplete: () {
+        if (markUserId != null) {
+          GuidedTourService.markCompleted(
+            markUserId,
+            scope: 'academic_management',
+          );
+        }
+      },
+    );
+  }
+
+  Future<void> _maybeAutoStartTour() async {
+    await Future.delayed(const Duration(milliseconds: 700));
+    if (!mounted || GuidedTourService.isRunning) return;
+    final user = ref.read(authProvider).value;
+    if (user == null) return;
+    final shouldStart = await GuidedTourService.shouldAutoStart(
+      user.id,
+      scope: 'academic_management',
+    );
+    if (!mounted || !shouldStart || GuidedTourService.isRunning) return;
+    _startAcademicTour(markUserId: user.id);
+  }
 
   void _onUnassignedKpiTap() {
     setState(() {
@@ -80,6 +154,7 @@ class _TeacherManagementModalState extends ConsumerState<TeacherManagementModal>
     // Initial fetch
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _refreshData();
+      _maybeAutoStartTour();
     });
 
     // Polling every 5 seconds
@@ -100,6 +175,7 @@ class _TeacherManagementModalState extends ConsumerState<TeacherManagementModal>
 
   @override
   void dispose() {
+    GuidedTourService.dismiss();
     _pollingTimer?.cancel();
     _tabController.dispose();
     super.dispose();
@@ -187,6 +263,11 @@ class _TeacherManagementModalState extends ConsumerState<TeacherManagementModal>
           ),
         ),
         actions: [
+          GuidedTourHelpButton(
+            onPressed: () => _startAcademicTour(),
+            color: Colors.white,
+            tooltip: 'Academic Management Guide',
+          ),
           IconButton(
             icon: const Icon(Icons.refresh_rounded, color: Colors.white),
             tooltip: 'Refresh',
@@ -249,17 +330,20 @@ class _TeacherManagementModalState extends ConsumerState<TeacherManagementModal>
             ),
             const SizedBox(width: 8),
             Expanded(
-              child: _compactKpiPill(
-                label: 'Unassigned',
-                value: '$unassignedSections',
-                icon: Icons.warning_amber_rounded,
-                color: (unassignedSections > 0 || _unassignedOnly)
-                    ? const Color(0xFFD97706)
-                    : Colors.grey,
-                isDark: isDark,
-                isAlert: unassignedSections > 0,
-                isActive: _unassignedOnly,
-                onTap: _onUnassignedKpiTap,
+              child: KeyedSubtree(
+                key: _tourUnassignedKpiKey,
+                child: _compactKpiPill(
+                  label: 'Unassigned',
+                  value: '$unassignedSections',
+                  icon: Icons.warning_amber_rounded,
+                  color: (unassignedSections > 0 || _unassignedOnly)
+                      ? const Color(0xFFD97706)
+                      : Colors.grey,
+                  isDark: isDark,
+                  isAlert: unassignedSections > 0,
+                  isActive: _unassignedOnly,
+                  onTap: _onUnassignedKpiTap,
+                ),
               ),
             ),
           ],
@@ -306,18 +390,21 @@ class _TeacherManagementModalState extends ConsumerState<TeacherManagementModal>
           ),
           const SizedBox(width: 12),
           Expanded(
-            child: _kpiCard(
-              label: 'Unassigned',
-              value: '$unassignedSections',
-              icon: Icons.warning_amber_rounded,
-              iconColor: unassignedAccent,
-              bgColor: (unassignedSections > 0 || _unassignedOnly)
-                  ? const Color(0xFFD97706).withValues(alpha: isDark ? 0.2 : 0.14)
-                  : (isDark ? AppColors.darkSurface2 : const Color(0xFFF1F3F5)),
-              isDark: isDark,
-              isAlert: unassignedSections > 0,
-              isActive: _unassignedOnly,
-              onTap: _onUnassignedKpiTap,
+            child: KeyedSubtree(
+              key: _tourUnassignedKpiKey,
+              child: _kpiCard(
+                label: 'Unassigned',
+                value: '$unassignedSections',
+                icon: Icons.warning_amber_rounded,
+                iconColor: unassignedAccent,
+                bgColor: (unassignedSections > 0 || _unassignedOnly)
+                    ? const Color(0xFFD97706).withValues(alpha: isDark ? 0.2 : 0.14)
+                    : (isDark ? AppColors.darkSurface2 : const Color(0xFFF1F3F5)),
+                isDark: isDark,
+                isAlert: unassignedSections > 0,
+                isActive: _unassignedOnly,
+                onTap: _onUnassignedKpiTap,
+              ),
             ),
           ),
           const SizedBox(width: 12),
@@ -565,6 +652,7 @@ class _TeacherManagementModalState extends ConsumerState<TeacherManagementModal>
           ),
           tabs: [
             Tab(
+              key: _tourStructureTabKey,
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Row(
@@ -579,6 +667,7 @@ class _TeacherManagementModalState extends ConsumerState<TeacherManagementModal>
               ),
             ),
             Tab(
+              key: _tourAdvisersTabKey,
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Row(
@@ -593,6 +682,7 @@ class _TeacherManagementModalState extends ConsumerState<TeacherManagementModal>
               ),
             ),
             Tab(
+              key: _tourGraduationTabKey,
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Row(

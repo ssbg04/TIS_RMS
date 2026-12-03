@@ -41,19 +41,31 @@ class GuidedTourService {
 
   static bool get isRunning => _activeEntry != null;
 
-  static Future<bool> shouldAutoStart(int userId) async {
+  static Future<bool> shouldAutoStart(
+    int userId, {
+    String scope = 'main',
+  }) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      return !(prefs.getBool('$_prefPrefix$userId') ?? false);
+      final key = scope == 'main'
+          ? '$_prefPrefix$userId'
+          : '$_prefPrefix${userId}_$scope';
+      return !(prefs.getBool(key) ?? false);
     } catch (_) {
       return false;
     }
   }
 
-  static Future<void> markCompleted(int userId) async {
+  static Future<void> markCompleted(
+    int userId, {
+    String scope = 'main',
+  }) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool('$_prefPrefix$userId', true);
+      final key = scope == 'main'
+          ? '$_prefPrefix$userId'
+          : '$_prefPrefix${userId}_$scope';
+      await prefs.setBool(key, true);
     } catch (_) {}
   }
 
@@ -548,4 +560,31 @@ class _SpotlightPainter extends CustomPainter {
   bool shouldRepaint(covariant _SpotlightPainter oldDelegate) =>
       oldDelegate.spotlightRect != spotlightRect ||
       oldDelegate.radius != radius;
+}
+
+/// Compact `?` button placed in screen headers/toolbars to replay that screen's mini-tour.
+class GuidedTourHelpButton extends StatelessWidget {
+  final VoidCallback onPressed;
+  final Color? color;
+  final String tooltip;
+
+  const GuidedTourHelpButton({
+    super.key,
+    required this.onPressed,
+    this.color,
+    this.tooltip = 'Screen Guide',
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final resolvedColor = color ??
+        (isDark ? AppColors.darkTextSecondary : AppColors.textSecondary);
+    return IconButton(
+      onPressed: onPressed,
+      tooltip: tooltip,
+      icon: Icon(Icons.help_outline_rounded, size: 20, color: resolvedColor),
+      visualDensity: VisualDensity.compact,
+    );
+  }
 }

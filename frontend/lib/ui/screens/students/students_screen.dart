@@ -19,6 +19,7 @@ import 'widgets/bulk_ocr_import_dialog.dart';
 import 'widgets/student_filter_dialog.dart';
 import 'widgets/student_bulk_actions.dart';
 import 'widgets/edit_enrollment_modal.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/setup_provider.dart';
 import '../../providers/navigation_provider.dart';
 import '../../providers/document_provider.dart';
@@ -32,6 +33,7 @@ import '../../shared/widgets/app_error_state.dart';
 import '../../shared/widgets/app_empty_state.dart';
 import '../../shared/widgets/app_skeleton_loader.dart';
 import '../../shared/widgets/adaptive_side_sheet.dart';
+import '../../shared/widgets/app_guided_tour.dart';
 import '../../shared/inputs/app_text_field.dart';
 
 class StudentsScreen extends ConsumerStatefulWidget {
@@ -61,6 +63,12 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
 
   final ScrollController _scrollController = ScrollController();
   int _lastTotalPages = 1;
+
+  // Interactive mini-tour targets
+  final GlobalKey _tourFiltersKey = GlobalKey();
+  final GlobalKey _tourAddStudentKey = GlobalKey();
+  final GlobalKey _tourBulkImportKey = GlobalKey();
+  final GlobalKey _tourListKey = GlobalKey();
 
   void _updateSelection(void Function() updateFn) {
     setState(updateFn);
@@ -145,10 +153,82 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
           }
 
           _applyViewTab(targetTab, clearSearch: targetSearch.isEmpty);
+          _maybeAutoStartTour();
         }
       });
       ref.read(tabBackRegistryProvider).register('Students', _handleTabBack);
+      _maybeAutoStartTour();
     });
+  }
+
+  void _maybeAutoStartTour() {
+    Future.delayed(const Duration(milliseconds: 800), () async {
+      if (!mounted ||
+          GuidedTourService.isRunning ||
+          ref.read(activeTabProvider) != 'Students') {
+        return;
+      }
+      final user = ref.read(authProvider).valueOrNull;
+      if (user == null) return;
+      final shouldStart = await GuidedTourService.shouldAutoStart(
+        user.id,
+        scope: 'students',
+      );
+      if (!mounted ||
+          GuidedTourService.isRunning ||
+          ref.read(activeTabProvider) != 'Students' ||
+          !shouldStart) {
+        return;
+      }
+      _startStudentsTour(markUserId: user.id);
+    });
+  }
+
+  void _startStudentsTour({int? markUserId}) {
+    if (!mounted) return;
+    GuidedTourService.start(
+      context,
+      steps: [
+        TourStep(
+          id: 'students_filters',
+          title: 'School Year & Search',
+          description:
+              'Filter students by School Year, Grade, Section, or search by 12-digit LRN / name.',
+          icon: Icons.filter_list_rounded,
+          targetKey: _tourFiltersKey,
+        ),
+        TourStep(
+          id: 'students_add',
+          title: 'Add Student + OCR Scan',
+          description:
+              'Add a student manually or scan an SF9/SF10 document to auto-fill LRN, personal info, and enrollment.',
+          icon: Icons.person_add_rounded,
+          targetKey: _tourAddStudentKey,
+        ),
+        TourStep(
+          id: 'students_bulk_import',
+          title: 'Bulk Import',
+          description:
+              'Enroll an entire class at once using CSV or multi-file OCR scanning.',
+          icon: Icons.group_add_outlined,
+          targetKey: _tourBulkImportKey,
+        ),
+        TourStep(
+          id: 'students_list',
+          title: 'Student Profiles & Checklists',
+          description:
+              'Click any student to view their Profile, document requirements checklist, and enrollment history.',
+          icon: Icons.badge_outlined,
+          targetKey: _tourListKey,
+          highlightPadding: const EdgeInsets.all(2),
+        ),
+      ],
+      onComplete: () {
+        if (markUserId != null) {
+          GuidedTourService.markCompleted(markUserId, scope: 'students');
+        }
+      },
+    );
   }
 
   bool _handleTabBack() {
@@ -1287,6 +1367,7 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
                           children: [
                             Positioned.fill(
                               child: Padding(
+                                key: _tourListKey,
                                 padding: EdgeInsets.symmetric(
                                   horizontal: isAndroid ? 16 : AppSizes.p24,
                                 ),
@@ -1388,6 +1469,7 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
     final actionButtons = <Widget>[
       if (widget.userRole != 'teacher')
         SizedBox(
+          key: _tourAddStudentKey,
           height: 36,
           child: ElevatedButton.icon(
             onPressed: () {
@@ -1424,6 +1506,7 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
         Tooltip(
           message: 'Bulk Import Students (OCR & CSV)',
           child: SizedBox(
+            key: _tourBulkImportKey,
             height: 36,
             child: OutlinedButton.icon(
               onPressed: _openBulkOcrImport,
@@ -1521,6 +1604,16 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
       ],
     ];
 
+    if (actionButtons.isNotEmpty) {
+      actionButtons.add(const SizedBox(width: 4));
+    }
+    actionButtons.add(
+      GuidedTourHelpButton(
+        onPressed: () => _startStudentsTour(),
+        tooltip: 'Students Guide',
+      ),
+    );
+
     if (isMobileOrAndroid) {
       return RepaintBoundary(
         child: Container(
@@ -1549,6 +1642,7 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
 
     return RepaintBoundary(
       child: Container(
+        key: _tourFiltersKey,
         margin: const EdgeInsets.symmetric(
           horizontal: AppSizes.p24,
           vertical: 8,
@@ -1818,6 +1912,7 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            key: _tourFiltersKey,
             children: [
               // Search text field
               Expanded(

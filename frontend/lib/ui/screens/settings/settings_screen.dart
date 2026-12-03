@@ -104,6 +104,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   final _emailCtrl = TextEditingController();
 
   final _profileFormKey = GlobalKey<FormState>();
+  final _tourProfileKey = GlobalKey();
+  final _tourSecurityKey = GlobalKey();
+  final _tourAdminToolsKey = GlobalKey();
+  bool _isCheckingSettingsTour = false;
 
   int? _lastUserId;
   bool _isProfileLoading = false;
@@ -149,6 +153,100 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     ref.invalidate(profileProvider);
   }
 
+  void _ensureTourTargetVisible(GlobalKey key) {
+    final ctx = key.currentContext;
+    if (ctx != null) {
+      Scrollable.ensureVisible(
+        ctx,
+        alignment: 0.3,
+        duration: Duration.zero,
+      );
+    }
+  }
+
+  void _startSettingsTour({int? markUserId}) {
+    if (!mounted) return;
+    final isAdmin = widget.userRole == 'admin';
+    final steps = <TourStep>[
+      TourStep(
+        id: 'settings_profile',
+        title: 'Profile & Avatar',
+        description:
+            'Update your details, upload & crop a custom profile picture, or choose from 12 free preset avatars.',
+        icon: Icons.person_outline_rounded,
+        targetKey: _tourProfileKey,
+        onBeforeStep: () => _ensureTourTargetVisible(_tourProfileKey),
+      ),
+      TourStep(
+        id: 'settings_security',
+        title: 'Account Security & Devices',
+        description:
+            'Set up 2FA, biometric sign-in, and instantly sign out any other logged-in device remotely.',
+        icon: Icons.security_rounded,
+        targetKey: _tourSecurityKey,
+        onBeforeStep: () => _ensureTourTargetVisible(_tourSecurityKey),
+      ),
+      if (isAdmin)
+        TourStep(
+          id: 'settings_admin_tools',
+          title: 'Requirements, Templates & Classes',
+          description:
+              'Customize mandatory JHS/SHS document requirements, official templates, and academic years/sections.',
+          icon: Icons.folder_copy_outlined,
+          targetKey: _tourAdminToolsKey,
+          onBeforeStep: () => _ensureTourTargetVisible(_tourAdminToolsKey),
+        )
+      else
+        TourStep(
+          id: 'settings_appearance_support',
+          title: 'Appearance & Support',
+          description:
+              'Switch Light/Dark themes, adjust preferences, or replay the Guided Tour anytime under About & Support.',
+          icon: Icons.palette_outlined,
+          targetKey: _tourAdminToolsKey,
+          onBeforeStep: () => _ensureTourTargetVisible(_tourAdminToolsKey),
+        ),
+    ];
+
+    GuidedTourService.start(
+      context,
+      steps: steps,
+      onComplete: () {
+        if (markUserId != null) {
+          GuidedTourService.markCompleted(markUserId, scope: 'settings');
+        }
+      },
+    );
+  }
+
+  Future<void> _maybeAutoStartSettingsTour() async {
+    if (_isCheckingSettingsTour) return;
+    _isCheckingSettingsTour = true;
+    try {
+      await Future.delayed(const Duration(milliseconds: 800));
+      if (!mounted ||
+          GuidedTourService.isRunning ||
+          ref.read(activeTabProvider) != 'Settings') {
+        return;
+      }
+      final user = ref.read(profileProvider).valueOrNull;
+      if (user == null) return;
+      final shouldStart = await GuidedTourService.shouldAutoStart(
+        user.id,
+        scope: 'settings',
+      );
+      if (!mounted ||
+          !shouldStart ||
+          GuidedTourService.isRunning ||
+          ref.read(activeTabProvider) != 'Settings') {
+        return;
+      }
+      _startSettingsTour(markUserId: user.id);
+    } finally {
+      _isCheckingSettingsTour = false;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -159,6 +257,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (!mounted) return;
       _onScroll();
       _refreshAllSettingsData();
+      _maybeAutoStartSettingsTour();
       _tabListener = ref.listenManual<String>(activeTabProvider, (
         previous,
         next,
@@ -185,7 +284,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             _lastUserId = null;
           }
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) _onScroll();
+            if (mounted) {
+              _onScroll();
+              _maybeAutoStartSettingsTour();
+            }
           });
         }
       });
@@ -590,7 +692,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   _emailCtrl.text = user.email ?? '';
                   setState(() => _lastUserId = user.id);
                   WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (mounted) _onScroll();
+                    if (mounted) {
+                      _onScroll();
+                      _maybeAutoStartSettingsTour();
+                    }
                   });
                 }
               });
@@ -774,12 +879,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           const SizedBox(height: 12),
           _buildSidebarGroupLabel('ACCOUNT', isDark),
           _buildSidebarNavItem(
+            key: _tourProfileKey,
             icon: Icons.person_outline_rounded,
             title: 'Profile Details',
             category: SettingsCategory.profile,
             isDark: isDark,
           ),
           _buildSidebarActionTile(
+            key: _tourSecurityKey,
             icon: Icons.security_rounded,
             title: 'Account Security',
             onTap: () {
@@ -816,6 +923,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               isDark: isDark,
             ),
             _buildSidebarActionTile(
+              key: _tourAdminToolsKey,
               icon: Icons.folder_copy_outlined,
               title: 'Document Requirements',
               onTap: () => RequirementsModal.open(context),
@@ -838,6 +946,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ],
           _buildSidebarGroupLabel('PREFERENCES & SYSTEM', isDark),
           _buildSidebarNavItem(
+            key: widget.userRole == 'admin' ? null : _tourAdminToolsKey,
             icon: Icons.palette_outlined,
             title: 'Appearance & Feedback',
             category: SettingsCategory.appearance,
@@ -877,6 +986,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Widget _buildSidebarNavItem({
+    Key? key,
     required IconData icon,
     required String title,
     required SettingsCategory category,
@@ -885,6 +995,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }) {
     final isSelected = _selectedCategory == category;
     return Material(
+      key: key,
       color: Colors.transparent,
       child: InkWell(
         borderRadius: BorderRadius.circular(10),
@@ -945,6 +1056,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Widget _buildSidebarActionTile({
+    Key? key,
     required IconData icon,
     required String title,
     String? subtitle,
@@ -952,6 +1064,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     required bool isDark,
   }) {
     return Material(
+      key: key,
       color: Colors.transparent,
       child: InkWell(
         borderRadius: BorderRadius.circular(10),
@@ -1022,12 +1135,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Widget _buildActiveDetail(UserModel user, bool isDark) {
+    final helpButton = GuidedTourHelpButton(
+      onPressed: () => _startSettingsTour(),
+      tooltip: 'Settings Guide',
+    );
     switch (_selectedCategory) {
       case SettingsCategory.profile:
         return _buildSectionCard(
           title: 'Profile Details',
           subtitle: 'Manage your personal details, credentials, and contact info.',
           icon: Icons.person_outline_rounded,
+          headerTrailing: helpButton,
           child: _buildProfileSection(user, isDark),
         );
       case SettingsCategory.autoEnroll:
@@ -1035,6 +1153,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           title: 'Student Enrollment Auto-Update',
           subtitle: 'Configure automated grade-level advancement from School Forms.',
           icon: Icons.autorenew_rounded,
+          headerTrailing: helpButton,
           child: _buildAutoEnrollSection(isDark),
         );
       case SettingsCategory.reminders:
@@ -1042,6 +1161,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           title: 'Remind Teachers',
           subtitle: 'Automated email dispatch for grading deadlines and missing documents.',
           icon: Icons.mark_email_read_outlined,
+          headerTrailing: helpButton,
           child: _buildTeacherRemindersSection(isDark),
         );
       case SettingsCategory.uploadQueue:
@@ -1049,6 +1169,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           title: 'Batch Upload & Queue Limit',
           subtitle: 'Configure max queued documents and worker concurrency for DepEd hardware.',
           icon: Icons.queue_outlined,
+          headerTrailing: helpButton,
           child: _buildUploadQueueSection(isDark),
         );
       case SettingsCategory.appearance:
@@ -1056,6 +1177,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           title: 'Appearance & Feedback',
           subtitle: 'Personalize themes, haptic feedback, and audio effects.',
           icon: Icons.palette_outlined,
+          headerTrailing: helpButton,
           child: _buildAppearanceSection(isDark),
         );
       case SettingsCategory.about:
@@ -1063,6 +1185,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           title: 'About, Support & System Information',
           subtitle: 'App version, diagnostics, documentation, and local storage cache.',
           icon: Icons.info_outline_rounded,
+          headerTrailing: helpButton,
           child: _buildAboutSection(isDark),
         );
     }
@@ -1074,12 +1197,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildMobileProfileCard(user, isDark),
+          Row(
+            children: [
+              _buildSidebarGroupLabel('ACCOUNT', isDark),
+              const Spacer(),
+              GuidedTourHelpButton(
+                onPressed: () => _startSettingsTour(),
+                tooltip: 'Settings Guide',
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          _buildMobileProfileCard(user, isDark, key: _tourProfileKey),
           const SizedBox(height: 20),
           _buildSidebarGroupLabel('ACCOUNT SECURITY', isDark),
           const SizedBox(height: 6),
           _buildMobileGroupedCard([
             _buildMobileTile(
+              key: _tourSecurityKey,
               icon: Icons.security_rounded,
               title: 'Account Security',
               subtitle: '2FA, session timeouts & password security',
@@ -1102,6 +1237,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             const SizedBox(height: 6),
             _buildMobileGroupedCard([
               _buildMobileTile(
+                key: _tourAdminToolsKey,
                 icon: Icons.folder_copy_outlined,
                 title: 'Document Requirements',
                 subtitle: 'Configure JHS & SHS requirements',
@@ -1158,6 +1294,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           const SizedBox(height: 6),
           _buildMobileGroupedCard([
             _buildMobileTile(
+              key: widget.userRole == 'admin' ? null : _tourAdminToolsKey,
               icon: Icons.palette_outlined,
               title: 'Appearance & Feedback',
               subtitle: 'Themes, sound effects & haptics',
@@ -1198,8 +1335,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  Widget _buildMobileProfileCard(UserModel user, bool isDark) {
+  Widget _buildMobileProfileCard(UserModel user, bool isDark, {Key? key}) {
     return Material(
+      key: key,
       color: Colors.transparent,
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
@@ -1310,6 +1448,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Widget _buildMobileTile({
+    Key? key,
     required IconData icon,
     required String title,
     required String subtitle,
@@ -1318,6 +1457,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     Widget? trailing,
   }) {
     return Material(
+      key: key,
       color: Colors.transparent,
       child: InkWell(
         onTap: () {
@@ -1519,6 +1659,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     required String subtitle,
     required IconData icon,
     required Widget child,
+    Widget? headerTrailing,
   }) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
@@ -1581,6 +1722,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ],
                 ),
               ),
+              if (headerTrailing != null) ...[
+                const SizedBox(width: 8),
+                headerTrailing,
+              ],
             ],
           ),
           const SizedBox(height: 18),
