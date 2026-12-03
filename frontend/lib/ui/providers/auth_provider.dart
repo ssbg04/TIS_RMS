@@ -70,6 +70,37 @@ class AuthNotifier extends AsyncNotifier<UserModel?> {
     }
   }
 
+  Future<void> createInitialAdmin({
+    required String firstName,
+    String? middleName,
+    required String lastName,
+    String? extension,
+    required String username,
+    String? email,
+    String? phone,
+    required String password,
+  }) async {
+    _pendingTwoFactorChallenge = null;
+    state = const AsyncLoading();
+    try {
+      final repository = ref.read(authRepositoryProvider);
+      final user = await repository.createInitialAdmin(
+        firstName: firstName,
+        middleName: middleName,
+        lastName: lastName,
+        extension: extension,
+        username: username,
+        email: email,
+        phone: phone,
+        password: password,
+      );
+      _completeSessionStart(user);
+    } catch (e, st) {
+      state = AsyncError(e, st);
+      rethrow;
+    }
+  }
+
   Future<bool> verifyTwoFactorLogin({
     required String challengeToken,
     required String code,

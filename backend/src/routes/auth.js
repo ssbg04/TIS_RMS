@@ -25,6 +25,10 @@ const optionalAvatarUpload = (req, res, next) => {
     });
 };
 
+// First-Run Initial Administrator Setup (public; POST permanently locked once an admin exists)
+router.get('/setup-status', authController.getSetupStatus);
+router.post('/initial-admin', authController.createInitialAdmin);
+
 router.post('/login', loginRateLimiter, authController.login);
 // Machine-to-Machine Service Token for Server Manager
 router.post('/service-token', authController.getServiceToken);

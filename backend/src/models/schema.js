@@ -1074,21 +1074,20 @@ const initSchema = () => {
             VALUES ('remind_teachers_due_date_days', '3')
         `).run();
 
-        // Seed Admin if not exists
+        // Seed Admin if not exists (only when DEFAULT_ADMIN_PASSWORD is explicitly provided)
         const defaultAdminUsername = (process.env.DEFAULT_ADMIN_USERNAME || 'admin').trim() || 'admin';
         const envAdminPassword = (process.env.DEFAULT_ADMIN_PASSWORD || '').trim();
-        const defaultAdminPassword = envAdminPassword || 'admin123';
         const adminUser = db.prepare("SELECT * FROM users WHERE username = ? OR role = 'admin'").get(defaultAdminUsername);
         if (!adminUser) {
-            const hashedPassword = bcrypt.hashSync(defaultAdminPassword, 10);
-            db.prepare(`
-                INSERT INTO users (username, password, first_name, last_name, role)
-                VALUES (?, ?, 'System', 'Developer', 'admin')
-            `).run(defaultAdminUsername, hashedPassword);
             if (envAdminPassword) {
+                const hashedPassword = bcrypt.hashSync(envAdminPassword, 10);
+                db.prepare(`
+                    INSERT INTO users (username, password, first_name, last_name, role)
+                    VALUES (?, ?, 'System', 'Developer', 'admin')
+                `).run(defaultAdminUsername, hashedPassword);
                 console.log(`Default Admin created: ${defaultAdminUsername} (from environment)`);
             } else {
-                console.log(`Default Admin created: ${defaultAdminUsername} / admin123`);
+                console.log('[Setup] No admin account found — awaiting first-run administrator setup.');
             }
         }
 
@@ -1141,25 +1140,17 @@ const initSchema = () => {
         const existingReqs = db.prepare("SELECT COUNT(*) as count FROM document_requirements").get();
         if (existingReqs.count === 0) {
             const defaultRequirements = [
-                { name: 'Form 137', description: 'Official copy of grades from previous school', category: 'JHS', is_mandatory: 1 },
-                { name: 'Form 137', description: 'Official copy of grades from previous school', category: 'SHS', is_mandatory: 1 },
-                { name: 'PSA Birth Certificate', description: 'Philippine Statistics Authority birth certificate', category: 'JHS', is_mandatory: 1 },
-                { name: 'PSA Birth Certificate', description: 'Philippine Statistics Authority birth certificate', category: 'SHS', is_mandatory: 1 },
-                { name: 'Good Moral Certificate', description: 'Certificate of good moral character', category: 'JHS', is_mandatory: 1 },
-                { name: 'Good Moral Certificate', description: 'Certificate of good moral character', category: 'SHS', is_mandatory: 1 },
-                { name: 'Medical Certificate', description: 'Physical and medical examination result', category: 'JHS', is_mandatory: 1 },
-                { name: 'Medical Certificate', description: 'Physical and medical examination result', category: 'SHS', is_mandatory: 1 },
-                { name: 'Report Card (Form 138)', description: 'Latest report card from previous school', category: 'JHS', is_mandatory: 1 },
-                { name: 'Report Card (Form 138)', description: 'Latest report card from previous school', category: 'SHS', is_mandatory: 1 },
-                { name: '2x2 Photo', description: 'Two pieces of 2x2 colored ID photos', category: 'JHS', is_mandatory: 1 },
-                { name: '2x2 Photo', description: 'Two pieces of 2x2 colored ID photos', category: 'SHS', is_mandatory: 1 },
+                { name: 'Report Card (SF9) - Original Copy', description: 'Original copy of School Form 9 (SF9 / Learner\'s Progress Report Card) from the previous grade level or school.', category: 'JHS', is_mandatory: 1 },
+                { name: 'Report Card (SF9) - Original Copy', description: 'Original copy of School Form 9 (SF9 / Learner\'s Progress Report Card) from the previous grade level or school.', category: 'SHS', is_mandatory: 1 },
+                { name: 'PSA Birth Certificate', description: 'Philippine Statistics Authority (PSA) Birth Certificate — required for incoming Grade 7, Grade 11, and Transferees.', category: 'JHS', is_mandatory: 1 },
+                { name: 'PSA Birth Certificate', description: 'Philippine Statistics Authority (PSA) Birth Certificate — required for incoming Grade 7, Grade 11, and Transferees.', category: 'SHS', is_mandatory: 1 },
             ];
             const insertReq = db.prepare(`
                 INSERT INTO document_requirements (name, description, category, is_mandatory, is_enabled, accepted_file_types, school_levels, max_files)
-                VALUES (?, ?, ?, ?, 1, 'pdf,jpg,jpeg,png', 'JHS,SHS', 1)
+                VALUES (?, ?, ?, ?, 1, 'pdf,jpg,jpeg,png', ?, 1)
             `);
             for (const req of defaultRequirements) {
-                insertReq.run(req.name, req.description, req.category, req.is_mandatory);
+                insertReq.run(req.name, req.description, req.category, req.is_mandatory, req.category);
             }
             console.log('Default document requirements seeded');
         }

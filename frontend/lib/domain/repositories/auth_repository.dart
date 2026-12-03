@@ -128,6 +128,82 @@ class AuthRepository {
     }
   }
 
+  /// Checks whether the connected server requires first-run administrator setup.
+  /// Returns `false` on any network or server error so login is never blocked.
+  Future<bool> checkNeedsAdminSetup() async {
+    try {
+      final response = await _dio.get(
+        '/auth/setup-status',
+        options: Options(
+          sendTimeout: const Duration(seconds: 5),
+          receiveTimeout: const Duration(seconds: 5),
+        ),
+      );
+      if (response.data is Map) {
+        return response.data['needsAdminSetup'] == true;
+      }
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Creates the initial administrator account on a fresh server and signs in immediately.
+  Future<UserModel> createInitialAdmin({
+    required String firstName,
+    String? middleName,
+    required String lastName,
+    String? extension,
+    required String username,
+    String? email,
+    String? phone,
+    required String password,
+  }) async {
+    try {
+      final response = await _dio.post(
+        '/auth/initial-admin',
+        data: {
+          'firstName': firstName,
+          if (middleName != null && middleName.isNotEmpty)
+            'middleName': middleName,
+          'lastName': lastName,
+          if (extension != null && extension.isNotEmpty) 'extension': extension,
+          'username': username,
+          if (email != null && email.isNotEmpty) 'email': email,
+          if (phone != null && phone.isNotEmpty) 'phone': phone,
+          'password': password,
+          'platform': ApiConstants.clientPlatform,
+          'device_name': ApiConstants.clientDeviceName,
+          'device_id': ApiConstants.clientDeviceId,
+        },
+      );
+
+      if (response.data is! Map) {
+        throw Exception(
+          'Server at ${ApiConstants.baseUrl} returned an unexpected response format. Please verify the server URL.',
+        );
+      }
+
+      return await _persistAuthResponse(
+        response.data as Map,
+        rememberMe: true,
+      );
+    } on DioException catch (e) {
+      final errorMessage = ApiConstants.extractErrorMessage(
+        e,
+        'Failed to create administrator account.',
+      );
+      throw Exception(errorMessage);
+    } catch (e) {
+      if (e is FormatException) {
+        throw Exception(
+          'Server at ${ApiConstants.baseUrl} returned non-JSON response. Please verify the server URL.',
+        );
+      }
+      throw Exception(ApiConstants.extractErrorMessage(e));
+    }
+  }
+
   /// Sign in using token-based biometrics (no username/password needed)
   Future<UserModel> loginWithBiometrics(String biometricToken) async {
     try {

@@ -2499,6 +2499,100 @@ exports.disableTwoFactor = (req, res) => {
     }
 };
 
+// GET /api/auth/setup-status (public)
+exports.getSetupStatus = (req, res) => {
+    try {
+        const row = db.prepare("SELECT COUNT(*) as count FROM users WHERE role = 'admin'").get();
+        res.json({ needsAdminSetup: (row?.count || 0) === 0 });
+    } catch (error) {
+        res.status(500).json({ message: 'Failed to check setup status', error: error.message });
+    }
+};
+
+// POST /api/auth/initial-admin (public, permanently locked once any admin exists)
+exports.createInitialAdmin = (req, res) => {
+    try {
+        const adminCountRow = db.prepare("SELECT COUNT(*) as count FROM users WHERE role = 'admin'").get();
+        if ((adminCountRow?.count || 0) > 0) {
+            return res.status(403).json({ message: 'Initial administrator setup has already been completed.' });
+        }
+
+        const {
+            firstName,
+            middleName,
+            lastName,
+            extension,
+            username,
+            password,
+            email,
+            phone,
+        } = req.body || {};
+
+        const cleanFirstName = typeof firstName === 'string' ? firstName.trim() : '';
+        const cleanLastName = typeof lastName === 'string' ? lastName.trim() : '';
+        const cleanUsername = typeof username === 'string' ? username.trim() : '';
+        const cleanPassword = typeof password === 'string' ? password : '';
+        const cleanMiddleName = typeof middleName === 'string' && middleName.trim() ? middleName.trim() : null;
+        const cleanExtension = typeof extension === 'string' && extension.trim() ? extension.trim() : null;
+        const cleanEmail = typeof email === 'string' && email.trim() ? email.trim() : null;
+        const cleanPhone = typeof phone === 'string' && phone.trim() ? phone.trim() : null;
+
+        if (!cleanFirstName) {
+            return res.status(400).json({ message: 'First name is required.' });
+        }
+        if (!cleanLastName) {
+            return res.status(400).json({ message: 'Last name is required.' });
+        }
+        if (!cleanUsername || cleanUsername.length < 3 || cleanUsername.length > 32 || !/^[a-zA-Z0-9._-]+$/.test(cleanUsername)) {
+            return res.status(400).json({
+                message: 'Username must be 3–32 characters and contain only letters, numbers, dots, underscores, or hyphens.',
+            });
+        }
+        if (!cleanPassword || cleanPassword.length < 8) {
+            return res.status(400).json({ message: 'Password must be at least 8 characters long.' });
+        }
+
+        const existingUser = db.prepare('SELECT id FROM users WHERE username = ?').get(cleanUsername);
+        if (existingUser) {
+            return res.status(409).json({ message: 'Username is already taken.' });
+        }
+
+        const hashedPassword = bcrypt.hashSync(cleanPassword, 10);
+        const result = db.prepare(`
+            INSERT INTO users (username, password, first_name, middle_name, last_name, extension, email, phone, role, is_active)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'admin', 1)
+        `).run(
+            cleanUsername,
+            hashedPassword,
+            cleanFirstName,
+            cleanMiddleName,
+            cleanLastName,
+            cleanExtension,
+            cleanEmail,
+            cleanPhone
+        );
+
+        const createdUser = db.prepare('SELECT * FROM users WHERE id = ?').get(result.lastInsertRowid);
+
+        try {
+            db.prepare('INSERT INTO activity_log (user_id, action, entity_type, entity_id, description) VALUES (?, ?, ?, ?, ?)')
+                .run(createdUser.id, 'CREATE', 'user', createdUser.id, `Initial administrator account @${createdUser.username} created during first-run setup.`);
+        } catch (_) {}
+
+        const { token, user } = issueLoginSession(req, createdUser, true);
+        return res.status(201).json({
+            token,
+            user,
+            message: 'Administrator account created successfully.',
+        });
+    } catch (error) {
+        if (error.message && error.message.includes('UNIQUE')) {
+            return res.status(409).json({ message: 'Username is already taken.' });
+        }
+        return res.status(500).json({ message: 'Failed to create initial administrator account', error: error.message });
+    }
+};
+
 // Export helpers for use in middleware / other controllers
 exports.hashToken = hashToken;
 exports.upsertSession = upsertSession;
