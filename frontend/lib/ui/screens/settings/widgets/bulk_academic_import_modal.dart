@@ -56,9 +56,11 @@ class BulkAcademicImportModal extends ConsumerStatefulWidget {
 class _BulkAcademicImportModalState
     extends ConsumerState<BulkAcademicImportModal> {
   final TextEditingController _textController = TextEditingController();
+  final FocusNode _csvFocusNode = FocusNode();
   List<_ParsedAcademicRow> _parsedRows = [];
   bool _hasParsed = false;
   bool _isSubmitting = false;
+  bool _isGuideExpanded = false;
 
   static const String _templateCsv =
       'Academic Year,Grade Level,Section Name\n'
@@ -73,6 +75,7 @@ class _BulkAcademicImportModalState
   @override
   void dispose() {
     _textController.dispose();
+    _csvFocusNode.dispose();
     super.dispose();
   }
 
@@ -305,418 +308,592 @@ class _BulkAcademicImportModalState
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final validCount = _parsedRows.where((r) => r.isValid).length;
     final errorCount = _parsedRows.where((r) => r.errors.isNotEmpty).length;
-    final dupCount = _parsedRows.where((r) => r.isDuplicate && r.errors.isEmpty).length;
-    final newYearCount = _parsedRows.where((r) => r.isNewYear && r.isValid).map((r) => r.academicYear).toSet().length;
+    final dupCount =
+        _parsedRows.where((r) => r.isDuplicate && r.errors.isEmpty).length;
+    final newYearCount = _parsedRows
+        .where((r) => r.isNewYear && r.isValid)
+        .map((r) => r.academicYear)
+        .toSet()
+        .length;
 
-    return CustomModal(
-      title: 'Bulk Setup: Academic Years & Sections',
-      icon: Icons.table_chart_rounded,
-      maxWidth: 860,
-      content: LayoutBuilder(
-        builder: (context, constraints) {
-          final isCompact = constraints.maxWidth < 620;
-          final isUltraNarrow = constraints.maxWidth < 430;
+    return PopScope(
+      canPop: !_isSubmitting,
+      child: CustomModal(
+        title: 'Bulk Setup: Academic Years & Sections',
+        icon: Icons.table_chart_rounded,
+        maxWidth: 760,
+        onClose: () {
+          if (!_isSubmitting) {
+            Navigator.of(context).pop();
+          }
+        },
+        content: LayoutBuilder(
+          builder: (context, constraints) {
+            final isCompact = constraints.maxWidth < 600;
+            final isUltraNarrow = constraints.maxWidth < 430;
 
-          return SingleChildScrollView(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Template guide
-                  Container(
-                    width: double.infinity,
-                    padding: EdgeInsets.all(isCompact ? 10 : 14),
-                    decoration: BoxDecoration(
-                      color: isDark
-                          ? AppColors.primaryGreen.withValues(alpha: 0.1)
-                          : const Color(0xFFF0FAF4),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: AppColors.primaryGreen.withValues(alpha: 0.25),
-                      ),
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: SingleChildScrollView(
+                    padding: EdgeInsets.fromLTRB(
+                      isCompact ? 16 : 20,
+                      16,
+                      isCompact ? 16 : 20,
+                      16,
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        // 1. Collapsible CSV Format Guide
+                        _buildFormatGuide(isDark, isCompact),
+                        const SizedBox(height: 16),
+
+                        // 2. Input section header
                         Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
-                            const Icon(
-                              Icons.lightbulb_outline_rounded,
-                              size: 18,
-                              color: AppColors.primaryGreen,
+                            Text(
+                              'CSV Rows',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                                color: isDark
+                                    ? AppColors.darkTextPrimary
+                                    : AppColors.textPrimary,
+                              ),
                             ),
-                            const SizedBox(width: 8),
+                            const SizedBox(width: 12),
                             Expanded(
-                              child: Text(
-                                isCompact
-                                    ? 'CSV: Year, Grade, Section'
-                                    : 'CSV Format: Academic Year, Grade Level, Section Name',
-                                style: TextStyle(
-                                  fontSize: isCompact ? 12 : 13,
-                                  fontWeight: FontWeight.bold,
-                                  color: isDark
-                                      ? AppColors.darkTextPrimary
-                                      : AppColors.primaryGreen,
+                              child: Align(
+                                alignment: Alignment.centerRight,
+                                child: Wrap(
+                                  spacing: 8,
+                                  runSpacing: 6,
+                                  alignment: WrapAlignment.end,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    OutlinedButton.icon(
+                                      onPressed:
+                                          _isSubmitting ? null : _pickCsvFile,
+                                      icon: const Icon(
+                                        Icons.file_upload_outlined,
+                                        size: 14,
+                                      ),
+                                      label: const Text(
+                                        'Browse File',
+                                        style: TextStyle(fontSize: 11.5),
+                                      ),
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: isDark
+                                            ? AppColors.darkTextPrimary
+                                            : AppColors.textPrimary,
+                                        side: BorderSide(
+                                          color: isDark
+                                              ? AppColors.darkBorder
+                                              : AppColors.borderLight,
+                                        ),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 6,
+                                        ),
+                                        visualDensity: VisualDensity.compact,
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(6),
+                                        ),
+                                      ),
+                                    ),
+                                    TextButton.icon(
+                                      onPressed: _isSubmitting
+                                          ? null
+                                          : () async {
+                                              final data =
+                                                  await Clipboard.getData(
+                                                Clipboard.kTextPlain,
+                                              );
+                                              if (data?.text != null &&
+                                                  data!.text!.isNotEmpty) {
+                                                setState(() {
+                                                  _textController.text =
+                                                      data.text!;
+                                                });
+                                                _parseInput();
+                                              }
+                                            },
+                                      icon: const Icon(
+                                        Icons.paste_rounded,
+                                        size: 14,
+                                      ),
+                                      label: const Text(
+                                        'Paste',
+                                        style: TextStyle(fontSize: 11.5),
+                                      ),
+                                      style: TextButton.styleFrom(
+                                        foregroundColor: isDark
+                                            ? AppColors.primaryGreenLight
+                                            : AppColors.primaryGreen,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 6,
+                                        ),
+                                        visualDensity: VisualDensity.compact,
+                                      ),
+                                    ),
+                                    TextButton.icon(
+                                      onPressed: _isSubmitting
+                                          ? null
+                                          : () {
+                                              _textController.clear();
+                                              setState(() {
+                                                _parsedRows = [];
+                                                _hasParsed = false;
+                                              });
+                                            },
+                                      icon: const Icon(Icons.clear, size: 14),
+                                      label: const Text(
+                                        'Clear',
+                                        style: TextStyle(fontSize: 11.5),
+                                      ),
+                                      style: TextButton.styleFrom(
+                                        foregroundColor: AppColors.error,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 6,
+                                        ),
+                                        visualDensity: VisualDensity.compact,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ),
-                            ),
-                            TextButton.icon(
-                              onPressed: _copyTemplate,
-                              icon: const Icon(Icons.copy_rounded, size: 14),
-                              label: Text(
-                                isCompact ? 'Copy' : 'Copy Template',
-                                style: TextStyle(fontSize: isCompact ? 11 : 12),
-                              ),
-                              style: TextButton.styleFrom(
-                                foregroundColor: AppColors.primaryGreen,
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                visualDensity: VisualDensity.compact,
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 6),
-                        Text(
-                          'Provide 3 columns per row (comma, tab, or semicolon separated):\n'
-                          '• Academic Year: YYYY-YYYY format (e.g. 2024-2025)\n'
-                          '• Grade Level: 7, 8, 9, 10, 11, or 12\n'
-                          '• Section Name: e.g. Rizal, Diamond, STEM 1\n'
-                          '*Note: New academic years will be safely created as inactive.',
-                          style: TextStyle(
-                            fontSize: isCompact ? 11 : 12,
-                            height: 1.4,
-                            color: isDark
-                                ? AppColors.darkTextSecondary
-                                : Colors.grey.shade700,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
+                        const SizedBox(height: 8),
 
-                  // Controls row
-                  Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      Text(
-                        'Input or Paste CSV Text:',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: isDark
-                              ? AppColors.darkTextPrimary
-                              : AppColors.textPrimary,
+                        // 3. Multiline CSV input
+                        AppTextField(
+                          controller: _textController,
+                          focusNode: _csvFocusNode,
+                          enabled: !_isSubmitting,
+                          minLines: 5,
+                          maxLines: 9,
+                          hintText:
+                              'Paste or type CSV rows here...\n2024-2025, 7, Rizal\n2024-2025, 10, Diamond',
+                          style: const TextStyle(
+                            fontFamily: 'Courier',
+                            fontSize: 12.5,
+                          ),
+                          onChanged: (_) => _parseInput(),
                         ),
-                      ),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          OutlinedButton.icon(
-                            onPressed: _pickCsvFile,
-                            icon: const Icon(Icons.file_upload_outlined, size: 14),
-                            label: const Text('Browse File', style: TextStyle(fontSize: 11)),
-                            style: OutlinedButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                              visualDensity: VisualDensity.compact,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                            ),
-                          ),
-                          TextButton.icon(
-                            onPressed: () async {
-                              final data = await Clipboard.getData(Clipboard.kTextPlain);
-                              if (data?.text != null && data!.text!.isNotEmpty) {
-                                setState(() {
-                                  _textController.text = data.text!;
-                                });
-                                _parseInput();
-                              }
-                            },
-                            icon: const Icon(Icons.paste_rounded, size: 14),
-                            label: const Text('Paste', style: TextStyle(fontSize: 11)),
-                            style: TextButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                              visualDensity: VisualDensity.compact,
-                            ),
-                          ),
-                          TextButton.icon(
-                            onPressed: () {
-                              _textController.clear();
-                              setState(() {
-                                _parsedRows = [];
-                                _hasParsed = false;
-                              });
-                            },
-                            icon: const Icon(Icons.clear, size: 14),
-                            label: const Text('Clear', style: TextStyle(fontSize: 11)),
-                            style: TextButton.styleFrom(
-                              foregroundColor: AppColors.error,
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                              visualDensity: VisualDensity.compact,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
 
-                  // Text Area
-                  AppTextField(
-                    controller: _textController,
-                    minLines: 4,
-                    maxLines: 7,
-                    hintText:
-                        'Paste or type CSV rows here...\n2024-2025, 7, Rizal\n2024-2025, 10, Diamond',
-                    style: const TextStyle(
-                      fontFamily: 'Courier',
-                      fontSize: 12.5,
-                    ),
-                    onChanged: (_) => _parseInput(),
-                  ),
-                  const SizedBox(height: 12),
-
-                  // Parse & Status Bar
-                  Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      ElevatedButton.icon(
-                        onPressed: _parseInput,
-                        icon: const Icon(Icons.refresh_rounded, size: 16),
-                        label: const Text('Parse & Preview', style: TextStyle(fontSize: 12)),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primaryGreen,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                        ),
-                      ),
-                      if (_hasParsed)
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            _buildStatusBadge(
-                              label: '$validCount Valid',
-                              color: AppColors.primaryGreen,
-                            ),
-                            if (newYearCount > 0)
-                              _buildStatusBadge(
-                                label: '$newYearCount New Year${newYearCount > 1 ? 's' : ''}',
-                                color: Colors.blue,
+                        // 4. Summary status bar & preview card
+                        if (_hasParsed) ...[
+                          const SizedBox(height: 16),
+                          _buildSummaryStatusBar(
+                            isDark: isDark,
+                            validCount: validCount,
+                            newYearCount: newYearCount,
+                            dupCount: dupCount,
+                            errorCount: errorCount,
+                          ),
+                          const SizedBox(height: 10),
+                          Container(
+                            constraints: const BoxConstraints(maxHeight: 300),
+                            decoration: BoxDecoration(
+                              color: isDark
+                                  ? AppColors.darkSurface2
+                                  : AppColors.surfaceWhite,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: isDark
+                                    ? AppColors.darkBorder
+                                    : AppColors.borderLight,
                               ),
-                            if (dupCount > 0)
-                              _buildStatusBadge(
-                                label: '$dupCount Duplicate${dupCount > 1 ? 's' : ''}',
-                                color: Colors.orange,
-                              ),
-                            if (errorCount > 0)
-                              _buildStatusBadge(
-                                label: '$errorCount Error${errorCount > 1 ? 's' : ''}',
-                                color: AppColors.error,
-                              ),
-                          ],
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-
-                  // Live Preview / Validation Table
-                  if (_hasParsed) ...[
-                    Row(
-                      children: [
-                        Text(
-                          'Live Validation Preview (${_parsedRows.length} rows):',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                            color: isDark
-                                ? AppColors.darkTextPrimary
-                                : AppColors.textPrimary,
-                          ),
-                        ),
-                        const Spacer(),
-                        if (!isCompact && _parsedRows.isNotEmpty)
-                          Text(
-                            'Scroll to view all',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: isDark ? AppColors.darkTextMuted : Colors.grey.shade500,
                             ),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Container(
-                      constraints: const BoxConstraints(maxHeight: 280),
-                      decoration: BoxDecoration(
-                        color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
-                        ),
-                      ),
-                      child: _parsedRows.isEmpty
-                          ? const Center(
-                              child: Padding(
-                                padding: EdgeInsets.all(24),
-                                child: Text(
-                                  'No rows detected. Paste CSV rows above to view live preview.',
-                                  style: TextStyle(color: Colors.grey, fontSize: 13),
-                                ),
-                              ),
-                            )
-                          : isCompact
-                              ? _buildMobilePreviewList(isDark)
-                              : _buildDesktopPreviewTable(isDark),
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-
-                  // Footer Actions
-                  Wrap(
-                    alignment: WrapAlignment.end,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 10,
-                    runSpacing: 8,
-                    children: [
-                      if (isUltraNarrow) ...[
-                        SizedBox(
-                          width: double.infinity,
-                          child: ElevatedButton.icon(
-                            onPressed: _isSubmitting || validCount == 0
-                                ? null
-                                : _handleImport,
-                            icon: _isSubmitting
-                                ? const SizedBox(
-                                    width: 14,
-                                    height: 14,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: Colors.white,
+                            child: _parsedRows.isEmpty
+                                ? Center(
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(24),
+                                      child: Text(
+                                        'No rows detected. Paste CSV rows above to view live preview.',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          color: isDark
+                                              ? AppColors.darkTextMuted
+                                              : AppColors.textMuted,
+                                          fontSize: 13,
+                                        ),
+                                      ),
                                     ),
                                   )
-                                : const Icon(Icons.check, size: 16),
-                            label: Text(
-                              _isSubmitting
-                                  ? 'Importing...'
-                                  : 'Import $validCount Section${validCount == 1 ? '' : 's'}',
-                              style: const TextStyle(fontWeight: FontWeight.bold),
-                            ),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColors.primaryGreen,
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 18,
-                                vertical: 12,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                            ),
+                                : isCompact
+                                    ? _buildMobilePreviewList(isDark)
+                                    : _buildDesktopPreviewTable(isDark),
                           ),
-                        ),
-                        SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton(
-                            onPressed: _isSubmitting
-                                ? null
-                                : () => Navigator.of(context).pop(),
-                            style: OutlinedButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 11,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                            ),
-                            child: const Text('Cancel'),
-                          ),
-                        ),
-                      ] else ...[
-                        OutlinedButton(
-                          onPressed: _isSubmitting
-                              ? null
-                              : () => Navigator.of(context).pop(),
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 10,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                          ),
-                          child: const Text('Cancel'),
-                        ),
-                        ElevatedButton.icon(
-                          onPressed: _isSubmitting || validCount == 0
-                              ? null
-                              : _handleImport,
-                          icon: _isSubmitting
-                              ? const SizedBox(
-                                  width: 14,
-                                  height: 14,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                )
-                              : const Icon(Icons.check, size: 16),
-                          label: Text(
-                            _isSubmitting
-                                ? 'Importing...'
-                                : 'Import $validCount Section${validCount == 1 ? '' : 's'}',
-                            style: const TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.primaryGreen,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 18,
-                              vertical: 11,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                          ),
-                        ),
+                        ],
                       ],
-                    ],
+                    ),
+                  ),
+                ),
+
+                // 5. Sticky bottom footer bar
+                Divider(
+                  height: 1,
+                  color: isDark ? AppColors.darkBorder : AppColors.borderLight,
+                ),
+                Container(
+                  width: double.infinity,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: isCompact ? 16 : 20,
+                    vertical: 12,
+                  ),
+                  color: isDark
+                      ? AppColors.darkSurfaceCard
+                      : AppColors.surfaceWhite,
+                  child: _buildFooterActions(
+                    isDark: isDark,
+                    isUltraNarrow: isUltraNarrow,
+                    validCount: validCount,
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFormatGuide(bool isDark, bool isCompact) {
+    final accentGreen =
+        isDark ? AppColors.primaryGreenLight : AppColors.primaryGreen;
+
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: isDark
+            ? AppColors.primaryGreen.withValues(alpha: 0.12)
+            : const Color(0xFFF0FAF4),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: AppColors.primaryGreen.withValues(alpha: isDark ? 0.35 : 0.25),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          InkWell(
+            onTap: () => setState(() => _isGuideExpanded = !_isGuideExpanded),
+            borderRadius: BorderRadius.circular(10),
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: isCompact ? 10 : 14,
+                vertical: 8,
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.lightbulb_outline_rounded,
+                    size: 18,
+                    color: accentGreen,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          isCompact
+                              ? 'CSV Format Guide'
+                              : 'CSV Format: Academic Year, Grade Level, Section Name',
+                          style: TextStyle(
+                            fontSize: isCompact ? 12.5 : 13,
+                            fontWeight: FontWeight.w600,
+                            color: isDark
+                                ? AppColors.darkTextPrimary
+                                : AppColors.primaryGreen,
+                          ),
+                        ),
+                        if (!_isGuideExpanded)
+                          Text(
+                            'Tap to view column rules & separators',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: isDark
+                                  ? AppColors.darkTextMuted
+                                  : AppColors.textMuted,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: _copyTemplate,
+                    icon: const Icon(Icons.copy_rounded, size: 14),
+                    label: Text(
+                      isCompact ? 'Copy' : 'Copy Template',
+                      style: TextStyle(fontSize: isCompact ? 11.5 : 12),
+                    ),
+                    style: TextButton.styleFrom(
+                      foregroundColor: accentGreen,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(
+                    _isGuideExpanded
+                        ? Icons.expand_less_rounded
+                        : Icons.expand_more_rounded,
+                    size: 20,
+                    color: accentGreen,
                   ),
                 ],
               ),
             ),
-          );
-        },
+          ),
+          AnimatedCrossFade(
+            firstChild: const SizedBox(width: double.infinity),
+            secondChild: Padding(
+              padding: EdgeInsets.fromLTRB(
+                isCompact ? 10 : 14,
+                0,
+                isCompact ? 10 : 14,
+                12,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Divider(
+                    height: 12,
+                    color: AppColors.primaryGreen.withValues(alpha: 0.2),
+                  ),
+                  Text(
+                    'Provide 3 columns per row (comma, tab, or semicolon separated):\n'
+                    '• Academic Year: YYYY-YYYY format (e.g. 2024-2025)\n'
+                    '• Grade Level: 7, 8, 9, 10, 11, or 12\n'
+                    '• Section Name: e.g. Rizal, Diamond, STEM 1\n'
+                    '*Note: New academic years will be safely created as inactive.',
+                    style: TextStyle(
+                      fontSize: isCompact ? 11.5 : 12,
+                      height: 1.45,
+                      color: isDark
+                          ? AppColors.darkTextSecondary
+                          : AppColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            crossFadeState: _isGuideExpanded
+                ? CrossFadeState.showSecond
+                : CrossFadeState.showFirst,
+            duration: const Duration(milliseconds: 200),
+            firstCurve: Curves.easeInOut,
+            secondCurve: Curves.easeInOut,
+            sizeCurve: Curves.easeInOut,
+          ),
+        ],
       ),
+    );
+  }
+
+  Widget _buildSummaryStatusBar({
+    required bool isDark,
+    required int validCount,
+    required int newYearCount,
+    required int dupCount,
+    required int errorCount,
+  }) {
+    final invalidCount = errorCount + dupCount;
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                'Preview (${_parsedRows.length} rows)',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: isDark
+                      ? AppColors.darkTextPrimary
+                      : AppColors.textPrimary,
+                ),
+              ),
+              _buildStatusBadge(
+                label: '$validCount Valid',
+                color: isDark
+                    ? AppColors.primaryGreenLight
+                    : AppColors.primaryGreen,
+              ),
+              if (invalidCount > 0)
+                _buildStatusBadge(
+                  label: '$invalidCount Invalid',
+                  color: errorCount > 0 ? AppColors.error : AppColors.warning,
+                ),
+              if (newYearCount > 0)
+                _buildStatusBadge(
+                  label:
+                      '$newYearCount New Year${newYearCount > 1 ? 's' : ''}',
+                  color: AppColors.info,
+                ),
+              if (dupCount > 0)
+                _buildStatusBadge(
+                  label: '$dupCount Duplicate${dupCount > 1 ? 's' : ''}',
+                  color: AppColors.warning,
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        TextButton.icon(
+          onPressed: _isSubmitting
+              ? null
+              : () {
+                  _csvFocusNode.requestFocus();
+                },
+          icon: const Icon(Icons.edit_outlined, size: 14),
+          label: const Text('Edit CSV', style: TextStyle(fontSize: 11.5)),
+          style: TextButton.styleFrom(
+            foregroundColor:
+                isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            visualDensity: VisualDensity.compact,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFooterActions({
+    required bool isDark,
+    required bool isUltraNarrow,
+    required int validCount,
+  }) {
+    final cancelButton = OutlinedButton(
+      onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
+      style: OutlinedButton.styleFrom(
+        foregroundColor:
+            isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+        side: BorderSide(
+          color: isDark ? AppColors.darkBorder : AppColors.borderLight,
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      ),
+      child: const Text('Cancel'),
+    );
+
+    final parseButton = OutlinedButton.icon(
+      onPressed: _isSubmitting ? null : _parseInput,
+      icon: const Icon(Icons.refresh_rounded, size: 16),
+      label: const Text('Parse & Preview'),
+      style: OutlinedButton.styleFrom(
+        foregroundColor:
+            isDark ? AppColors.primaryGreenLight : AppColors.primaryGreen,
+        backgroundColor: AppColors.primaryGreen.withValues(alpha: 0.08),
+        side: BorderSide(
+          color: AppColors.primaryGreen.withValues(alpha: isDark ? 0.5 : 0.35),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      ),
+    );
+
+    final importButton = ElevatedButton.icon(
+      onPressed: _isSubmitting || validCount == 0 ? null : _handleImport,
+      icon: _isSubmitting
+          ? const SizedBox(
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: Colors.white,
+              ),
+            )
+          : const Icon(Icons.check_rounded, size: 16),
+      label: Text(
+        _isSubmitting
+            ? 'Importing...'
+            : 'Import $validCount Section${validCount == 1 ? '' : 's'}',
+        style: const TextStyle(fontWeight: FontWeight.bold),
+      ),
+      style: ElevatedButton.styleFrom(
+        backgroundColor: AppColors.primaryGreen,
+        foregroundColor: Colors.white,
+        disabledBackgroundColor: isDark
+            ? AppColors.darkSurface2
+            : Colors.grey.shade300,
+        disabledForegroundColor: isDark
+            ? AppColors.darkTextMuted
+            : Colors.grey.shade600,
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      ),
+    );
+
+    if (isUltraNarrow) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          importButton,
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(child: cancelButton),
+              const SizedBox(width: 8),
+              Expanded(child: parseButton),
+            ],
+          ),
+        ],
+      );
+    }
+
+    return Row(
+      children: [
+        cancelButton,
+        const Spacer(),
+        Wrap(
+          spacing: 10,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            parseButton,
+            importButton,
+          ],
+        ),
+      ],
     );
   }
 
   Widget _buildDesktopPreviewTable(bool isDark) {
     return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
         // Table Header
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
             color: isDark
                 ? Colors.white.withValues(alpha: 0.04)
-                : Colors.grey.shade100,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
+                : AppColors.pageBackground,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(9)),
             border: Border(
               bottom: BorderSide(
-                color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+                color: isDark ? AppColors.darkBorder : AppColors.borderLight,
               ),
             ),
           ),
@@ -746,12 +923,13 @@ class _BulkAcademicImportModalState
           ),
         ),
         // Rows
-        Expanded(
+        Flexible(
           child: ListView.separated(
+            shrinkWrap: true,
             itemCount: _parsedRows.length,
             separatorBuilder: (_, unused) => Divider(
               height: 1,
-              color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+              color: isDark ? AppColors.darkBorder : AppColors.borderLight,
             ),
             itemBuilder: (context, idx) {
               final row = _parsedRows[idx];
@@ -842,7 +1020,8 @@ class _BulkAcademicImportModalState
 
   Widget _buildMobilePreviewList(bool isDark) {
     return ListView.separated(
-      padding: const EdgeInsets.all(8),
+      shrinkWrap: true,
+      padding: const EdgeInsets.all(10),
       itemCount: _parsedRows.length,
       separatorBuilder: (_, unused) => const SizedBox(height: 8),
       itemBuilder: (context, idx) {

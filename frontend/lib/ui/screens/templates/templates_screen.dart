@@ -916,11 +916,20 @@ class _TemplateFormDialogState extends ConsumerState<_TemplateFormDialog> {
     final isEdit = widget.template != null;
     final reqsAsync = ref.watch(requirementsSettingsProvider);
 
+    final seenReqIds = <int>{};
     final List<DocumentRequirementModel> allReqs = [];
     if (reqsAsync.hasValue) {
-      allReqs.addAll(reqsAsync.value!.jhs);
-      allReqs.addAll(reqsAsync.value!.shs);
+      for (final r in [...reqsAsync.value!.jhs, ...reqsAsync.value!.shs]) {
+        if (seenReqIds.add(r.id)) {
+          allReqs.add(r);
+        }
+      }
     }
+    final validSelectedReqId =
+        (_selectedRequirementId != null &&
+            allReqs.any((r) => r.id == _selectedRequirementId))
+        ? _selectedRequirementId
+        : null;
 
     final isSideSheet = isInsideAdaptiveSideSheet(context);
     final formBody = Padding(
@@ -988,40 +997,28 @@ class _TemplateFormDialogState extends ConsumerState<_TemplateFormDialog> {
                   const SizedBox(height: 14),
 
                   // Linked Requirement
-                  InputDecorator(
-                    decoration: InputDecoration(
-                      labelText: 'Linked Document Requirement',
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                        borderSide: BorderSide(
-                          color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
+                  AppDropdownField<int?>(
+                    value: validSelectedReqId,
+                    label: 'Linked Document Requirement',
+                    prefixIcon: Icons.link_rounded,
+                    hintText: 'None (General Template)',
+                    items: [
+                      const DropdownMenuItem<int?>(
+                        value: null,
+                        child: Text('None (General Template)'),
+                      ),
+                      ...allReqs.map(
+                        (r) => DropdownMenuItem<int?>(
+                          value: r.id,
+                          child: Text(
+                            '${r.name} (${r.category})',
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                       ),
-                    ),
-                    child: DropdownButtonHideUnderline(
-                      child: DropdownButton<int?>(
-                        value: _selectedRequirementId,
-                        isExpanded: true,
-                        hint: const Text('None (General Template)'),
-                        items: [
-                          const DropdownMenuItem<int?>(
-                            value: null,
-                            child: Text('None (General Template)'),
-                          ),
-                          ...allReqs.map(
-                            (r) => DropdownMenuItem<int?>(
-                              value: r.id,
-                              child: Text(
-                                '${r.name} (${r.category})',
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ),
-                        ],
-                        onChanged: (val) => setState(() => _selectedRequirementId = val),
-                      ),
-                    ),
+                    ],
+                    onChanged: (val) =>
+                        setState(() => _selectedRequirementId = val),
                   ),
                   const SizedBox(height: 16),
 

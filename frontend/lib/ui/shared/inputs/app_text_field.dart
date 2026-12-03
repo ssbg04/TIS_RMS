@@ -293,3 +293,113 @@ class AppTextField extends StatelessWidget {
     );
   }
 }
+
+/// Optimized, modern Material 3 dropdown field matching [AppTextField]'s
+/// static above-field label, 1px border, subtle surface fill, and focus ring.
+class AppDropdownField<T> extends StatelessWidget {
+  final T? value;
+  final List<DropdownMenuItem<T>> items;
+  final ValueChanged<T?>? onChanged;
+  final String? label;
+  final bool isRequired;
+  final String? hintText;
+  final String? helperText;
+  final IconData? prefixIcon;
+  final Color? prefixIconColor;
+  final Widget? suffixIcon;
+  final bool enabled;
+  final bool isExpanded;
+  final String? Function(T?)? validator;
+  final EdgeInsetsGeometry? contentPadding;
+
+  const AppDropdownField({
+    super.key,
+    required this.value,
+    required this.items,
+    required this.onChanged,
+    this.label,
+    this.isRequired = false,
+    this.hintText,
+    this.helperText,
+    this.prefixIcon,
+    this.prefixIconColor,
+    this.suffixIcon,
+    this.enabled = true,
+    this.isExpanded = true,
+    this.validator,
+    this.contentPadding,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.textPrimary;
+    final labelColor = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
+
+    final field = DropdownButtonFormField<T>(
+      initialValue: value,
+      items: items,
+      onChanged: enabled ? onChanged : null,
+      isExpanded: isExpanded,
+      validator: validator,
+      dropdownColor: isDark ? AppColors.darkSurfaceCard : Colors.white,
+      style: TextStyle(
+        fontSize: 13.5,
+        fontWeight: FontWeight.w500,
+        color: enabled ? textPrimary : labelColor,
+      ),
+      decoration: buildAppInputDecoration(
+        context,
+        hintText: hintText,
+        helperText: helperText,
+        enabled: enabled,
+        contentPadding: contentPadding,
+        prefixIcon: prefixIcon != null
+            ? Icon(prefixIcon, size: 18, color: prefixIconColor ?? labelColor)
+            : null,
+        suffixIcon: suffixIcon,
+      ),
+    );
+
+    if (label == null || label!.isEmpty) {
+      return field;
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 2, bottom: 5),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label!,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: labelColor,
+                ),
+              ),
+              if (isRequired)
+                const Text(
+                  ' *',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.error,
+                  ),
+                ),
+            ],
+          ),
+        ),
+        field,
+      ],
+    );
+  }
+}

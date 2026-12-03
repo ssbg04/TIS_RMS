@@ -200,7 +200,7 @@ class _TeacherManagementModalState extends ConsumerState<TeacherManagementModal>
   }) {
     if (isNarrow) {
       return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
         decoration: BoxDecoration(
           color: isDark ? AppColors.darkSurfaceCard : Colors.white,
           border: Border(
@@ -220,7 +220,7 @@ class _TeacherManagementModalState extends ConsumerState<TeacherManagementModal>
                 isDark: isDark,
               ),
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 8),
             Expanded(
               child: _compactKpiPill(
                 label: 'Assigned',
@@ -230,7 +230,7 @@ class _TeacherManagementModalState extends ConsumerState<TeacherManagementModal>
                 isDark: isDark,
               ),
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 8),
             Expanded(
               child: _compactKpiPill(
                 label: 'Unassigned',
@@ -247,7 +247,7 @@ class _TeacherManagementModalState extends ConsumerState<TeacherManagementModal>
     }
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
       decoration: BoxDecoration(
         color: isDark ? AppColors.darkSurfaceCard : Colors.white,
         border: Border(
@@ -264,22 +264,22 @@ class _TeacherManagementModalState extends ConsumerState<TeacherManagementModal>
               value: '$totalSections',
               icon: Icons.meeting_room_outlined,
               iconColor: const Color(0xFF0284C7),
-              bgColor: const Color(0xFF0284C7).withValues(alpha: 0.1),
+              bgColor: const Color(0xFF0284C7).withValues(alpha: isDark ? 0.16 : 0.1),
               isDark: isDark,
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 12),
           Expanded(
             child: _kpiCard(
               label: 'Assigned Advisers',
               value: '$assignedSections',
               icon: Icons.how_to_reg_outlined,
               iconColor: AppColors.primaryGreen,
-              bgColor: AppColors.primaryGreen.withValues(alpha: 0.1),
+              bgColor: AppColors.primaryGreen.withValues(alpha: isDark ? 0.16 : 0.1),
               isDark: isDark,
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 12),
           Expanded(
             child: _kpiCard(
               label: 'Unassigned',
@@ -287,20 +287,20 @@ class _TeacherManagementModalState extends ConsumerState<TeacherManagementModal>
               icon: Icons.warning_amber_rounded,
               iconColor: unassignedSections > 0 ? const Color(0xFFD97706) : Colors.grey,
               bgColor: unassignedSections > 0
-                  ? const Color(0xFFD97706).withValues(alpha: 0.12)
+                  ? const Color(0xFFD97706).withValues(alpha: isDark ? 0.18 : 0.12)
                   : (isDark ? AppColors.darkSurface2 : const Color(0xFFF1F3F5)),
               isDark: isDark,
               isAlert: unassignedSections > 0,
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 12),
           Expanded(
             child: _kpiCard(
               label: 'Active Teachers',
               value: '$totalTeachers',
               icon: Icons.person_outline_rounded,
               iconColor: const Color(0xFF7C3AED),
-              bgColor: const Color(0xFF7C3AED).withValues(alpha: 0.1),
+              bgColor: const Color(0xFF7C3AED).withValues(alpha: isDark ? 0.16 : 0.1),
               isDark: isDark,
             ),
           ),
@@ -318,12 +318,12 @@ class _TeacherManagementModalState extends ConsumerState<TeacherManagementModal>
     bool isAlert = false,
   }) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       decoration: BoxDecoration(
         color: isAlert
             ? color.withValues(alpha: isDark ? 0.16 : 0.08)
             : (isDark ? AppColors.darkSurface2 : const Color(0xFFF8F9FA)),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(
           color: isAlert
               ? color.withValues(alpha: 0.4)
@@ -333,26 +333,26 @@ class _TeacherManagementModalState extends ConsumerState<TeacherManagementModal>
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(icon, size: 13, color: color),
-          const SizedBox(width: 4),
+          Icon(icon, size: 14, color: color),
+          const SizedBox(width: 5),
           Text(
             value,
             style: TextStyle(
-              fontSize: 12.5,
+              fontSize: 13,
               fontWeight: FontWeight.bold,
               color: isAlert
                   ? color
                   : (isDark ? AppColors.darkTextPrimary : AppColors.textPrimary),
             ),
           ),
-          const SizedBox(width: 3),
+          const SizedBox(width: 4),
           Flexible(
             child: Text(
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 10,
+                fontSize: 10.5,
                 fontWeight: FontWeight.w500,
                 color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
               ),
@@ -373,28 +373,28 @@ class _TeacherManagementModalState extends ConsumerState<TeacherManagementModal>
     bool isAlert = false,
   }) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
       decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurface2 : const Color(0xFFF8F9FA),
-        borderRadius: BorderRadius.circular(10),
+        color: isDark ? AppColors.darkSurface2 : const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: isAlert
               ? iconColor.withValues(alpha: 0.4)
-              : (isDark ? AppColors.darkBorder : const Color(0xFFE9ECEF)),
+              : (isDark ? AppColors.darkBorder : const Color(0xFFE2E8F0)),
         ),
       ),
       child: Row(
         children: [
           Container(
-            width: 32,
-            height: 32,
+            width: 36,
+            height: 36,
             decoration: BoxDecoration(
               color: bgColor,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(9),
             ),
-            child: Icon(icon, size: 17, color: iconColor),
+            child: Icon(icon, size: 18, color: iconColor),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -403,19 +403,20 @@ class _TeacherManagementModalState extends ConsumerState<TeacherManagementModal>
                 Text(
                   value,
                   style: TextStyle(
-                    fontSize: 15,
+                    fontSize: 16,
                     fontWeight: FontWeight.bold,
                     color: isAlert
                         ? iconColor
                         : (isDark ? AppColors.darkTextPrimary : AppColors.textPrimary),
                   ),
                 ),
+                const SizedBox(height: 1),
                 Text(
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 10.5,
+                    fontSize: 11,
                     fontWeight: FontWeight.w500,
                     color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
                   ),
@@ -432,8 +433,8 @@ class _TeacherManagementModalState extends ConsumerState<TeacherManagementModal>
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       padding: EdgeInsets.symmetric(
-        horizontal: isNarrow ? 12 : 16,
-        vertical: isNarrow ? 6 : 10,
+        horizontal: isNarrow ? 12 : 20,
+        vertical: isNarrow ? 8 : 10,
       ),
       decoration: BoxDecoration(
         color: isDark ? AppColors.darkSurfaceCard : Colors.white,
@@ -444,7 +445,7 @@ class _TeacherManagementModalState extends ConsumerState<TeacherManagementModal>
         ),
       ),
       child: Container(
-        height: isNarrow ? 36 : 42,
+        height: isNarrow ? 38 : 44,
         padding: const EdgeInsets.all(3),
         decoration: BoxDecoration(
           color: isDark ? AppColors.darkSurface2 : const Color(0xFFF1F3F5),
@@ -1596,6 +1597,19 @@ class _AcademicStructureTabState extends ConsumerState<_AcademicStructureTab>
     );
   }
 
+  Future<void> _refreshStructure() async {
+    ref.invalidate(academicYearsListProvider);
+    ref.invalidate(sectionsListProvider);
+    ref.invalidate(gradeLevelsListProvider);
+    ref.invalidate(usersProvider);
+    try {
+      await Future.wait([
+        ref.refresh(academicYearsListProvider.future),
+        ref.refresh(sectionsListProvider.future),
+      ]);
+    } catch (_) {}
+  }
+
   @override
   Widget build(BuildContext context) {
     final sectionsAsync = ref.watch(sectionsListProvider);
@@ -1606,10 +1620,16 @@ class _AcademicStructureTabState extends ConsumerState<_AcademicStructureTab>
 
     return yearsAsync.when(
       data: (years) {
-        if (!_filtersInitialized && years.isNotEmpty) {
-          final active = years.firstWhere(
+        final uniqueYears = <int, AcademicYearModel>{};
+        for (final y in years) {
+          uniqueYears.putIfAbsent(y.id, () => y);
+        }
+        final dedupedYears = uniqueYears.values.toList();
+
+        if (!_filtersInitialized && dedupedYears.isNotEmpty) {
+          final active = dedupedYears.firstWhere(
             (y) => y.status == 'active',
-            orElse: () => years.first,
+            orElse: () => dedupedYears.first,
           );
           Future.microtask(() {
             if (mounted) {
@@ -1621,196 +1641,259 @@ class _AcademicStructureTabState extends ConsumerState<_AcademicStructureTab>
           });
         }
 
+        final validYearIds = dedupedYears.map((y) => y.id).toSet();
+        final safeFilterYearId = validYearIds.contains(_filterYearId)
+            ? _filterYearId
+            : null;
+
+        final yearDropdown = AppDropdownField<int?>(
+          key: ValueKey('structure_year_$safeFilterYearId'),
+          value: safeFilterYearId,
+          hintText: 'All Academic Years',
+          prefixIcon: Icons.calendar_today_outlined,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          suffixIcon: safeFilterYearId != null
+              ? IconButton(
+                  icon: Icon(
+                    Icons.close_rounded,
+                    size: 16,
+                    color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
+                  ),
+                  tooltip: 'Show All Years',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => setState(() => _filterYearId = null),
+                )
+              : null,
+          items: [
+            const DropdownMenuItem<int?>(
+              value: null,
+              child: Text(
+                'All Academic Years',
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            ...dedupedYears.map(
+              (y) => DropdownMenuItem<int?>(
+                value: y.id,
+                child: Text(
+                  y.yearRange + (y.status == 'active' ? ' (Active)' : ''),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ),
+          ],
+          onChanged: (v) => setState(() => _filterYearId = v),
+        );
+
         return Column(
           children: [
             // Controls toolbar
             Container(
               color: isDark ? AppColors.darkSurfaceCard : Colors.white,
               padding: EdgeInsets.fromLTRB(
-                isNarrow ? 12 : AppSizes.p16,
-                isNarrow ? 8 : AppSizes.p12,
-                isNarrow ? 12 : AppSizes.p16,
-                isNarrow ? 8 : AppSizes.p8,
+                isNarrow ? 12 : 20,
+                isNarrow ? 10 : 14,
+                isNarrow ? 12 : 20,
+                isNarrow ? 10 : 12,
               ),
-              child: isNarrow
-                  ? Column(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  if (constraints.maxWidth < 560) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Row(
                           children: [
-                            Expanded(
-                              child: SizedBox(
-                                height: 36,
-                                child: _FilterDropdown<int>(
-                                  hint: 'All Years',
-                                  icon: Icons.calendar_today,
-                                  value: _filterYearId,
-                                  items: years
-                                      .map(
-                                        (y) => DropdownMenuItem<int>(
-                                          value: y.id,
-                                          child: Text(
-                                            y.yearRange + (y.status == 'active' ? ' (Active)' : ''),
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ),
-                                      )
-                                      .toList(),
-                                  onChanged: (v) => setState(() => _filterYearId = v),
-                                  showClear: _filterYearId != null,
-                                  onClear: () => setState(() => _filterYearId = null),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 6),
+                            Expanded(child: yearDropdown),
+                            const SizedBox(width: 8),
                             SizedBox(
-                              height: 36,
+                              height: 44,
                               child: OutlinedButton.icon(
                                 style: OutlinedButton.styleFrom(
                                   foregroundColor: AppColors.primaryGreen,
                                   side: const BorderSide(color: AppColors.primaryGreen),
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
                                 ),
                                 onPressed: () => AcademicYearsOverviewModal.show(context),
-                                icon: const Icon(Icons.date_range, size: 15),
-                                label: const Text('Years', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+                                icon: const Icon(Icons.date_range, size: 16),
+                                label: const Text(
+                                  'Years',
+                                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                                ),
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 10),
                         Row(
                           children: [
                             Expanded(
                               child: SizedBox(
-                                height: 34,
+                                height: 40,
                                 child: OutlinedButton.icon(
                                   style: OutlinedButton.styleFrom(
                                     foregroundColor: AppColors.primaryGreen,
                                     side: const BorderSide(color: AppColors.primaryGreen),
-                                    padding: EdgeInsets.zero,
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
                                   ),
                                   onPressed: () => BulkAcademicImportModal.show(context),
-                                  icon: const Icon(Icons.upload_file, size: 15),
-                                  label: const Text('Bulk Import', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+                                  icon: const Icon(Icons.upload_file, size: 16),
+                                  label: const Text(
+                                    'Bulk Import',
+                                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                                  ),
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 6),
+                            const SizedBox(width: 8),
                             Expanded(
                               child: SizedBox(
-                                height: 34,
+                                height: 40,
                                 child: ElevatedButton.icon(
                                   style: ElevatedButton.styleFrom(
                                     backgroundColor: AppColors.primaryGreen,
                                     foregroundColor: Colors.white,
-                                    padding: EdgeInsets.zero,
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
                                   ),
                                   onPressed: () => showDialog(
                                     context: context,
                                     builder: (_) => SectionFormModal(
-                                      defaultAcademicYearId: _filterYearId,
+                                      defaultAcademicYearId: safeFilterYearId,
                                       defaultGradeLevel: _filterGradeLevel,
                                     ),
                                   ),
-                                  icon: const Icon(Icons.add, size: 15),
-                                  label: const Text('Add Section', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+                                  icon: const Icon(Icons.add, size: 17),
+                                  label: const Text(
+                                    'Add Section',
+                                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                                  ),
                                 ),
                               ),
                             ),
                           ],
                         ),
                       ],
-                    )
-                  : Row(
+                    );
+                  }
+
+                  return SizedBox(
+                    width: double.infinity,
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 12,
+                      runSpacing: 10,
                       children: [
-                        Expanded(
-                          flex: 3,
-                          child: _FilterDropdown<int>(
-                            hint: 'All Years',
-                            icon: Icons.calendar_today,
-                            value: _filterYearId,
-                            items: years
-                                .map(
-                                  (y) => DropdownMenuItem<int>(
-                                    value: y.id,
-                                    child: Text(
-                                      y.yearRange + (y.status == 'active' ? ' (Active)' : ''),
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
+                        Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 10,
+                          runSpacing: 8,
+                          children: [
+                            SizedBox(width: 240, child: yearDropdown),
+                            SizedBox(
+                              height: 44,
+                              child: OutlinedButton.icon(
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: AppColors.primaryGreen,
+                                  side: const BorderSide(color: AppColors.primaryGreen),
+                                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
                                   ),
-                                )
-                                .toList(),
-                            onChanged: (v) => setState(() => _filterYearId = v),
-                            showClear: _filterYearId != null,
-                            onClear: () => setState(() => _filterYearId = null),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        SizedBox(
-                          height: 42,
-                          child: OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: AppColors.primaryGreen,
-                              side: const BorderSide(color: AppColors.primaryGreen),
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                            ),
-                            onPressed: () => AcademicYearsOverviewModal.show(context),
-                            icon: const Icon(Icons.date_range, size: 16),
-                            label: const Text('Manage Years', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                          ),
-                        ),
-                        const Spacer(),
-                        SizedBox(
-                          height: 42,
-                          child: OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: AppColors.primaryGreen,
-                              side: const BorderSide(color: AppColors.primaryGreen),
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 0),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                            ),
-                            onPressed: () => BulkAcademicImportModal.show(context),
-                            icon: const Icon(Icons.upload_file, size: 16),
-                            label: const Text('Bulk Import', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        SizedBox(
-                          height: 42,
-                          child: ElevatedButton.icon(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColors.primaryGreen,
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 0),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                            ),
-                            onPressed: () => showDialog(
-                              context: context,
-                              builder: (_) => SectionFormModal(
-                                defaultAcademicYearId: _filterYearId,
-                                defaultGradeLevel: _filterGradeLevel,
+                                ),
+                                onPressed: () => AcademicYearsOverviewModal.show(context),
+                                icon: const Icon(Icons.date_range, size: 16),
+                                label: const Text(
+                                  'Manage Years',
+                                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                                ),
                               ),
                             ),
-                            icon: const Icon(Icons.add, size: 18),
-                            label: const Text('Add Section', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                          ),
+                          ],
+                        ),
+                        Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 10,
+                          runSpacing: 8,
+                          children: [
+                            SizedBox(
+                              height: 44,
+                              child: OutlinedButton.icon(
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: AppColors.primaryGreen,
+                                  side: const BorderSide(color: AppColors.primaryGreen),
+                                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                ),
+                                onPressed: () => BulkAcademicImportModal.show(context),
+                                icon: const Icon(Icons.upload_file, size: 16),
+                                label: const Text(
+                                  'Bulk Import',
+                                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                                ),
+                              ),
+                            ),
+                            SizedBox(
+                              height: 44,
+                              child: ElevatedButton.icon(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppColors.primaryGreen,
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                ),
+                                onPressed: () => showDialog(
+                                  context: context,
+                                  builder: (_) => SectionFormModal(
+                                    defaultAcademicYearId: safeFilterYearId,
+                                    defaultGradeLevel: _filterGradeLevel,
+                                  ),
+                                ),
+                                icon: const Icon(Icons.add, size: 18),
+                                label: const Text(
+                                  'Add Section',
+                                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
+                  );
+                },
+              ),
             ),
 
             // Grade Tabs Filtering
             Container(
               width: double.infinity,
+              padding: EdgeInsets.symmetric(
+                horizontal: isNarrow ? 8 : 16,
+                vertical: 2,
+              ),
               decoration: BoxDecoration(
-                color: isDark ? AppColors.darkSurfaceCard : Colors.grey.shade50,
+                color: isDark ? AppColors.darkSurfaceCard : const Color(0xFFF8FAFC),
                 border: Border(
-                  top: BorderSide(color: isDark ? AppColors.darkBorder : Colors.grey.shade200),
-                  bottom: BorderSide(color: isDark ? AppColors.darkBorder : Colors.grey.shade200),
+                  top: BorderSide(
+                    color: isDark ? AppColors.darkBorder : const Color(0xFFE2E8F0),
+                  ),
+                  bottom: BorderSide(
+                    color: isDark ? AppColors.darkBorder : const Color(0xFFE2E8F0),
+                  ),
                 ),
               ),
               child: TabBar(
@@ -1821,6 +1904,8 @@ class _AcademicStructureTabState extends ConsumerState<_AcademicStructureTab>
                 unselectedLabelColor: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
                 indicatorColor: AppColors.primaryGreen,
                 indicatorWeight: 2.5,
+                dividerColor: Colors.transparent,
+                labelPadding: const EdgeInsets.symmetric(horizontal: 14),
                 labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                 unselectedLabelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.normal),
                 tabs: [
@@ -1830,157 +1915,119 @@ class _AcademicStructureTabState extends ConsumerState<_AcademicStructureTab>
               ),
             ),
 
-            const SizedBox(height: 8),
-
-            // Sections List
+            // Sections Grid
             Expanded(
               child: sectionsAsync.when(
                 data: (sections) {
                   var filtered = sections;
-                  if (_filterYearId != null) {
-                    filtered = filtered.where((s) => s.academicYearId == _filterYearId).toList();
+                  if (safeFilterYearId != null) {
+                    filtered = filtered.where((s) => s.academicYearId == safeFilterYearId).toList();
                   }
                   if (_filterGradeLevel != null) {
                     filtered = filtered.where((s) => s.gradeLevel == _filterGradeLevel).toList();
                   }
 
                   if (filtered.isEmpty) {
-                    return Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            Icons.segment,
-                            size: 48,
-                            color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            _filterGradeLevel != null
-                                ? 'No sections found for Grade $_filterGradeLevel.'
-                                : 'No sections found.',
-                            style: TextStyle(
-                              color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade500,
-                              fontSize: 15,
+                    return RefreshIndicator(
+                      onRefresh: _refreshStructure,
+                      color: AppColors.primaryGreen,
+                      child: SingleChildScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.all(32),
+                        child: SizedBox(
+                          height: 280,
+                          child: Center(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  Icons.segment,
+                                  size: 48,
+                                  color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
+                                ),
+                                const SizedBox(height: 12),
+                                Text(
+                                  _filterGradeLevel != null
+                                      ? 'No sections found for Grade $_filterGradeLevel.'
+                                      : 'No sections found.',
+                                  style: TextStyle(
+                                    color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade500,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  'Try adjusting the academic year or click "+ Add Section" to add one.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: isDark ? AppColors.darkTextMuted : Colors.grey.shade400,
+                                    fontSize: 12.5,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          const SizedBox(height: 6),
-                          Text(
-                            'Try adjusting the academic year or click "+ Section" to add one.',
-                            style: TextStyle(
-                              color: isDark ? AppColors.darkTextMuted : Colors.grey.shade400,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
                     );
                   }
 
-                  return ListView.builder(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSizes.p16,
-                      vertical: AppSizes.p4,
-                    ),
-                    itemCount: filtered.length,
-                    itemBuilder: (context, index) {
-                      final section = filtered[index];
-                      return Container(
-                        margin: const EdgeInsets.only(bottom: AppSizes.p8),
-                        padding: const EdgeInsets.all(AppSizes.p12),
-                        decoration: BoxDecoration(
-                          color: isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite,
-                          borderRadius: BorderRadius.circular(AppSizes.radiusMedium),
-                          border: Border.all(color: isDark ? AppColors.darkBorder : Colors.grey.shade200),
-                        ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            // Grade level avatar
-                            Container(
-                              width: 38,
-                              height: 38,
-                              decoration: BoxDecoration(
-                                color: AppColors.primaryGreen.withValues(alpha: isDark ? 0.18 : 0.1),
-                                borderRadius: BorderRadius.circular(8),
+                  return RefreshIndicator(
+                    onRefresh: _refreshStructure,
+                    color: AppColors.primaryGreen,
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final width = constraints.maxWidth;
+                        final int crossAxisCount = width >= 1080
+                            ? 3
+                            : (width >= 640 ? 2 : 1);
+                        final int rowCount = (filtered.length / crossAxisCount).ceil();
+                        const double spacing = 12;
+
+                        return ListView.builder(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: EdgeInsets.all(isNarrow ? 12 : 20),
+                          itemCount: rowCount,
+                          itemBuilder: (context, rowIndex) {
+                            final startIndex = rowIndex * crossAxisCount;
+                            return Padding(
+                              padding: EdgeInsets.only(
+                                bottom: rowIndex < rowCount - 1 ? spacing : 0,
                               ),
-                              child: Center(
-                                child: Text(
-                                  'G${section.gradeLevel}',
-                                  style: const TextStyle(
-                                    color: AppColors.primaryGreen,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 13,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: AppSizes.p12),
-                            // Section info & Adviser chip
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Wrap(
-                                    crossAxisAlignment: WrapCrossAlignment.center,
-                                    spacing: 6,
-                                    runSpacing: 2,
-                                    children: [
-                                      Text(
-                                        section.name,
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 15,
-                                          color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
-                                        ),
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                      if ((section.academicYearRange ?? '').isNotEmpty)
-                                        Text(
-                                          section.academicYearRange!,
-                                          style: TextStyle(
-                                            color: isDark ? AppColors.darkTextMuted : Colors.grey.shade500,
-                                            fontSize: 12,
+                              child: IntrinsicHeight(
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: List.generate(crossAxisCount, (colIndex) {
+                                    final itemIndex = startIndex + colIndex;
+                                    final hasLeftGap = colIndex > 0;
+                                    if (itemIndex >= filtered.length) {
+                                      return Expanded(
+                                        child: Padding(
+                                          padding: EdgeInsets.only(
+                                            left: hasLeftGap ? spacing : 0,
                                           ),
-                                          overflow: TextOverflow.ellipsis,
+                                          child: const SizedBox.shrink(),
                                         ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 6),
-                                  // Interactive Adviser Chip
-                                  _buildAdviserChip(context, section, isDark),
-                                ],
+                                      );
+                                    }
+                                    final section = filtered[itemIndex];
+                                    return Expanded(
+                                      child: Padding(
+                                        padding: EdgeInsets.only(
+                                          left: hasLeftGap ? spacing : 0,
+                                        ),
+                                        child: _buildSectionCard(context, section, isDark),
+                                      ),
+                                    );
+                                  }),
+                                ),
                               ),
-                            ),
-                            const SizedBox(width: 4),
-                            // Actions
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                IconButton(
-                                  padding: const EdgeInsets.all(6),
-                                  constraints: const BoxConstraints(),
-                                  icon: Icon(Icons.edit_outlined, color: Colors.blue.shade400, size: 18),
-                                  tooltip: 'Edit Section',
-                                  onPressed: () => showDialog(
-                                    context: context,
-                                    builder: (_) => SectionFormModal(section: section),
-                                  ),
-                                ),
-                                const SizedBox(width: 4),
-                                IconButton(
-                                  padding: const EdgeInsets.all(6),
-                                  constraints: const BoxConstraints(),
-                                  icon: Icon(Icons.delete_outline, color: AppColors.error.withValues(alpha: 0.7), size: 18),
-                                  tooltip: 'Delete Section',
-                                  onPressed: () => _confirmDeleteSection(context, ref, section),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      );
-                    },
+                            );
+                          },
+                        );
+                      },
+                    ),
                   );
                 },
                 loading: () => const Center(child: CircularProgressIndicator()),
@@ -1992,6 +2039,132 @@ class _AcademicStructureTabState extends ConsumerState<_AcademicStructureTab>
       },
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (e, _) => Center(child: Text('Error: $e')),
+    );
+  }
+
+  Widget _buildSectionCard(BuildContext context, SectionModel section, bool isDark) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: isDark ? AppColors.darkBorder : const Color(0xFFE2E8F0),
+        ),
+        boxShadow: isDark
+            ? null
+            : [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.03),
+                  blurRadius: 6,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Grade level badge
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: AppColors.primaryGreen.withValues(alpha: isDark ? 0.18 : 0.1),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Center(
+                  child: Text(
+                    'G${section.gradeLevel}',
+                    style: const TextStyle(
+                      color: AppColors.primaryGreen,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13.5,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              // Section name + school year pill
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      section.name,
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                        color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    if ((section.academicYearRange ?? '').isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: isDark ? AppColors.darkSurface2 : const Color(0xFFF1F5F9),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          section.academicYearRange!,
+                          style: TextStyle(
+                            color: isDark ? AppColors.darkTextSecondary : const Color(0xFF475569),
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 4),
+              // Compact Edit / Delete buttons
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    padding: const EdgeInsets.all(6),
+                    constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                    icon: Icon(
+                      Icons.edit_outlined,
+                      color: isDark ? Colors.blue.shade300 : Colors.blue.shade500,
+                      size: 18,
+                    ),
+                    tooltip: 'Edit Section',
+                    onPressed: () => showDialog(
+                      context: context,
+                      builder: (_) => SectionFormModal(section: section),
+                    ),
+                  ),
+                  IconButton(
+                    padding: const EdgeInsets.all(6),
+                    constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+                    icon: Icon(
+                      Icons.delete_outline,
+                      color: AppColors.error.withValues(alpha: 0.78),
+                      size: 18,
+                    ),
+                    tooltip: 'Delete Section',
+                    onPressed: () => _confirmDeleteSection(context, ref, section),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          // Interactive Adviser Pill
+          _buildAdviserChip(context, section, isDark),
+        ],
+      ),
     );
   }
 
@@ -2053,7 +2226,11 @@ class _AcademicStructureTabState extends ConsumerState<_AcademicStructureTab>
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.person_add_outlined, size: 13, color: Colors.amber.shade700),
+            Icon(
+              Icons.person_add_outlined,
+              size: 13,
+              color: isDark ? Colors.amber.shade300 : Colors.amber.shade700,
+            ),
             const SizedBox(width: 5),
             Flexible(
               child: Text(
@@ -2061,7 +2238,7 @@ class _AcademicStructureTabState extends ConsumerState<_AcademicStructureTab>
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w600,
-                  color: Colors.amber.shade800,
+                  color: isDark ? Colors.amber.shade300 : Colors.amber.shade800,
                 ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -2399,82 +2576,6 @@ class _SectionAdviserSelectorModalState
 }
 
 // Generic filter dropdown widget
-class _FilterDropdown<T> extends StatelessWidget {
-  final String hint;
-  final IconData icon;
-  final T? value;
-  final List<DropdownMenuItem<T>> items;
-  final ValueChanged<T?> onChanged;
-  final bool showClear;
-  final VoidCallback? onClear;
-
-  const _FilterDropdown({
-    required this.hint,
-    required this.icon,
-    required this.value,
-    required this.items,
-    required this.onChanged,
-    this.showClear = false,
-    this.onClear,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      height: 42,
-      decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurface2 : Colors.grey.shade50,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: isDark ? AppColors.darkBorder : Colors.grey.shade300),
-      ),
-      child: Row(
-        children: [
-          const SizedBox(width: 10),
-          Icon(icon, size: 14, color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade500),
-          const SizedBox(width: 6),
-          Expanded(
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<T>(
-                value: value,
-                menuMaxHeight: 300,
-                hint: Text(
-                  hint,
-                  style: TextStyle(fontSize: 12, color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade500),
-                ),
-                isExpanded: true,
-                icon: Padding(
-                  padding: const EdgeInsets.only(right: 8.0),
-                  child: showClear
-                      ? GestureDetector(
-                          onTap: onClear,
-                          child: Icon(
-                            Icons.close,
-                            size: 14,
-                            color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade500,
-                          ),
-                        )
-                      : Icon(
-                          Icons.expand_more,
-                          size: 18,
-                          color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade500,
-                        ),
-                ),
-                items: items,
-                onChanged: onChanged,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 // ============================================================
 // ACADEMIC YEAR FORM MODAL
 // ============================================================
@@ -3354,6 +3455,7 @@ class _SectionFormModalState extends ConsumerState<SectionFormModal> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isEditing = widget.section != null;
     final yearsAsync = ref.watch(academicYearsListProvider);
+    final gradeLevelsAsync = ref.watch(gradeLevelsListProvider);
     final usersAsync = ref.watch(usersProvider);
     final isNarrow =
         MediaQuery.of(context).size.width < 600 ||
@@ -3377,7 +3479,9 @@ class _SectionFormModalState extends ConsumerState<SectionFormModal> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   AppTextField(
-                    hintText: 'Section Name',
+                    label: 'Section Name',
+                    isRequired: true,
+                    hintText: 'e.g., Rizal',
                     controller: _nameController,
                     prefixIcon: Icons.segment,
                     validator: (v) => v?.trim().isEmpty == true
@@ -3385,51 +3489,112 @@ class _SectionFormModalState extends ConsumerState<SectionFormModal> {
                         : null,
                   ),
                   const SizedBox(height: AppSizes.p16),
-                  // Fixed grade levels 7-12
-                  DropdownButtonFormField<int>(
-                    initialValue: _selectedGradeLevel,
-                    decoration: const InputDecoration(
-                      labelText: 'Grade Level',
-                      prefixIcon: Icon(Icons.grade),
-                      border: OutlineInputBorder(),
-                    ),
-                    items: kGradeLevels.map((g) {
-                      return DropdownMenuItem<int>(
-                        value: g,
-                        child: Text('Grade $g'),
+                  gradeLevelsAsync.when(
+                    data: (gradeLevels) {
+                      final uniqueGrades = <int, GradeLevelModel>{};
+                      for (final g in gradeLevels) {
+                        uniqueGrades.putIfAbsent(g.level, () => g);
+                      }
+                      final gradeItems = uniqueGrades.isNotEmpty
+                          ? (uniqueGrades.values.toList()
+                            ..sort((a, b) => a.level.compareTo(b.level)))
+                          : kGradeLevels
+                              .map(
+                                (g) => GradeLevelModel(
+                                  id: g,
+                                  level: g,
+                                  name: 'Grade $g',
+                                ),
+                              )
+                              .toList();
+                      final validLevels = gradeItems.map((g) => g.level).toSet();
+                      final safeGradeLevel = validLevels.contains(_selectedGradeLevel)
+                          ? _selectedGradeLevel
+                          : null;
+
+                      return AppDropdownField<int>(
+                        key: ValueKey('section_grade_$safeGradeLevel'),
+                        label: 'Grade Level',
+                        isRequired: true,
+                        hintText: 'Select grade level',
+                        prefixIcon: Icons.grade_outlined,
+                        value: safeGradeLevel,
+                        items: gradeItems.map((g) {
+                          return DropdownMenuItem<int>(
+                            value: g.level,
+                            child: Text(
+                              g.name.isNotEmpty ? g.name : 'Grade ${g.level}',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          );
+                        }).toList(),
+                        onChanged: (v) => setState(() => _selectedGradeLevel = v),
+                        validator: (v) => v == null ? 'Grade level is required' : null,
                       );
-                    }).toList(),
-                    onChanged: (v) => setState(() => _selectedGradeLevel = v),
-                    validator: (v) => v == null ? 'Grade level is required' : null,
+                    },
+                    loading: () => const Center(child: CircularProgressIndicator()),
+                    error: (_, _) {
+                      final validLevels = kGradeLevels.toSet();
+                      final safeGradeLevel = validLevels.contains(_selectedGradeLevel)
+                          ? _selectedGradeLevel
+                          : null;
+                      return AppDropdownField<int>(
+                        key: ValueKey('section_grade_fallback_$safeGradeLevel'),
+                        label: 'Grade Level',
+                        isRequired: true,
+                        hintText: 'Select grade level',
+                        prefixIcon: Icons.grade_outlined,
+                        value: safeGradeLevel,
+                        items: kGradeLevels.map((g) {
+                          return DropdownMenuItem<int>(
+                            value: g,
+                            child: Text('Grade $g'),
+                          );
+                        }).toList(),
+                        onChanged: (v) => setState(() => _selectedGradeLevel = v),
+                        validator: (v) => v == null ? 'Grade level is required' : null,
+                      );
+                    },
                   ),
                   const SizedBox(height: AppSizes.p16),
                   yearsAsync.when(
                     data: (years) {
+                      final uniqueYears = <int, AcademicYearModel>{};
+                      for (final y in years) {
+                        uniqueYears.putIfAbsent(y.id, () => y);
+                      }
+                      final dedupedYears = uniqueYears.values.toList();
+
                       // Auto-select active year if none selected
-                      if (_selectedAcademicYearId == null && years.isNotEmpty) {
-                        final active = years.firstWhere(
+                      if (_selectedAcademicYearId == null && dedupedYears.isNotEmpty) {
+                        final active = dedupedYears.firstWhere(
                           (y) => y.status == 'active',
-                          orElse: () => years.first,
+                          orElse: () => dedupedYears.first,
                         );
                         _selectedAcademicYearId = active.id;
                       }
-                      final validIds = years.map((y) => y.id).toList();
+                      final validIds = dedupedYears.map((y) => y.id).toSet();
                       final safeYear = validIds.contains(_selectedAcademicYearId)
                           ? _selectedAcademicYearId
                           : null;
-                      return DropdownButtonFormField<int>(
-                        initialValue: safeYear,
-                        decoration: const InputDecoration(
-                          labelText: 'Academic Year',
-                          prefixIcon: Icon(Icons.calendar_today),
-                          border: OutlineInputBorder(),
-                        ),
-                        items: years.map((y) {
+                      return AppDropdownField<int>(
+                        key: ValueKey('section_year_$safeYear'),
+                        label: 'Academic Year',
+                        isRequired: true,
+                        hintText: 'Select academic year',
+                        prefixIcon: Icons.calendar_today_outlined,
+                        value: safeYear,
+                        items: dedupedYears.map((y) {
                           return DropdownMenuItem<int>(
                             value: y.id,
                             child: Row(
                               children: [
-                                Text(y.yearRange),
+                                Flexible(
+                                  child: Text(
+                                    y.yearRange,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
                                 if (y.status == 'active') ...[
                                   const SizedBox(width: 6),
                                   Container(
@@ -3470,27 +3635,37 @@ class _SectionFormModalState extends ConsumerState<SectionFormModal> {
                   // Class Adviser (Optional)
                   usersAsync.when(
                     data: (users) {
-                      final teachers = users.where((u) => u.role == 'teacher' && u.isActive).toList();
-                      final validTeacherIds = teachers.map((t) => t.id).toList();
+                      final uniqueTeachers = <int, SystemUser>{};
+                      for (final u in users) {
+                        if (u.role == 'teacher' && u.isActive) {
+                          uniqueTeachers.putIfAbsent(u.id, () => u);
+                        }
+                      }
+                      final teachers = uniqueTeachers.values.toList()
+                        ..sort((a, b) => a.lastName.compareTo(b.lastName));
+                      final validTeacherIds = teachers.map((t) => t.id).toSet();
                       final safeTeacherId = validTeacherIds.contains(_selectedTeacherId)
                           ? _selectedTeacherId
                           : null;
-                      return DropdownButtonFormField<int?>(
-                        initialValue: safeTeacherId,
-                        decoration: const InputDecoration(
-                          labelText: 'Class Adviser (Optional)',
-                          prefixIcon: Icon(Icons.person_outline),
-                          border: OutlineInputBorder(),
-                        ),
+                      return AppDropdownField<int?>(
+                        key: ValueKey('section_adviser_$safeTeacherId'),
+                        label: 'Class Adviser',
+                        isRequired: false,
+                        hintText: 'None / Unassigned',
+                        prefixIcon: Icons.person_outline,
+                        value: safeTeacherId,
                         items: [
                           const DropdownMenuItem<int?>(
                             value: null,
-                            child: Text('None (Unassigned)'),
+                            child: Text('None / Unassigned'),
                           ),
                           ...teachers.map((t) {
                             return DropdownMenuItem<int?>(
                               value: t.id,
-                              child: Text('${t.lastName}, ${t.firstName} (@${t.username})'),
+                              child: Text(
+                                '${t.lastName}, ${t.firstName} (@${t.username})',
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             );
                           }),
                         ],
