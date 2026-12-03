@@ -27,6 +27,7 @@ import '../providers/navigation_provider.dart';
 import '../providers/connected_users_provider.dart';
 import '../shared/widgets/server_connection_pill.dart';
 import '../shared/widgets/user_avatar.dart';
+import '../shared/widgets/app_guided_tour.dart';
 import '../../core/services/biometric_auth_service.dart';
 
 import 'dart:io' show Platform;
@@ -71,6 +72,10 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
   late bool _isMinimized;
   bool _isExitDialogOpen = false;
   List<String> _navTabLabels = const [];
+  final Map<String, GlobalKey> _tourNavKeys = {};
+
+  GlobalKey _navKeyFor(String label) =>
+      _tourNavKeys.putIfAbsent(label, GlobalKey.new);
 
   static const List<LogicalKeyboardKey> _digitKeys = [
     LogicalKeyboardKey.digit1,
@@ -144,6 +149,16 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
           }
         });
       }
+
+      Future.delayed(const Duration(milliseconds: 700), () async {
+        if (!mounted) return;
+        final user = ref.read(authProvider).valueOrNull;
+        if (user != null &&
+            await GuidedTourService.shouldAutoStart(user.id) &&
+            mounted) {
+          _startGuidedTour(markUserId: user.id);
+        }
+      });
     });
   }
 
@@ -157,6 +172,7 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
 
   @override
   void dispose() {
+    GuidedTourService.dismiss();
     HardwareKeyboard.instance.removeHandler(_handleGlobalKeyEvent);
     _holdTimer?.cancel();
     _pageFadeCurve.dispose();
@@ -200,6 +216,91 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
     HapticFeedback.selectionClick();
     ref.read(activeTabProvider.notifier).setTab(label);
     _reloadTabContent(label);
+  }
+
+  List<TourStep> _buildTourSteps(bool isAdmin) {
+    return [
+      const TourStep(
+        id: 'welcome',
+        title: 'Welcome to TIS RMS',
+        description:
+            'Take a quick tour of the workspace. On Windows, you can also press Ctrl+1–Ctrl+8 to switch tabs and Ctrl+B to collapse or expand the sidebar.',
+        icon: Icons.waving_hand_rounded,
+      ),
+      TourStep(
+        id: 'dashboard',
+        title: 'Dashboard',
+        description:
+            'View live KPIs, the active school year summary, recent activity, and quick actions at a glance.',
+        icon: Icons.dashboard_rounded,
+        targetKey: _navKeyFor('Dashboard'),
+        onBeforeStep: () => _selectTab('Dashboard'),
+      ),
+      TourStep(
+        id: 'students',
+        title: 'Students',
+        description:
+            'Add students manually or with OCR scanning, run bulk CSV imports, and manage grade-level enrollments.',
+        icon: Icons.people_rounded,
+        targetKey: _navKeyFor('Students'),
+        onBeforeStep: () => _selectTab('Students'),
+      ),
+      TourStep(
+        id: 'documents',
+        title: 'Documents',
+        description:
+            'Browse student folders, upload with 1 Type → Auto-Match, manage the print queue, and recover files from the recycle bin.',
+        icon: Icons.folder_rounded,
+        targetKey: _navKeyFor('Documents'),
+        onBeforeStep: () => _selectTab('Documents'),
+      ),
+      if (isAdmin) ...[
+        TourStep(
+          id: 'archives',
+          title: 'Archives',
+          description:
+              'Access graduated and archived student records along with their historical documents.',
+          icon: Icons.archive_rounded,
+          targetKey: _navKeyFor('Archives'),
+          onBeforeStep: () => _selectTab('Archives'),
+        ),
+        TourStep(
+          id: 'users',
+          title: 'Users',
+          description:
+              'Manage teacher and admin accounts, assign roles, and review activity history.',
+          icon: Icons.manage_accounts_rounded,
+          targetKey: _navKeyFor('Users'),
+          onBeforeStep: () => _selectTab('Users'),
+        ),
+      ],
+      TourStep(
+        id: 'settings',
+        title: 'Settings',
+        description:
+            'Customize your profile avatar, configure 2FA and session security, manage academic years, sections, and requirements, or replay this tour anytime.',
+        icon: Icons.settings_rounded,
+        targetKey: _navKeyFor('Settings'),
+        onBeforeStep: () => _selectTab('Settings'),
+      ),
+    ];
+  }
+
+  void _startGuidedTour({int? markUserId}) {
+    if (!mounted) return;
+    if (_isMinimized) {
+      setState(() => _isMinimized = false);
+    }
+    final isAdmin = widget.userRole == 'admin';
+    GuidedTourService.start(
+      context,
+      steps: _buildTourSteps(isAdmin),
+      onComplete: () {
+        if (markUserId != null) {
+          GuidedTourService.markCompleted(markUserId);
+        }
+      },
+    );
   }
 
   void _reloadTabContent(String label) {
@@ -301,6 +402,7 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
             message: tooltipMsg,
             waitDuration: const Duration(milliseconds: 450),
             child: Material(
+              key: _navKeyFor(label),
               color: Colors.transparent,
               borderRadius: BorderRadius.circular(10),
               clipBehavior: Clip.antiAlias,
@@ -454,6 +556,13 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
     ref.listen<String>(activeTabProvider, (prev, next) {
       if (prev != next) {
         _pageTransitionController.forward(from: 0.0);
+      }
+    });
+
+    ref.listen<int>(guidedTourTriggerProvider, (prev, next) {
+      if (prev != null && next != prev && mounted) {
+        final user = ref.read(authProvider).valueOrNull;
+        _startGuidedTour(markUserId: user?.id);
       }
     });
 

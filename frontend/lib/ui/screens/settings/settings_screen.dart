@@ -33,6 +33,7 @@ import '../setup/setup_wizard_screen.dart';
 import 'widgets/report_issue_modal.dart';
 import '../../shared/dialogs/privacy_compliance_dialog.dart';
 import '../../shared/widgets/user_avatar.dart';
+import '../../shared/widgets/app_guided_tour.dart';
 import '../../../domain/entities/user_model.dart';
 class TitleCaseTextInputFormatter extends TextInputFormatter {
   @override
@@ -3122,6 +3123,26 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         backgroundColor: AppColors.primaryGreen,
                         foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () {
+                        final nav = Navigator.of(context);
+                        if (nav.canPop()) {
+                          nav.popUntil((route) => route.isFirst);
+                        }
+                        ref.read(guidedTourTriggerProvider.notifier).state++;
+                      },
+                      icon: const Icon(Icons.explore_outlined, size: 15),
+                      label: const Text('Guided Tour'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: isDark ? AppColors.darkTextPrimary : Colors.black87,
+                        side: BorderSide(
+                          color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                         textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                       ),
