@@ -347,7 +347,7 @@ class _TeacherManagementModalState extends ConsumerState<TeacherManagementModal>
   }) {
     final pill = AnimatedContainer(
       duration: const Duration(milliseconds: 160),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 6),
       decoration: BoxDecoration(
         color: isActive
             ? color.withValues(alpha: isDark ? 0.26 : 0.15)
@@ -364,27 +364,28 @@ class _TeacherManagementModalState extends ConsumerState<TeacherManagementModal>
           width: isActive ? 1.6 : 1,
         ),
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(icon, size: 14, color: color),
-          const SizedBox(width: 5),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.bold,
-              color: (isAlert || isActive)
-                  ? color
-                  : (isDark ? AppColors.darkTextPrimary : AppColors.textPrimary),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 13, color: color),
+            const SizedBox(width: 4),
+            Text(
+              value,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.bold,
+                color: (isAlert || isActive)
+                    ? color
+                    : (isDark ? AppColors.darkTextPrimary : AppColors.textPrimary),
+              ),
             ),
-          ),
-          const SizedBox(width: 4),
-          Flexible(
-            child: Text(
+            const SizedBox(width: 3),
+            Text(
               label,
               maxLines: 1,
-              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 10.5,
                 fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
@@ -393,8 +394,8 @@ class _TeacherManagementModalState extends ConsumerState<TeacherManagementModal>
                     : (isDark ? AppColors.darkTextSecondary : AppColors.textSecondary),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
 
@@ -889,11 +890,16 @@ class _TeacherAdvisersTabState extends ConsumerState<_TeacherAdvisersTab> {
                     children: [
                       searchField,
                       const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: filterChips,
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            for (int i = 0; i < filterChips.length; i++) ...[
+                              if (i > 0) const SizedBox(width: 6),
+                              filterChips[i],
+                            ],
+                          ],
+                        ),
                       ),
                     ],
                   );
@@ -1048,148 +1054,203 @@ class _TeacherCardState extends State<_TeacherCard> {
             borderRadius: BorderRadius.circular(AppSizes.radiusMedium),
             border: Border.all(color: isDark ? AppColors.darkBorder : Colors.grey.shade200),
           ),
-          child: Row(
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              CircleAvatar(
-                radius: 20,
-                backgroundColor: AppColors.primaryGreen.withValues(alpha: 0.12),
-                child: Text(
-                  widget.teacher.firstName.isNotEmpty ? widget.teacher.firstName[0].toUpperCase() : 'T',
-                  style: const TextStyle(
-                    color: AppColors.primaryGreen,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 15,
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  CircleAvatar(
+                    radius: 19,
+                    backgroundColor: AppColors.primaryGreen.withValues(alpha: 0.12),
+                    child: Text(
+                      widget.teacher.firstName.isNotEmpty
+                          ? widget.teacher.firstName[0].toUpperCase()
+                          : 'T',
+                      style: const TextStyle(
+                        color: AppColors.primaryGreen,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                      ),
+                    ),
                   ),
-                ),
-              ),
-              const SizedBox(width: AppSizes.p12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(
-                          child: Text(
-                            '${widget.teacher.lastName}, ${widget.teacher.firstName}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 14,
-                              color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
-                            ),
+                        Text(
+                          '${widget.teacher.lastName}, ${widget.teacher.firstName}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                            color: isDark
+                                ? AppColors.darkTextPrimary
+                                : AppColors.textPrimary,
                           ),
                         ),
-                        const SizedBox(width: 6),
+                        const SizedBox(height: 1),
                         Text(
                           '@${widget.teacher.username}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 12,
-                            color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade500,
+                            fontSize: 11.5,
+                            color: isDark
+                                ? AppColors.darkTextSecondary
+                                : Colors.grey.shade500,
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 6),
-                    // Assigned Sections Chips
-                    if (sections.isNotEmpty)
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          ...displayed.map((s) {
-                            final isActiveYear = widget.activeYearIds.isEmpty ||
-                                widget.activeYearIds.contains(s.academicYearId);
-                            return Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: isActiveYear
-                                    ? AppColors.primaryGreen.withValues(alpha: isDark ? 0.18 : 0.08)
-                                    : (isDark ? AppColors.darkSurface2 : const Color(0xFFF1F5F9)),
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
-                                  color: isActiveYear
-                                      ? AppColors.primaryGreen.withValues(alpha: isDark ? 0.35 : 0.25)
-                                      : (isDark ? AppColors.darkBorder : const Color(0xFFCBD5E1)),
-                                ),
-                              ),
-                              child: Text(
-                                'G${s.gradeLevel} - ${s.name}${s.academicYearRange != null ? ' (${s.academicYearRange})' : ''}',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: isActiveYear ? FontWeight.w600 : FontWeight.w500,
-                                  color: isActiveYear
-                                      ? (isDark ? AppColors.darkTextPrimary : AppColors.primaryGreen)
-                                      : (isDark ? AppColors.darkTextMuted : const Color(0xFF64748B)),
-                                ),
-                              ),
-                            );
-                          }),
-                          if (hasOverflow)
-                            InkWell(
-                              borderRadius: BorderRadius.circular(10),
-                              onTap: () => setState(() => _isExpanded = !_isExpanded),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: isDark ? AppColors.darkSurface2 : Colors.grey.shade100,
-                                  borderRadius: BorderRadius.circular(10),
-                                  border: Border.all(
-                                    color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
-                                  ),
-                                ),
-                                child: Text(
-                                  _isExpanded ? 'Show less' : '+$overflowCount more',
-                                  style: TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.bold,
-                                    color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade700,
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
-                      )
-                    else
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  ),
+                  const SizedBox(width: 8),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.primaryGreen,
+                      side: BorderSide(
+                        color: AppColors.primaryGreen
+                            .withValues(alpha: isDark ? 0.4 : 0.25),
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      minimumSize: const Size(0, 32),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                    onPressed: () => showDialog(
+                      context: context,
+                      builder: (_) =>
+                          TeacherSectionsModal(teacher: widget.teacher),
+                    ),
+                    icon: const Icon(Icons.edit_note, size: 15),
+                    label: const Text(
+                      'Sections',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              // Assigned Sections Chips (full card width)
+              if (sections.isNotEmpty)
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    ...displayed.map((s) {
+                      final isActiveYear = widget.activeYearIds.isEmpty ||
+                          widget.activeYearIds.contains(s.academicYearId);
+                      return Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
                         decoration: BoxDecoration(
-                          color: isDark ? AppColors.darkSurface2 : Colors.grey.shade100,
-                          borderRadius: BorderRadius.circular(10),
+                          color: isActiveYear
+                              ? AppColors.primaryGreen
+                                  .withValues(alpha: isDark ? 0.18 : 0.08)
+                              : (isDark
+                                  ? AppColors.darkSurface2
+                                  : const Color(0xFFF1F5F9)),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: isActiveYear
+                                ? AppColors.primaryGreen
+                                    .withValues(alpha: isDark ? 0.35 : 0.25)
+                                : (isDark
+                                    ? AppColors.darkBorder
+                                    : const Color(0xFFCBD5E1)),
+                          ),
                         ),
                         child: Text(
-                          widget.currentYearOnly
-                              ? 'No sections in active year'
-                              : 'No sections assigned',
+                          'G${s.gradeLevel} · ${s.name}${s.academicYearRange != null ? ' (${s.academicYearRange})' : ''}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 11,
-                            color: isDark ? AppColors.darkTextMuted : Colors.grey.shade400,
+                            fontWeight:
+                                isActiveYear ? FontWeight.w600 : FontWeight.w500,
+                            color: isActiveYear
+                                ? (isDark
+                                    ? AppColors.darkTextPrimary
+                                    : AppColors.primaryGreen)
+                                : (isDark
+                                    ? AppColors.darkTextMuted
+                                    : const Color(0xFF64748B)),
+                          ),
+                        ),
+                      );
+                    }),
+                    if (hasOverflow)
+                      InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () => setState(() => _isExpanded = !_isExpanded),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isDark
+                                ? AppColors.darkSurface2
+                                : Colors.grey.shade100,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: isDark
+                                  ? AppColors.darkBorder
+                                  : Colors.grey.shade300,
+                            ),
+                          ),
+                          child: Text(
+                            _isExpanded ? 'Show less' : '+$overflowCount more',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.bold,
+                              color: isDark
+                                  ? AppColors.darkTextSecondary
+                                  : Colors.grey.shade700,
+                            ),
                           ),
                         ),
                       ),
                   ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.primaryGreen,
-                  side: BorderSide(
-                    color: AppColors.primaryGreen.withValues(alpha: isDark ? 0.4 : 0.25),
+                )
+              else
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
                   ),
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? AppColors.darkSurface2
+                        : Colors.grey.shade100,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    widget.currentYearOnly
+                        ? 'No sections in active year'
+                        : 'No sections assigned',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: isDark
+                          ? AppColors.darkTextMuted
+                          : Colors.grey.shade500,
+                    ),
+                  ),
                 ),
-                onPressed: () => showDialog(
-                  context: context,
-                  builder: (_) => TeacherSectionsModal(teacher: widget.teacher),
-                ),
-                icon: const Icon(Icons.edit_note, size: 16),
-                label: const Text('Sections', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
-              ),
             ],
           ),
         ),
@@ -1912,6 +1973,7 @@ class _AcademicStructureTabState extends ConsumerState<_AcademicStructureTab>
     required int unassignedCount,
     required bool isDark,
     double height = 44,
+    bool compact = false,
   }) {
     final isActive = widget.unassignedOnly;
     const accent = Color(0xFFD97706);
@@ -1923,7 +1985,7 @@ class _AcademicStructureTabState extends ConsumerState<_AcademicStructureTab>
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 150),
           height: height,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          padding: EdgeInsets.symmetric(horizontal: compact ? 9 : 12),
           decoration: BoxDecoration(
             color: isActive
                 ? accent.withValues(alpha: isDark ? 0.25 : 0.14)
@@ -1941,16 +2003,18 @@ class _AcademicStructureTabState extends ConsumerState<_AcademicStructureTab>
             children: [
               Icon(
                 Icons.warning_amber_rounded,
-                size: 15,
+                size: compact ? 14 : 15,
                 color: isActive
                     ? (isDark ? Colors.amber.shade300 : accent)
                     : (isDark ? AppColors.darkTextSecondary : AppColors.textSecondary),
               ),
-              const SizedBox(width: 6),
+              SizedBox(width: compact ? 4 : 6),
               Text(
-                'Unassigned Only ($unassignedCount)',
+                compact
+                    ? 'Unassigned ($unassignedCount)'
+                    : 'Unassigned Only ($unassignedCount)',
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: compact ? 11.5 : 12,
                   fontWeight: isActive ? FontWeight.bold : FontWeight.w600,
                   color: isActive
                       ? (isDark ? Colors.white : accent)
@@ -2100,18 +2164,18 @@ class _AcademicStructureTabState extends ConsumerState<_AcademicStructureTab>
                             Expanded(child: yearDropdown),
                             const SizedBox(width: 8),
                             SizedBox(
-                              height: 44,
+                              height: 42,
                               child: OutlinedButton.icon(
                                 style: OutlinedButton.styleFrom(
                                   foregroundColor: AppColors.primaryGreen,
                                   side: const BorderSide(color: AppColors.primaryGreen),
-                                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                                  padding: const EdgeInsets.symmetric(horizontal: 10),
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(10),
                                   ),
                                 ),
                                 onPressed: () => AcademicYearsOverviewModal.show(context),
-                                icon: const Icon(Icons.date_range, size: 16),
+                                icon: const Icon(Icons.date_range, size: 15),
                                 label: const Text(
                                   'Years',
                                   style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
@@ -2121,50 +2185,62 @@ class _AcademicStructureTabState extends ConsumerState<_AcademicStructureTab>
                           ],
                         ),
                         const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Expanded(child: sectionSearchField),
-                            const SizedBox(width: 8),
-                            _buildUnassignedToggleChip(
-                              unassignedCount: unassignedInScopeCount,
-                              isDark: isDark,
-                              height: 44,
+                        SizedBox(
+                          height: 38,
+                          child: AppTextField(
+                            controller: _searchController,
+                            hintText: 'Search section or adviser...',
+                            prefixIcon: Icons.search,
+                            showClearButton: true,
+                            style: const TextStyle(fontSize: 13),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 8,
                             ),
-                          ],
+                            onChanged: (val) =>
+                                setState(() => _searchQuery = val.trim()),
+                          ),
                         ),
                         const SizedBox(height: 8),
                         Row(
                           children: [
+                            _buildUnassignedToggleChip(
+                              unassignedCount: unassignedInScopeCount,
+                              isDark: isDark,
+                              height: 36,
+                              compact: true,
+                            ),
+                            const SizedBox(width: 6),
                             Expanded(
                               child: SizedBox(
-                                height: 40,
+                                height: 36,
                                 child: OutlinedButton.icon(
                                   style: OutlinedButton.styleFrom(
                                     foregroundColor: AppColors.primaryGreen,
                                     side: const BorderSide(color: AppColors.primaryGreen),
-                                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                                    padding: const EdgeInsets.symmetric(horizontal: 8),
                                     shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(10),
                                     ),
                                   ),
                                   onPressed: () => BulkAcademicImportModal.show(context),
-                                  icon: const Icon(Icons.upload_file, size: 16),
+                                  icon: const Icon(Icons.upload_file, size: 15),
                                   label: const Text(
-                                    'Bulk Import',
+                                    'Import',
                                     style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                                   ),
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 8),
+                            const SizedBox(width: 6),
                             Expanded(
                               child: SizedBox(
-                                height: 40,
+                                height: 36,
                                 child: ElevatedButton.icon(
                                   style: ElevatedButton.styleFrom(
                                     backgroundColor: AppColors.primaryGreen,
                                     foregroundColor: Colors.white,
-                                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                                    padding: const EdgeInsets.symmetric(horizontal: 8),
                                     shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(10),
                                     ),
