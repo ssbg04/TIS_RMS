@@ -59,6 +59,15 @@ workflows:
                 /usr/libexec/PlistBuddy -c "Add :com.apple.security.files.user-selected.read-write bool true" "$ENTITLEMENT"
             fi
           done
+          MACOS_APPINFO="macos/Runner/Configs/AppInfo.xcconfig"
+          if [ -f "$MACOS_APPINFO" ]; then
+            sed -i '' "s/^PRODUCT_NAME = .*/PRODUCT_NAME = TIS RMS/" "$MACOS_APPINFO"
+            sed -i '' "s/^PRODUCT_COPYRIGHT = .*/PRODUCT_COPYRIGHT = Copyright © 2026 Talisay Integrated School. All rights reserved./" "$MACOS_APPINFO"
+          fi
+          MACOS_XIB="macos/Runner/Base.lproj/MainMenu.xib"
+          if [ -f "$MACOS_XIB" ]; then
+            sed -i '' "s/frontend/TIS RMS/g" "$MACOS_XIB"
+          fi
           MACOS_PLIST="macos/Runner/Info.plist"
           if [ -f "$MACOS_PLIST" ]; then
             /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName 'TIS RMS'" "$MACOS_PLIST" 2>/dev/null || \
