@@ -68,6 +68,7 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
   final GlobalKey _tourFiltersKey = GlobalKey();
   final GlobalKey _tourAddStudentKey = GlobalKey();
   final GlobalKey _tourBulkImportKey = GlobalKey();
+  final GlobalKey _tourGraduationKey = GlobalKey();
   final GlobalKey _tourListKey = GlobalKey();
 
   void _updateSelection(void Function() updateFn) {
@@ -186,6 +187,9 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
 
   void _startStudentsTour({int? markUserId}) {
     if (!mounted) return;
+    final hasStandaloneBulk = _tourBulkImportKey.currentContext != null;
+    final isAdmin = widget.userRole == 'admin';
+
     GuidedTourService.start(
       context,
       steps: [
@@ -199,25 +203,35 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
         ),
         TourStep(
           id: 'students_add',
-          title: 'Add Student + OCR Scan',
+          title: 'Add Student, OCR & Bulk Import',
           description:
-              'Add a student manually or scan an SF9/SF10 document to auto-fill LRN, personal info, and enrollment.',
+              'Open Add Student to add manually, scan an SF9/SF10 with OCR, or launch Bulk Import (CSV & multi-file OCR).',
           icon: Icons.person_add_rounded,
           targetKey: _tourAddStudentKey,
         ),
-        TourStep(
-          id: 'students_bulk_import',
-          title: 'Bulk Import',
-          description:
-              'Enroll an entire class at once using CSV or multi-file OCR scanning.',
-          icon: Icons.group_add_outlined,
-          targetKey: _tourBulkImportKey,
-        ),
+        if (hasStandaloneBulk)
+          TourStep(
+            id: 'students_bulk_import',
+            title: 'Bulk Import',
+            description:
+                'Enroll an entire class at once using CSV or multi-file OCR scanning.',
+            icon: Icons.group_add_outlined,
+            targetKey: _tourBulkImportKey,
+          )
+        else if (isAdmin)
+          TourStep(
+            id: 'students_graduation',
+            title: 'Graduation & Archiving',
+            description:
+                'Promote or graduate Grade 10 & Grade 12 classes and archive completed student records.',
+            icon: Icons.school_outlined,
+            targetKey: _tourGraduationKey,
+          ),
         TourStep(
           id: 'students_list',
           title: 'Student Profiles & Checklists',
           description:
-              'Click any student to view their Profile, document requirements checklist, and enrollment history.',
+              'Click any student row to view their Profile, document requirements checklist, and enrollment history.',
           icon: Icons.badge_outlined,
           targetKey: _tourListKey,
           highlightPadding: const EdgeInsets.all(2),
@@ -1540,6 +1554,7 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
           Tooltip(
             message: 'Graduation & Academic Settings',
             child: SizedBox(
+              key: _tourGraduationKey,
               height: 36,
               child: OutlinedButton.icon(
                 onPressed: () => TeacherManagementModal.open(

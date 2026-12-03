@@ -314,9 +314,12 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
           id: 'docs_filter',
           title: 'Search & Filter Folders',
           description:
-              'Search by student or filename, filter by document type, or switch between folder and list views.',
+              'Search by student or filename, filter by document type, or switch between Student Folders and All Documents.',
           icon: Icons.manage_search_rounded,
           targetKey: _tourFilterKey,
+          onBeforeStep: () {
+            if (_tabController.index != 0) _tabController.animateTo(0);
+          },
         ),
         TourStep(
           id: 'docs_queue_bin',
@@ -330,9 +333,12 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
           id: 'docs_actions',
           title: 'File Actions (⋯)',
           description:
-              'Open any file menu to Preview, Open With, Edit in your default app, Upload New Version, or check Version History.',
+              'In All Documents, open any file menu (⋯) to Preview, Open With, Edit in your default app, Upload New Version, or check Version History.',
           icon: Icons.more_horiz_rounded,
           targetKey: _tourContentKey,
+          onBeforeStep: () {
+            if (_tabController.index != 1) _tabController.animateTo(1);
+          },
         ),
       ],
       onComplete: () {
