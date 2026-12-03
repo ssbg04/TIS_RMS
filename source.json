@@ -21,6 +21,15 @@
       "category": "productivity",
       "versions": [
         {
+          "version": "2.1.10",
+          "buildVersion": "10",
+          "date": "2026-12-03T05:26:29Z",
+          "localizedDescription": "TIS RMS v2.1.10-apple",
+          "downloadURL": "https://github.com/ssbg04/TIS_RMS/releases/download/v2.1.10-apple/TIS_RMS_iOS_unsigned_v2.1.10-apple.ipa",
+          "size": 18048668,
+          "minOSVersion": "14.0"
+        },
+        {
           "version": "2.1.1",
           "buildVersion": "1",
           "date": "2026-12-03T00:00:00Z",
