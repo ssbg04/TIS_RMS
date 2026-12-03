@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../domain/repositories/user_repository.dart';
 import '../../domain/entities/system_user.dart';
@@ -155,5 +156,50 @@ class UsersNotifier extends AsyncNotifier<List<SystemUser>> {
     } catch (e) {
       rethrow;
     }
+  }
+
+  void _updateCachedUserAvatar(
+    int userId, {
+    String? avatarUrl,
+    bool clearAvatar = false,
+  }) {
+    final current = state.valueOrNull;
+    if (current == null) {
+      ref.invalidateSelf();
+      return;
+    }
+    state = AsyncValue.data([
+      for (final user in current)
+        if (user.id == userId)
+          user.copyWith(avatarUrl: avatarUrl, clearAvatar: clearAvatar)
+        else
+          user,
+    ]);
+  }
+
+  Future<String?> updateUserAvatarFile(int userId, File file) async {
+    final avatarUrl = await ref
+        .read(userRepositoryProvider)
+        .updateUserAvatarFile(userId, file);
+    _updateCachedUserAvatar(
+      userId,
+      avatarUrl: avatarUrl,
+      clearAvatar: avatarUrl == null || avatarUrl.isEmpty,
+    );
+    return avatarUrl;
+  }
+
+  Future<String?> setUserAvatarPreset(int userId, String presetId) async {
+    final avatarUrl = await ref
+        .read(userRepositoryProvider)
+        .setUserAvatarPreset(userId, presetId);
+    final effectiveUrl = avatarUrl ?? presetId;
+    _updateCachedUserAvatar(userId, avatarUrl: effectiveUrl);
+    return effectiveUrl;
+  }
+
+  Future<void> removeUserAvatar(int userId) async {
+    await ref.read(userRepositoryProvider).removeUserAvatar(userId);
+    _updateCachedUserAvatar(userId, clearAvatar: true);
   }
 }

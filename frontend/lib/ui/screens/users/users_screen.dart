@@ -12,6 +12,7 @@ import '../../shared/widgets/app_skeleton_loader.dart';
 import '../../shared/buttons/primary_button.dart';
 import '../../shared/widgets/app_pagination.dart';
 import '../../shared/widgets/app_error_state.dart';
+import '../../shared/widgets/user_avatar.dart';
 import '../../providers/users_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/navigation_provider.dart';
@@ -871,19 +872,14 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
                     DataCell(
                       Row(
                         children: [
-                          CircleAvatar(
+                          UserAvatar(
+                            avatarUrl: user.avatarUrl,
+                            initials: user.initials,
                             radius: 18,
                             backgroundColor: _roleColor(
                               user.role,
                             ).withValues(alpha: 0.15),
-                            child: Text(
-                              user.initials,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                                color: _roleColor(user.role),
-                              ),
-                            ),
+                            textColor: _roleColor(user.role),
                           ),
                           const SizedBox(width: 12),
                           Flexible(
@@ -999,19 +995,14 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
                       padding: const EdgeInsets.all(AppSizes.p16),
                       child: Row(
                         children: [
-                          CircleAvatar(
+                          UserAvatar(
+                            avatarUrl: user.avatarUrl,
+                            initials: user.initials,
                             radius: 24,
                             backgroundColor: _roleColor(
                               user.role,
                             ).withValues(alpha: 0.15),
-                            child: Text(
-                              user.initials,
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 16,
-                                color: _roleColor(user.role),
-                              ),
-                            ),
+                            textColor: _roleColor(user.role),
                           ),
                           const SizedBox(width: 16),
                           Expanded(
@@ -1923,18 +1914,13 @@ class _ResetPasswordConfirmationDialogState
                   ),
                   child: Row(
                     children: [
-                      CircleAvatar(
+                      UserAvatar(
+                        avatarUrl: widget.user.avatarUrl,
+                        initials: widget.user.initials,
                         radius: 18,
-                        backgroundColor: AppColors.primaryGreen.withValues(alpha: 0.15),
-                        child: Text(
-                          widget.user.username.isNotEmpty
-                              ? widget.user.username[0].toUpperCase()
-                              : '?',
-                          style: const TextStyle(
-                            color: AppColors.primaryGreen,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
+                        backgroundColor:
+                            AppColors.primaryGreen.withValues(alpha: 0.15),
+                        textColor: AppColors.primaryGreen,
                       ),
                       const SizedBox(width: 10),
                       Expanded(

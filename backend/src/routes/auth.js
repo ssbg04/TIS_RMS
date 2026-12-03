@@ -1,14 +1,36 @@
 const express = require('express');
 const router = express.Router();
+const multer = require('multer');
 const authController = require('../controllers/authController');
 const { authenticateToken, authorizeRoles } = require('../middleware/auth');
 const { loginRateLimiter } = require('../middleware/loginRateLimiter');
+
+const avatarUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 5 * 1024 * 1024 },
+});
+
+const optionalAvatarUpload = (req, res, next) => {
+    if (!req.is('multipart/form-data')) {
+        return next();
+    }
+    avatarUpload.single('avatar')(req, res, (err) => {
+        if (err) {
+            if (err.code === 'LIMIT_FILE_SIZE') {
+                return res.status(400).json({ message: 'Image file size must not exceed 5 MB' });
+            }
+            return res.status(400).json({ message: err.message || 'Invalid file upload' });
+        }
+        return next();
+    });
+};
 
 router.post('/login', loginRateLimiter, authController.login);
 // Machine-to-Machine Service Token for Server Manager
 router.post('/service-token', authController.getServiceToken);
 router.get('/profile', authenticateToken, authController.getProfile);
 router.put('/profile', authenticateToken, authController.updateProfile);
+router.post('/avatar', authenticateToken, optionalAvatarUpload, authController.updateAvatar);
 router.put('/change-password', authenticateToken, authController.changePassword);
 
 // Self-Service Password Reset via Email OTP

@@ -26,6 +26,7 @@ import '../shared/widgets/abstract_background.dart';
 import '../providers/navigation_provider.dart';
 import '../providers/connected_users_provider.dart';
 import '../shared/widgets/server_connection_pill.dart';
+import '../shared/widgets/user_avatar.dart';
 import '../../core/services/biometric_auth_service.dart';
 
 import 'dart:io' show Platform;
@@ -807,14 +808,16 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
     );
   }
 
-  ({String fullName, String initials}) _watchUserIdentity(WidgetRef ref) {
+  ({String fullName, String initials, String? avatarUrl}) _watchUserIdentity(
+    WidgetRef ref,
+  ) {
     final user = ref.watch(authProvider).valueOrNull;
     final fullName = user?.fullName ?? 'Unknown User';
     final initials =
         user != null && user.firstName.isNotEmpty && user.lastName.isNotEmpty
             ? '${user.firstName[0]}${user.lastName[0]}'.toUpperCase()
             : 'SA';
-    return (fullName: fullName, initials: initials);
+    return (fullName: fullName, initials: initials, avatarUrl: user?.avatarUrl);
   }
 
   Widget _buildSidebarFooter(
@@ -840,17 +843,12 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
                       final identity = _watchUserIdentity(ref);
                       return Row(
                         children: [
-                          CircleAvatar(
+                          UserAvatar(
+                            avatarUrl: identity.avatarUrl,
+                            initials: identity.initials,
                             radius: 17,
                             backgroundColor: AppColors.primaryGreen,
-                            child: Text(
-                              identity.initials,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 13,
-                              ),
-                            ),
+                            textColor: Colors.white,
                           ),
                           const SizedBox(width: 10),
                           Expanded(
@@ -958,12 +956,69 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
                 Consumer(
                   builder: (context, ref, _) {
                     final identity = _watchUserIdentity(ref);
-                    return ServerStatusAvatar(
-                      initials: identity.initials,
-                      tooltipName: identity.fullName,
-                      roleLabel: widget.userRole,
-                      radius: 17,
-                      showStatusDot: true,
+                    final status = ref.watch(serverConnectionStatusProvider);
+                    final (statusColor, statusLabel) = switch (status) {
+                      ServerConnectionStatus.connected => (
+                        const Color(0xFF10B981),
+                        'Connected',
+                      ),
+                      ServerConnectionStatus.reconnecting => (
+                        const Color(0xFFF59E0B),
+                        'Reconnecting...',
+                      ),
+                      ServerConnectionStatus.offline => (
+                        const Color(0xFFEF4444),
+                        'Offline',
+                      ),
+                    };
+                    final isOffline =
+                        status == ServerConnectionStatus.offline;
+                    return Tooltip(
+                      message:
+                          '${identity.fullName} (${widget.userRole.toUpperCase()}) • Server: $statusLabel',
+                      waitDuration: const Duration(milliseconds: 300),
+                      child: Material(
+                        color: Colors.transparent,
+                        shape: const CircleBorder(),
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: isOffline
+                              ? () => ref
+                                    .read(heartbeatServiceProvider)
+                                    .checkNow()
+                              : null,
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              UserAvatar(
+                                avatarUrl: identity.avatarUrl,
+                                initials: identity.initials,
+                                radius: 17,
+                                backgroundColor: AppColors.primaryGreen,
+                                textColor: Colors.white,
+                              ),
+                              Positioned(
+                                right: -1,
+                                bottom: -1,
+                                child: Container(
+                                  width: 10,
+                                  height: 10,
+                                  decoration: BoxDecoration(
+                                    color: statusColor,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.surface,
+                                      width: 1.8,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                     );
                   },
                 ),

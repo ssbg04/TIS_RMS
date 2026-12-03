@@ -7,6 +7,7 @@ import '../../../core/constants/app_sizes.dart';
 import '../../shared/inputs/app_text_field.dart';
 import '../../shared/buttons/primary_button.dart';
 import '../../shared/widgets/app_error_state.dart';
+import '../../shared/widgets/user_avatar.dart';
 import '../../providers/users_provider.dart';
 import '../../providers/setup_provider.dart';
 import '../../providers/system_settings_provider.dart';
@@ -1061,19 +1062,13 @@ class _TeacherCardState extends State<_TeacherCard> {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  CircleAvatar(
+                  UserAvatar(
+                    avatarUrl: widget.teacher.avatarUrl,
+                    initials: widget.teacher.initials,
                     radius: 19,
-                    backgroundColor: AppColors.primaryGreen.withValues(alpha: 0.12),
-                    child: Text(
-                      widget.teacher.firstName.isNotEmpty
-                          ? widget.teacher.firstName[0].toUpperCase()
-                          : 'T',
-                      style: const TextStyle(
-                        color: AppColors.primaryGreen,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14,
-                      ),
-                    ),
+                    backgroundColor:
+                        AppColors.primaryGreen.withValues(alpha: 0.12),
+                    textColor: AppColors.primaryGreen,
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -1287,21 +1282,14 @@ class TeacherDetailModal extends ConsumerWidget {
             ),
             child: Row(
               children: [
-                CircleAvatar(
+                UserAvatar(
+                  avatarUrl: teacher.avatarUrl,
+                  initials: teacher.initials,
                   radius: 20,
                   backgroundColor: AppColors.primaryGreen.withValues(
                     alpha: 0.15,
                   ),
-                  child: Text(
-                    teacher.firstName.isNotEmpty
-                        ? teacher.firstName[0].toUpperCase()
-                        : 'T',
-                    style: const TextStyle(
-                      color: AppColors.primaryGreen,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
-                    ),
-                  ),
+                  textColor: AppColors.primaryGreen,
                 ),
                 const SizedBox(width: 12),
                 Text(
@@ -3132,17 +3120,12 @@ class _SectionAdviserSelectorModalState
                             ),
                           ),
                           child: ListTile(
-                            leading: CircleAvatar(
+                            leading: UserAvatar(
+                              avatarUrl: teacher.avatarUrl,
+                              initials: teacher.initials,
                               radius: 18,
                               backgroundColor: AppColors.primaryGreen.withValues(alpha: 0.15),
-                              child: Text(
-                                teacher.firstName.isNotEmpty ? teacher.firstName[0].toUpperCase() : 'T',
-                                style: const TextStyle(
-                                  color: AppColors.primaryGreen,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 13,
-                                ),
-                              ),
+                              textColor: AppColors.primaryGreen,
                             ),
                             title: Text(
                               '${teacher.lastName}, ${teacher.firstName}',

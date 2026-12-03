@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -65,6 +66,7 @@ class AuthRepository {
       firstName: userData['firstName'],
       lastName: userData['lastName'],
       role: userData['role'],
+      avatarUrl: (userData['avatar_url'] ?? userData['avatarUrl']) as String?,
     );
   }
 
@@ -166,6 +168,7 @@ class AuthRepository {
         firstName: userData['firstName'],
         lastName: userData['lastName'],
         role: userData['role'],
+        avatarUrl: (userData['avatar_url'] ?? userData['avatarUrl']) as String?,
       );
     } on DioException catch (e) {
       final errorMessage = ApiConstants.extractErrorMessage(
@@ -714,6 +717,67 @@ class AuthRepository {
     } on DioException catch (e) {
       throw Exception(
         ApiConstants.extractErrorMessage(e, 'Failed to disable 2FA.'),
+      );
+    }
+  }
+
+  // ── Profile Avatar ──────────────────────────────────────────────────────────
+
+  String? _extractAvatarUrl(dynamic data) {
+    if (data is Map) {
+      return (data['avatar_url'] ?? data['avatarUrl']) as String?;
+    }
+    return null;
+  }
+
+  Future<String?> uploadAvatarFile(File file) async {
+    try {
+      final options = await _getAuthOptions();
+      final fileName = file.path.split(RegExp(r'[/\\]')).last;
+      final formData = FormData.fromMap({
+        'avatar': await MultipartFile.fromFile(file.path, filename: fileName),
+      });
+      final response = await _dio.post(
+        '/auth/avatar',
+        data: formData,
+        options: options.copyWith(contentType: Headers.multipartFormDataContentType),
+      );
+      return _extractAvatarUrl(response.data);
+    } on DioException catch (e) {
+      throw Exception(
+        ApiConstants.extractErrorMessage(e, 'Failed to upload avatar.'),
+      );
+    }
+  }
+
+  Future<String?> setAvatarPreset(String presetId) async {
+    try {
+      final options = await _getAuthOptions();
+      final response = await _dio.post(
+        '/auth/avatar',
+        data: {'preset': presetId},
+        options: options,
+      );
+      return _extractAvatarUrl(response.data);
+    } on DioException catch (e) {
+      throw Exception(
+        ApiConstants.extractErrorMessage(e, 'Failed to set avatar preset.'),
+      );
+    }
+  }
+
+  Future<String?> removeAvatar() async {
+    try {
+      final options = await _getAuthOptions();
+      final response = await _dio.post(
+        '/auth/avatar',
+        data: {'remove': true},
+        options: options,
+      );
+      return _extractAvatarUrl(response.data);
+    } on DioException catch (e) {
+      throw Exception(
+        ApiConstants.extractErrorMessage(e, 'Failed to remove avatar.'),
       );
     }
   }

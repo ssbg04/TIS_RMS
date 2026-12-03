@@ -32,6 +32,7 @@ import '../documentation/documentation_screen.dart';
 import '../setup/setup_wizard_screen.dart';
 import 'widgets/report_issue_modal.dart';
 import '../../shared/dialogs/privacy_compliance_dialog.dart';
+import '../../shared/widgets/user_avatar.dart';
 import '../../../domain/entities/user_model.dart';
 class TitleCaseTextInputFormatter extends TextInputFormatter {
   @override
@@ -648,6 +649,49 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
+  String _userInitials(UserModel user) {
+    final first = user.firstName.trim();
+    final last = user.lastName.trim();
+    if (first.isNotEmpty && last.isNotEmpty) {
+      return '${first[0]}${last[0]}'.toUpperCase();
+    }
+    if (first.isNotEmpty) return first[0].toUpperCase();
+    if (last.isNotEmpty) return last[0].toUpperCase();
+    return 'U';
+  }
+
+  Future<void> _openAvatarPicker(
+    BuildContext pickerContext,
+    UserModel user,
+  ) async {
+    HapticService.light();
+    final result = await AvatarPickerDialog.show(
+      pickerContext,
+      initials: _userInitials(user),
+      currentAvatarUrl: user.avatarUrl,
+      onUploadFile: (file) async {
+        final url = await ref.read(authProvider.notifier).uploadAvatarFile(file);
+        ref.invalidate(usersProvider);
+        return url;
+      },
+      onSelectPreset: (presetId) async {
+        final url = await ref
+            .read(authProvider.notifier)
+            .setAvatarPreset(presetId);
+        ref.invalidate(usersProvider);
+        return url;
+      },
+      onRemove: () async {
+        await ref.read(authProvider.notifier).removeAvatar();
+        ref.invalidate(usersProvider);
+      },
+    );
+    if (result != null && mounted) {
+      ref.invalidate(profileProvider);
+      ref.invalidate(usersProvider);
+    }
+  }
+
   Widget _buildDesktopSidebar(UserModel user, bool isDark) {
     return Container(
       decoration: BoxDecoration(
@@ -681,17 +725,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
             child: Row(
               children: [
-                CircleAvatar(
+                UserAvatar(
+                  avatarUrl: user.avatarUrl,
+                  initials: _userInitials(user),
                   radius: 20,
                   backgroundColor: AppColors.primaryGreen,
-                  child: Text(
-                    user.firstName.isNotEmpty ? user.firstName[0].toUpperCase() : 'U',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
-                    ),
-                  ),
+                  textColor: Colors.white,
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -1184,17 +1223,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
           child: Row(
             children: [
-              CircleAvatar(
+              UserAvatar(
+                avatarUrl: user.avatarUrl,
+                initials: _userInitials(user),
                 radius: 26,
                 backgroundColor: AppColors.primaryGreen,
-                child: Text(
-                  user.firstName.isNotEmpty ? user.firstName[0].toUpperCase() : 'U',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 20,
-                  ),
-                ),
+                textColor: Colors.white,
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -1561,49 +1595,92 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     return Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Row(
-                              children: [
-                                const CircleAvatar(
-                                  radius: 24,
-                                  backgroundColor: AppColors.primaryGreen,
-                                  child: Icon(
-                                    Icons.person,
-                                    size: 24,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                                const SizedBox(width: AppSizes.p16),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        '${user.firstName} ${user.lastName}',
-                                        style: const TextStyle(
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.bold,
+                            Consumer(
+                              builder: (context, ref, _) {
+                                final liveUser =
+                                    ref.watch(authProvider).valueOrNull ??
+                                    ref.watch(profileProvider).valueOrNull ??
+                                    user;
+                                return Row(
+                                  children: [
+                                    UserAvatar(
+                                      avatarUrl: liveUser.avatarUrl,
+                                      initials: _userInitials(liveUser),
+                                      radius: 28,
+                                      backgroundColor: AppColors.primaryGreen,
+                                      textColor: Colors.white,
+                                      showEditBadge: true,
+                                      onTap: () =>
+                                          _openAvatarPicker(context, liveUser),
+                                    ),
+                                    const SizedBox(width: AppSizes.p16),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            '${liveUser.firstName} ${liveUser.lastName}',
+                                            style: const TextStyle(
+                                              fontSize: 16,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            'Role: ${liveUser.role.toUpperCase().replaceAll('_', ' ')}',
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              color:
+                                                  Theme.of(context).brightness ==
+                                                      Brightness.dark
+                                                  ? AppColors.darkTextSecondary
+                                                  : Colors.grey,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 4),
+                                          TextButton.icon(
+                                            onPressed: () => _openAvatarPicker(
+                                              context,
+                                              liveUser,
+                                            ),
+                                            icon: const Icon(
+                                              Icons.photo_camera_outlined,
+                                              size: 15,
+                                            ),
+                                            label: const Text('Change Photo'),
+                                            style: TextButton.styleFrom(
+                                              foregroundColor:
+                                                  AppColors.primaryGreen,
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 6,
+                                                    vertical: 2,
+                                                  ),
+                                              minimumSize: Size.zero,
+                                              tapTargetSize:
+                                                  MaterialTapTargetSize
+                                                      .shrinkWrap,
+                                              textStyle: const TextStyle(
+                                                fontSize: 12.5,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    if (_isProfileLoading)
+                                      const SizedBox(
+                                        width: 20,
+                                        height: 20,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
                                         ),
                                       ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        'Role: ${user.role.toUpperCase().replaceAll('_', ' ')}',
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          color: Theme.of(context).brightness == Brightness.dark
-                                              ? AppColors.darkTextSecondary
-                                              : Colors.grey,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                if (_isProfileLoading)
-                                  const SizedBox(
-                                    width: 20,
-                                    height: 20,
-                                    child: CircularProgressIndicator(strokeWidth: 2),
-                                  ),
-                              ],
+                                  ],
+                                );
+                              },
                             ),
                             const SizedBox(height: AppSizes.p20),
                             Form(

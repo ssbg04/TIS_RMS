@@ -301,6 +301,7 @@ const initSchema = () => {
                 email TEXT,
                 phone TEXT,
                 is_active INTEGER DEFAULT 1,
+                avatar_url TEXT DEFAULT NULL,
                 created_at DATETIME DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
                 updated_at DATETIME DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
             )
@@ -344,6 +345,10 @@ const initSchema = () => {
         if (!userCols.some(c => c.name === 'lockout_alert_sent')) {
             db.prepare("ALTER TABLE users ADD COLUMN lockout_alert_sent INTEGER DEFAULT 0").run();
             console.log('Migration: added lockout_alert_sent column to users table');
+        }
+        if (!userCols.some(c => c.name === 'avatar_url')) {
+            db.prepare("ALTER TABLE users ADD COLUMN avatar_url TEXT DEFAULT NULL").run();
+            console.log('Migration: added avatar_url column to users table');
         }
 
         // 2. AcademicYears Table

@@ -21,6 +21,7 @@ import '../../../shared/dialogs/success_dialog.dart';
 import '../../../shared/inputs/app_text_field.dart';
 import '../../../shared/widgets/adaptive_side_sheet.dart';
 import '../../../shared/widgets/app_button_loader.dart';
+import '../../../shared/widgets/user_avatar.dart';
 import 'section_roster_pane.dart';
 
 class UserProfileSheet extends ConsumerStatefulWidget {
@@ -177,6 +178,38 @@ class _UserProfileSheetState extends ConsumerState<UserProfileSheet> {
     if (_selectedSection == null) return;
     setState(() => _selectedSection = null);
     setAdaptiveSideSheetWidth(context, null);
+  }
+
+  Future<void> _openAvatarPicker() async {
+    HapticService.light();
+    final userId = _currentUser.id;
+    final result = await AvatarPickerDialog.show(
+      context,
+      initials: _currentUser.initials,
+      currentAvatarUrl: _currentUser.avatarUrl,
+      onUploadFile: (file) => ref
+          .read(usersProvider.notifier)
+          .updateUserAvatarFile(userId, file),
+      onSelectPreset: (presetId) => ref
+          .read(usersProvider.notifier)
+          .setUserAvatarPreset(userId, presetId),
+      onRemove: () =>
+          ref.read(usersProvider.notifier).removeUserAvatar(userId),
+    );
+    if (!mounted || result == null) return;
+
+    final newUrl = result.trim().isEmpty ? null : result;
+    setState(() {
+      _currentUser = _currentUser.copyWith(
+        avatarUrl: newUrl,
+        clearAvatar: newUrl == null,
+      );
+    });
+
+    if (userId == ref.read(authProvider).valueOrNull?.id) {
+      await ref.read(authProvider.notifier).refreshUser();
+      ref.invalidate(profileProvider);
+    }
   }
 
   void _startEditing() {
@@ -789,39 +822,19 @@ class _UserProfileSheetState extends ConsumerState<UserProfileSheet> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Stack(
-            clipBehavior: Clip.none,
-            children: [
-              CircleAvatar(
-                radius: 28,
-                backgroundColor: roleCol.withValues(alpha: isDark ? 0.22 : 0.14),
-                child: Text(
-                  _currentUser.initials,
-                  style: TextStyle(
-                    fontSize: 19,
-                    fontWeight: FontWeight.w800,
-                    color: isDark && _currentUser.role.toLowerCase() != 'admin'
-                        ? AppColors.primaryGreenLight
-                        : roleCol,
-                  ),
-                ),
-              ),
-              Positioned(
-                right: 0,
-                bottom: 0,
-                child: Container(
-                  width: 14,
-                  height: 14,
-                  decoration: BoxDecoration(
-                    color: _currentUser.isActive
-                        ? AppColors.success
-                        : Colors.grey,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: cardBg, width: 2.5),
-                  ),
-                ),
-              ),
-            ],
+          Tooltip(
+            message: 'Change profile picture',
+            child: UserAvatar(
+              avatarUrl: _currentUser.avatarUrl,
+              initials: _currentUser.initials,
+              radius: 28,
+              backgroundColor: roleCol.withValues(alpha: isDark ? 0.22 : 0.14),
+              textColor: isDark && _currentUser.role.toLowerCase() != 'admin'
+                  ? AppColors.primaryGreenLight
+                  : roleCol,
+              showEditBadge: true,
+              onTap: _openAvatarPicker,
+            ),
           ),
           const SizedBox(width: 14),
           Expanded(
