@@ -70,7 +70,7 @@ workflows:
             /usr/libexec/PlistBuddy -c "Set :NSHumanReadableCopyright 'Copyright © 2026 Talisay Integrated School. All rights reserved.'" "$MACOS_PLIST" 2>/dev/null || \
               /usr/libexec/PlistBuddy -c "Add :NSHumanReadableCopyright string 'Copyright © 2026 Talisay Integrated School. All rights reserved.'" "$MACOS_PLIST"
           fi
-          dart run flutter_launcher_icons -f flutter_launcher_icons-macos.yaml
+          dart run flutter_launcher_icons -f config/launcher_icons_macos.yaml
       - name: Install CocoaPods dependencies
         script: |
           cd macos && (pod install || pod install --repo-update)
@@ -167,7 +167,7 @@ workflows:
             /usr/libexec/PlistBuddy -c "Set :NSLocalNetworkUsageDescription 'Local network access is required to discover and connect to the TIS RMS server on your LAN.'" "$PLIST" 2>/dev/null || \
               /usr/libexec/PlistBuddy -c "Add :NSLocalNetworkUsageDescription string 'Local network access is required to discover and connect to the TIS RMS server on your LAN.'" "$PLIST"
           fi
-          dart run flutter_launcher_icons -f flutter_launcher_icons-ios.yaml
+          dart run flutter_launcher_icons -f config/launcher_icons_ios.yaml
       - name: Install CocoaPods dependencies
         script: |
           cd ios && (pod install || pod install --repo-update)
