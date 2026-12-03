@@ -6,10 +6,11 @@
 
 A multi-platform records management system for managing student records, documents, academic structures, and DepEd school forms.
 
-[![Latest Release](https://img.shields.io/github/v/release/ssbg04/TIS_RMS?include_prereleases&label=Release&color=1D7D38)](https://github.com/ssbg04/TIS_RMS/releases)
+[![Stable Release](https://img.shields.io/github/v/release/ssbg04/TIS_RMS?label=Release&color=1D7D38)](https://github.com/ssbg04/TIS_RMS/releases/latest)
+[![Pre-release (Dev)](https://img.shields.io/github/v/release/ssbg04/TIS_RMS?include_prereleases&label=Pre-release%20(Dev)&color=D97706)](https://github.com/ssbg04/TIS_RMS/releases)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](LICENSE)
 
-[Releases](https://github.com/ssbg04/TIS_RMS/releases) · [Landing Page](https://web.tis-rms.cc.cd) · [Documentation](https://docs.tis-rms.cc.cd)
+[Stable Release](https://github.com/ssbg04/TIS_RMS/releases/latest) · [Pre-releases (Dev)](https://github.com/ssbg04/TIS_RMS/releases) · [Landing Page](https://tisrms.de5.net) · [Documentation](https://docs.tisrms.de5.net)
 
 </div>
 
@@ -17,12 +18,19 @@ A multi-platform records management system for managing student records, documen
 
 ## Downloads & Releases
 
-Pre-built client installers and packages for **Windows**, **Android**, **macOS**, and **iOS** are published on GitHub Releases:
+Pre-built client installers and packages for **Windows**, **Android**, **macOS**, and **iOS** are published on GitHub Releases in two separate tracks:
 
-- **All Releases (Stable & Dev Pre-releases):** [github.com/ssbg04/TIS_RMS/releases](https://github.com/ssbg04/TIS_RMS/releases)
-- **Latest Stable Release:** [github.com/ssbg04/TIS_RMS/releases/latest](https://github.com/ssbg04/TIS_RMS/releases/latest)
+### Stable Release
 
-Available release artifacts:
+- **Download:** [github.com/ssbg04/TIS_RMS/releases/latest](https://github.com/ssbg04/TIS_RMS/releases/latest)
+- Recommended for production school deployments (`vX.Y.Z`).
+
+### Pre-release (Dev Builds)
+
+- **Download:** [github.com/ssbg04/TIS_RMS/releases](https://github.com/ssbg04/TIS_RMS/releases) (look for the **Pre-release** label)
+- Automated builds from the `dev` branch (`v*-dev`) and Apple track (`v*-apple`) with the newest features, for testing only.
+
+### Release Artifacts
 - **Windows:** Installer (`.exe`) and portable package
 - **Android:** Universal and per-ABI `.apk` builds
 - **macOS / iOS:** Apple release builds on the `apple-ios-macos` track
@@ -48,7 +56,7 @@ Available release artifacts:
 
 Two components communicating over the local network (with optional Cloudflare Tunnel fallback):
 
-- **Frontend** — Flutter multi-platform client (Windows, Android, macOS, iOS) built with Riverpod, Dio, Syncfusion PDF Viewer, and Socket.IO.
+- **Frontend** — Flutter multi-platform client (Windows, Android, macOS, iOS) built with Riverpod, Dio, Syncfusion PDF Viewer, and Socket.IO. ***Note:***
 - **Backend** — Node.js + Express REST API with a local SQLite database (`better-sqlite3`), Socket.IO, Sharp image processing, and bundled Tesseract OCR + Ghostscript for offline document processing.
 
 ---
@@ -125,9 +133,10 @@ using Inno Setup, or run:
 
 ## Links
 
-- **Releases:** [github.com/ssbg04/TIS_RMS/releases](https://github.com/ssbg04/TIS_RMS/releases)
-- **Documentation:** [docs.tis-rms.cc.cd](https://docs.tis-rms.cc.cd)
-- **Website:** [web.tis-rms.cc.cd](https://web.tis-rms.cc.cd)
+- **Stable Release:** [github.com/ssbg04/TIS_RMS/releases/latest](https://github.com/ssbg04/TIS_RMS/releases/latest)
+- **Pre-releases (Dev):** [github.com/ssbg04/TIS_RMS/releases](https://github.com/ssbg04/TIS_RMS/releases)
+- **Documentation:** [docs.tisrms.de5.net](https://docs.tisrms.de5.net)
+- **Website:** [tisrms.de5.net](https://tisrms.de5.net)
 
 ---
 
