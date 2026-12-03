@@ -209,6 +209,20 @@ jobs:
             fi
           done
 
+          MACOS_PLIST="macos/Runner/Info.plist"
+          if [ -f "$MACOS_PLIST" ]; then
+            /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName 'TIS RMS'" "$MACOS_PLIST" 2>/dev/null || \
+              /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string 'TIS RMS'" "$MACOS_PLIST"
+            /usr/libexec/PlistBuddy -c "Set :CFBundleName 'TIS RMS'" "$MACOS_PLIST" 2>/dev/null || \
+              /usr/libexec/PlistBuddy -c "Add :CFBundleName string 'TIS RMS'" "$MACOS_PLIST"
+            /usr/libexec/PlistBuddy -c "Set :LSApplicationCategoryType 'public.app-category.education'" "$MACOS_PLIST" 2>/dev/null || \
+              /usr/libexec/PlistBuddy -c "Add :LSApplicationCategoryType string 'public.app-category.education'" "$MACOS_PLIST"
+            /usr/libexec/PlistBuddy -c "Set :NSHumanReadableCopyright 'Copyright © 2026 Talisay Integrated School. All rights reserved.'" "$MACOS_PLIST" 2>/dev/null || \
+              /usr/libexec/PlistBuddy -c "Add :NSHumanReadableCopyright string 'Copyright © 2026 Talisay Integrated School. All rights reserved.'" "$MACOS_PLIST"
+          fi
+
+          dart run flutter_launcher_icons
+
       - name: Cache CocoaPods (macOS)
         uses: actions/cache@v4
         with:
@@ -331,6 +345,12 @@ jobs:
 
           PLIST="ios/Runner/Info.plist"
           if [ -f "$PLIST" ]; then
+            /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName 'TIS RMS'" "$PLIST" 2>/dev/null || \
+              /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string 'TIS RMS'" "$PLIST"
+            /usr/libexec/PlistBuddy -c "Set :CFBundleName 'TIS RMS'" "$PLIST" 2>/dev/null || \
+              /usr/libexec/PlistBuddy -c "Add :CFBundleName string 'TIS RMS'" "$PLIST"
+            /usr/libexec/PlistBuddy -c "Set :ITSAppUsesNonExemptEncryption false" "$PLIST" 2>/dev/null || \
+              /usr/libexec/PlistBuddy -c "Add :ITSAppUsesNonExemptEncryption bool false" "$PLIST"
             /usr/libexec/PlistBuddy -c "Set :NSCameraUsageDescription 'Camera access is required to scan and upload student documents.'" "$PLIST" 2>/dev/null || \
               /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'Camera access is required to scan and upload student documents.'" "$PLIST"
             /usr/libexec/PlistBuddy -c "Set :NSPhotoLibraryUsageDescription 'Photo library access is required to select and attach student documents.'" "$PLIST" 2>/dev/null || \
@@ -340,6 +360,8 @@ jobs:
             /usr/libexec/PlistBuddy -c "Set :NSLocalNetworkUsageDescription 'Local network access is required to discover and connect to the TIS RMS server on your LAN.'" "$PLIST" 2>/dev/null || \
               /usr/libexec/PlistBuddy -c "Add :NSLocalNetworkUsageDescription string 'Local network access is required to discover and connect to the TIS RMS server on your LAN.'" "$PLIST"
           fi
+
+          dart run flutter_launcher_icons
 
       - name: Cache CocoaPods (iOS)
         uses: actions/cache@v4
@@ -509,6 +531,34 @@ jobs:
           [System.IO.File]::WriteAllText($changelogPath, $sb.ToString(), [System.Text.UTF8Encoding]::new($false))
           Write-Host (Get-Content $changelogPath -Raw)
 
+      - name: Update AltStore source.json
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = "${{ needs.prepare.outputs.tag }}"
+          $ver = "${{ needs.prepare.outputs.apple_build_name }}"
+          $buildNum = "${{ needs.prepare.outputs.build_number }}"
+          $ipaPath = "installers/TIS_RMS_iOS_unsigned_$tag.ipa"
+          $ipaSize = if (Test-Path $ipaPath) { (Get-Item $ipaPath).Length } else { 0 }
+          $downloadUrl = "https://github.com/${{ github.repository }}/releases/download/$tag/TIS_RMS_iOS_unsigned_$tag.ipa"
+          $nowIso = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+
+          $source = Get-Content "source.json" -Raw | ConvertFrom-Json
+          $newEntry = [PSCustomObject]@{
+            version              = $ver
+            buildVersion         = $buildNum
+            date                 = $nowIso
+            localizedDescription = "TIS RMS $tag"
+            downloadURL          = $downloadUrl
+            size                 = [long]$ipaSize
+            minOSVersion         = "14.0"
+          }
+          $existing = @($source.apps[0].versions | Where-Object { $_.version -ne $ver -or $_.buildVersion -ne $buildNum })
+          $source.apps[0].versions = @($newEntry) + ($existing | Select-Object -First 9)
+          $jsonText = $source | ConvertTo-Json -Depth 10
+          [System.IO.File]::WriteAllText("source.json", $jsonText, [System.Text.UTF8Encoding]::new($false))
+          Copy-Item "source.json" "installers/source.json" -Force
+
       - name: Create GitHub Release and Upload Artifacts
         uses: softprops/action-gh-release@v2
         with:
@@ -521,9 +571,21 @@ jobs:
             installers/TIS_RMS_macOS*.zip
             installers/TIS_RMS_iOS_unsigned*.ipa
             installers/TIS_RMS_iOS_simulator*.zip
+            installers/source.json
           generate_release_notes: true
           draft: false
           prerelease: ${{ needs.prepare.outputs.is_prerelease == 'true' }}
           make_latest: ${{ needs.prepare.outputs.is_prerelease != 'true' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Commit Updated source.json to Branch
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add source.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(ci): update AltStore source.json for ${{ needs.prepare.outputs.tag }} [skip ci]"
+            git push origin HEAD:${{ github.ref_name }} || true
+          fi

@@ -1,0 +1,44 @@
+{
+  "name": "TIS RMS",
+  "identifier": "com.tisrms.source",
+  "subtitle": "Talisay Integrated School - Records Management System",
+  "description": "Official TIS RMS iOS builds for Talisay Integrated School, Tiaong, Quezon.",
+  "iconURL": "https://raw.githubusercontent.com/ssbg04/TIS_RMS/apple-ios-macos/frontend/assets/images/logo.png",
+  "website": "https://github.com/ssbg04/TIS_RMS",
+  "tintColor": "#15803D",
+  "featuredApps": [
+    "com.tisrms.frontend"
+  ],
+  "apps": [
+    {
+      "name": "TIS RMS",
+      "bundleIdentifier": "com.tisrms.frontend",
+      "developerName": "Talisay Integrated School",
+      "subtitle": "School Records Management System",
+      "localizedDescription": "Manage student records, documents, enrollment, archives, and compliance reports for Talisay Integrated School.",
+      "iconURL": "https://raw.githubusercontent.com/ssbg04/TIS_RMS/apple-ios-macos/frontend/assets/images/logo.png",
+      "tintColor": "#15803D",
+      "category": "productivity",
+      "versions": [
+        {
+          "version": "2.1.1",
+          "buildVersion": "1",
+          "date": "2026-12-03T00:00:00Z",
+          "localizedDescription": "Initial iOS build for TIS RMS.",
+          "downloadURL": "https://github.com/ssbg04/TIS_RMS/releases/latest/download/TIS_RMS_iOS_unsigned.ipa",
+          "size": 0,
+          "minOSVersion": "14.0"
+        }
+      ],
+      "appPermissions": {
+        "privacy": {
+          "NSCameraUsageDescription": "Camera access is required to scan and upload student documents.",
+          "NSPhotoLibraryUsageDescription": "Photo library access is required to select and attach student documents.",
+          "NSFaceIDUsageDescription": "Face ID is used to securely authenticate your TIS RMS account.",
+          "NSLocalNetworkUsageDescription": "Local network access is required to discover and connect to the TIS RMS server on your LAN."
+        }
+      }
+    }
+  ],
+  "news": []
+}
