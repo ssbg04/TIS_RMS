@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/services/external_document_service.dart';
 import '../../../domain/entities/folder_model.dart';
 import '../../shared/inputs/app_search_bar.dart';
 import '../../providers/archives_provider.dart';
@@ -462,11 +463,12 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
       _confirmArchive(document);
 
     } else if (action == 'open_with') {
-      // Open the document preview modal which has the Open With action
-      showDocumentPreview(context: context, document: document);
+      await ExternalDocumentService.openWith(context, document: document);
     } else if (action == 'edit') {
-      // Open preview modal; user can use the Edit button inside
-      showDocumentPreview(context: context, document: document);
+      await ExternalDocumentService.editInDefaultApp(
+        context,
+        document: document,
+      );
     } else if (action == 'upload_version') {
       await UploadVersionModal.show(context, document: document);
     } else if (action == 'version_history') {
