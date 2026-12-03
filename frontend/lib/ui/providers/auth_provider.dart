@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../domain/repositories/auth_repository.dart';
@@ -66,6 +67,37 @@ class AuthNotifier extends AsyncNotifier<UserModel?> {
     } catch (e, st) {
       state = AsyncError(e, st);
       return false;
+    }
+  }
+
+  Future<void> createInitialAdmin({
+    required String firstName,
+    String? middleName,
+    required String lastName,
+    String? extension,
+    required String username,
+    String? email,
+    String? phone,
+    required String password,
+  }) async {
+    _pendingTwoFactorChallenge = null;
+    state = const AsyncLoading();
+    try {
+      final repository = ref.read(authRepositoryProvider);
+      final user = await repository.createInitialAdmin(
+        firstName: firstName,
+        middleName: middleName,
+        lastName: lastName,
+        extension: extension,
+        username: username,
+        email: email,
+        phone: phone,
+        password: password,
+      );
+      _completeSessionStart(user);
+    } catch (e, st) {
+      state = AsyncError(e, st);
+      rethrow;
     }
   }
 
@@ -229,6 +261,44 @@ class AuthNotifier extends AsyncNotifier<UserModel?> {
     // Sign out locally after deactivation
     await logout();
     return msg;
+  }
+
+  Future<String?> uploadAvatarFile(File file) async {
+    final repository = ref.read(authRepositoryProvider);
+    final avatarUrl = await repository.uploadAvatarFile(file);
+    final current = state.valueOrNull;
+    if (current != null) {
+      state = AsyncValue.data(
+        current.copyWith(
+          avatarUrl: avatarUrl,
+          clearAvatar: avatarUrl == null || avatarUrl.isEmpty,
+        ),
+      );
+    }
+    ref.invalidate(profileProvider);
+    return avatarUrl;
+  }
+
+  Future<String?> setAvatarPreset(String presetId) async {
+    final repository = ref.read(authRepositoryProvider);
+    final avatarUrl = await repository.setAvatarPreset(presetId);
+    final effectiveUrl = avatarUrl ?? presetId;
+    final current = state.valueOrNull;
+    if (current != null) {
+      state = AsyncValue.data(current.copyWith(avatarUrl: effectiveUrl));
+    }
+    ref.invalidate(profileProvider);
+    return effectiveUrl;
+  }
+
+  Future<void> removeAvatar() async {
+    final repository = ref.read(authRepositoryProvider);
+    await repository.removeAvatar();
+    final current = state.valueOrNull;
+    if (current != null) {
+      state = AsyncValue.data(current.copyWith(clearAvatar: true));
+    }
+    ref.invalidate(profileProvider);
   }
 }
 

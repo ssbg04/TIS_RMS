@@ -321,6 +321,32 @@ class AppTheme {
         ),
       ),
 
+      // Scrollbar Theme — subtle thin pill scrollbar that hides when idle
+      scrollbarTheme: ScrollbarThemeData(
+        thumbVisibility: WidgetStateProperty.all(false),
+        trackVisibility: WidgetStateProperty.all(false),
+        thickness: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.hovered) ||
+              states.contains(WidgetState.dragged)) {
+            return 7.0;
+          }
+          return 5.0;
+        }),
+        radius: const Radius.circular(8),
+        thumbColor: WidgetStateProperty.resolveWith((states) {
+          final base = isDark ? Colors.white : Colors.black;
+          if (states.contains(WidgetState.dragged)) {
+            return base.withValues(alpha: isDark ? 0.42 : 0.35);
+          }
+          if (states.contains(WidgetState.hovered)) {
+            return base.withValues(alpha: isDark ? 0.30 : 0.25);
+          }
+          return base.withValues(alpha: isDark ? 0.18 : 0.14);
+        }),
+        crossAxisMargin: 2,
+        mainAxisMargin: 4,
+      ),
+
       // Font Family & Typography
       textTheme: textTheme,
 

@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:dio/dio.dart';
 import '../../core/network/api_constants.dart';
 import '../entities/system_user.dart';
@@ -170,6 +171,64 @@ class UserRepository {
     } on DioException catch (e) {
       throw Exception(
         e.response?.data['message'] ?? 'Failed to update user status.',
+      );
+    }
+  }
+
+  String? _extractAvatarUrl(dynamic data) {
+    if (data is Map) {
+      return (data['avatar_url'] ?? data['avatarUrl']) as String?;
+    }
+    return null;
+  }
+
+  Future<String?> updateUserAvatarFile(int userId, File file) async {
+    try {
+      final options = await _getAuthOptions();
+      final fileName = file.path.split(RegExp(r'[/\\]')).last;
+      final formData = FormData.fromMap({
+        'avatar': await MultipartFile.fromFile(file.path, filename: fileName),
+      });
+      final response = await _dio.post(
+        '/users/$userId/avatar',
+        data: formData,
+        options: options.copyWith(contentType: Headers.multipartFormDataContentType),
+      );
+      return _extractAvatarUrl(response.data);
+    } on DioException catch (e) {
+      throw Exception(
+        ApiConstants.extractErrorMessage(e, 'Failed to upload user avatar.'),
+      );
+    }
+  }
+
+  Future<String?> setUserAvatarPreset(int userId, String presetId) async {
+    try {
+      final options = await _getAuthOptions();
+      final response = await _dio.post(
+        '/users/$userId/avatar',
+        data: {'preset': presetId},
+        options: options,
+      );
+      return _extractAvatarUrl(response.data);
+    } on DioException catch (e) {
+      throw Exception(
+        ApiConstants.extractErrorMessage(e, 'Failed to set user avatar preset.'),
+      );
+    }
+  }
+
+  Future<void> removeUserAvatar(int userId) async {
+    try {
+      final options = await _getAuthOptions();
+      await _dio.post(
+        '/users/$userId/avatar',
+        data: {'remove': true},
+        options: options,
+      );
+    } on DioException catch (e) {
+      throw Exception(
+        ApiConstants.extractErrorMessage(e, 'Failed to remove user avatar.'),
       );
     }
   }

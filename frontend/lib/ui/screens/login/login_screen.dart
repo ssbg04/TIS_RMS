@@ -49,9 +49,32 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
   bool _isBiometricAuthenticating = false;
   String? _inlineError;
   bool _capsLockOn = false;
+  bool _needsAdminSetup = false;
+  int _setupCheckSeq = 0;
+
+  final GlobalKey<FormState> _setupFormKey = GlobalKey<FormState>();
+  final TextEditingController _setupFirstNameController =
+      TextEditingController();
+  final TextEditingController _setupLastNameController =
+      TextEditingController();
+  final TextEditingController _setupUsernameController =
+      TextEditingController();
+  final TextEditingController _setupEmailController = TextEditingController();
+  final TextEditingController _setupPasswordController =
+      TextEditingController();
+  final TextEditingController _setupConfirmPasswordController =
+      TextEditingController();
+  bool _obscureSetupPassword = true;
+  bool _obscureSetupConfirmPassword = true;
 
   final FocusNode _usernameFocus = FocusNode();
   final FocusNode _passwordFocus = FocusNode();
+  final FocusNode _setupFirstNameFocus = FocusNode();
+  final FocusNode _setupLastNameFocus = FocusNode();
+  final FocusNode _setupUsernameFocus = FocusNode();
+  final FocusNode _setupEmailFocus = FocusNode();
+  final FocusNode _setupPasswordFocus = FocusNode();
+  final FocusNode _setupConfirmPasswordFocus = FocusNode();
 
   late AnimationController _animController;
   late Animation<double> _headerFade;
@@ -100,8 +123,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
 
     _loadRememberMe(); // Load saved credentials on startup
     _loadBiometricStatus();
+    _checkSetupStatus();
     _usernameController.addListener(_clearInlineError);
     _passwordController.addListener(_clearInlineError);
+    _setupFirstNameController.addListener(_clearInlineError);
+    _setupLastNameController.addListener(_clearInlineError);
+    _setupUsernameController.addListener(_clearInlineError);
+    _setupEmailController.addListener(_clearInlineError);
+    _setupPasswordController.addListener(_clearInlineError);
+    _setupConfirmPasswordController.addListener(_clearInlineError);
     _passwordFocus.addListener(_checkCapsLock);
     if (widget.sessionExpired) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -169,13 +199,85 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
   void dispose() {
     _usernameController.removeListener(_clearInlineError);
     _passwordController.removeListener(_clearInlineError);
+    _setupFirstNameController.removeListener(_clearInlineError);
+    _setupLastNameController.removeListener(_clearInlineError);
+    _setupUsernameController.removeListener(_clearInlineError);
+    _setupEmailController.removeListener(_clearInlineError);
+    _setupPasswordController.removeListener(_clearInlineError);
+    _setupConfirmPasswordController.removeListener(_clearInlineError);
     _passwordFocus.removeListener(_checkCapsLock);
     _usernameFocus.dispose();
     _passwordFocus.dispose();
+    _setupFirstNameFocus.dispose();
+    _setupLastNameFocus.dispose();
+    _setupUsernameFocus.dispose();
+    _setupEmailFocus.dispose();
+    _setupPasswordFocus.dispose();
+    _setupConfirmPasswordFocus.dispose();
     _animController.dispose();
     _usernameController.dispose();
     _passwordController.dispose();
+    _setupFirstNameController.dispose();
+    _setupLastNameController.dispose();
+    _setupUsernameController.dispose();
+    _setupEmailController.dispose();
+    _setupPasswordController.dispose();
+    _setupConfirmPasswordController.dispose();
     super.dispose();
+  }
+
+  Future<void> _checkSetupStatus() async {
+    final seq = ++_setupCheckSeq;
+    final needsSetup =
+        await ref.read(authRepositoryProvider).checkNeedsAdminSetup();
+    if (!mounted || seq != _setupCheckSeq) return;
+    if (needsSetup != _needsAdminSetup) {
+      setState(() {
+        _needsAdminSetup = needsSetup;
+        _inlineError = null;
+      });
+    }
+  }
+
+  Future<void> _handleCreateInitialAdmin() async {
+    if (ref.read(authProvider).isLoading) return;
+    if (!(_setupFormKey.currentState?.validate() ?? false)) return;
+
+    if (_inlineError != null) {
+      setState(() => _inlineError = null);
+    }
+
+    final firstName = _setupFirstNameController.text.trim();
+    final lastName = _setupLastNameController.text.trim();
+    final username = _setupUsernameController.text.trim();
+    final email = _setupEmailController.text.trim();
+    final password = _setupPasswordController.text;
+
+    try {
+      await ref.read(authProvider.notifier).createInitialAdmin(
+            firstName: firstName,
+            lastName: lastName,
+            username: username,
+            email: email.isEmpty ? null : email,
+            password: password,
+          );
+
+      if (!mounted) return;
+      TextInput.finishAutofillContext(shouldSave: true);
+      FocusScope.of(context).unfocus();
+
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('rememberMe', true);
+      await prefs.setString('saved_username', username);
+
+      ref.read(pendingBiometricPromptUsernameProvider.notifier).state =
+          username;
+      if (mounted) _navigateToHome();
+    } catch (_) {
+      if (!mounted) return;
+      FocusScope.of(context).unfocus();
+      _showLoginError();
+    }
   }
 
   Future<void> _loadBiometricStatus() async {
@@ -656,7 +758,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
                               ),
                               const SizedBox(width: AppSizes.p48),
                               SizedBox(
-                                width: 410,
+                                width: _needsAdminSetup ? 460 : 410,
                                 child: FadeTransition(
                                   opacity: _cardFade,
                                   child: SlideTransition(
@@ -667,7 +769,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
                                       cardBorder: cardBorder,
                                       padding: const EdgeInsets.all(32),
                                       child: SingleChildScrollView(
-                                        child: _buildLoginForm(),
+                                        child: _needsAdminSetup
+                                            ? _buildInitialAdminSetupForm()
+                                            : _buildLoginForm(),
                                       ),
                                     ),
                                   ),
@@ -693,7 +797,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
                             vertical: 24,
                           ),
                           child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 400),
+                            constraints: BoxConstraints(
+                              maxWidth: _needsAdminSetup ? 440 : 400,
+                            ),
                             child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
@@ -745,13 +851,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
                                 opacity: _cardFade,
                                 child: SlideTransition(
                                   position: _cardSlide,
-                                  child: _buildGlassCard(
-                                    isDark: isDark,
-                                    cardColor: cardColor,
-                                    cardBorder: cardBorder,
-                                    padding: const EdgeInsets.all(24),
-                                    child: _buildLoginForm(),
-                                  ),
+                                    child: _buildGlassCard(
+                                      isDark: isDark,
+                                      cardColor: cardColor,
+                                      cardBorder: cardBorder,
+                                      padding: const EdgeInsets.all(24),
+                                      child: _needsAdminSetup
+                                          ? _buildInitialAdminSetupForm()
+                                          : _buildLoginForm(),
+                                    ),
                                 ),
                               ),
                               const SizedBox(height: 16),
@@ -879,17 +987,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
               await ServerDiscoveryService.save(ApiConstants.baseUrl);
               if (mounted) setState(() {});
               if (ctx.mounted) Navigator.pop(ctx);
+              _checkSetupStatus();
             },
             child: const Text('Use Tunnel'),
           ),
           TextButton(
-            onPressed: () {
+            onPressed: () async {
               Navigator.pop(ctx);
-              showDialog(
+              await showDialog(
                 context: context,
                 barrierDismissible: false,
                 builder: (scanCtx) => const _NetworkScanDialog(),
               );
+              if (mounted) {
+                setState(() {});
+                _checkSetupStatus();
+              }
             },
             child: const Text('Scan LAN'),
           ),
@@ -909,10 +1022,271 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
                 if (mounted) setState(() {});
               }
               if (ctx.mounted) Navigator.pop(ctx);
+              if (newUrl.isNotEmpty) {
+                _checkSetupStatus();
+              }
             },
             child: const Text('Save'),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildInitialAdminSetupForm() {
+    final authState = ref.watch(authProvider);
+    final isLoading = authState.isLoading;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.enter):
+            _handleCreateInitialAdmin,
+        const SingleActivator(LogicalKeyboardKey.numpadEnter):
+            _handleCreateInitialAdmin,
+      },
+      child: AutofillGroup(
+        child: Form(
+          key: _setupFormKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryGreen.withValues(
+                      alpha: isDark ? 0.18 : 0.10,
+                    ),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.admin_panel_settings_outlined,
+                        size: 14,
+                        color: AppColors.primaryGreen,
+                      ),
+                      SizedBox(width: 6),
+                      Text(
+                        'First-Run Setup',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.primaryGreen,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Create Administrator Account',
+                style: TextStyle(
+                  fontSize: 21,
+                  fontWeight: FontWeight.w700,
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Set up the initial administrator to start using TIS RMS.',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: isDark
+                      ? AppColors.darkTextSecondary
+                      : AppColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: AppSizes.p20),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: AppTextField(
+                      label: 'First Name',
+                      isRequired: true,
+                      hintText: 'e.g. Juan',
+                      controller: _setupFirstNameController,
+                      focusNode: _setupFirstNameFocus,
+                      textCapitalization: TextCapitalization.words,
+                      autofillHints: const [AutofillHints.givenName],
+                      textInputAction: TextInputAction.next,
+                      onFieldSubmitted: (_) => FocusScope.of(context)
+                          .requestFocus(_setupLastNameFocus),
+                      validator: (v) =>
+                          AppValidators.validateRequired(v, 'First Name'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: AppTextField(
+                      label: 'Last Name',
+                      isRequired: true,
+                      hintText: 'e.g. Dela Cruz',
+                      controller: _setupLastNameController,
+                      focusNode: _setupLastNameFocus,
+                      textCapitalization: TextCapitalization.words,
+                      autofillHints: const [AutofillHints.familyName],
+                      textInputAction: TextInputAction.next,
+                      onFieldSubmitted: (_) => FocusScope.of(context)
+                          .requestFocus(_setupUsernameFocus),
+                      validator: (v) =>
+                          AppValidators.validateRequired(v, 'Last Name'),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              AppTextField(
+                label: 'Username',
+                isRequired: true,
+                hintText: 'e.g. admin',
+                prefixIcon: Icons.person_outline,
+                controller: _setupUsernameController,
+                focusNode: _setupUsernameFocus,
+                autofillHints: const [AutofillHints.newUsername],
+                textInputAction: TextInputAction.next,
+                onFieldSubmitted: (_) =>
+                    FocusScope.of(context).requestFocus(_setupEmailFocus),
+                validator: (v) => AppValidators.validateRequired(v, 'Username'),
+              ),
+              const SizedBox(height: 14),
+              AppTextField(
+                label: 'Email Address',
+                hintText: 'Optional (for account recovery)',
+                prefixIcon: Icons.email_outlined,
+                controller: _setupEmailController,
+                focusNode: _setupEmailFocus,
+                keyboardType: TextInputType.emailAddress,
+                autofillHints: const [AutofillHints.email],
+                textInputAction: TextInputAction.next,
+                onFieldSubmitted: (_) =>
+                    FocusScope.of(context).requestFocus(_setupPasswordFocus),
+                validator: (v) {
+                  if (v == null || v.trim().isEmpty) return null;
+                  return AppValidators.validateEmail(v.trim());
+                },
+              ),
+              const SizedBox(height: 14),
+              AppTextField(
+                label: 'Password',
+                isRequired: true,
+                hintText: 'Create a strong password',
+                prefixIcon: Icons.lock_outline,
+                controller: _setupPasswordController,
+                focusNode: _setupPasswordFocus,
+                autofillHints: const [AutofillHints.newPassword],
+                isPassword: true,
+                obscureText: _obscureSetupPassword,
+                onToggleVisibility: () => setState(
+                  () => _obscureSetupPassword = !_obscureSetupPassword,
+                ),
+                textInputAction: TextInputAction.next,
+                onFieldSubmitted: (_) => FocusScope.of(context)
+                    .requestFocus(_setupConfirmPasswordFocus),
+                validator: AppValidators.validatePasswordComplexity,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
+                onChanged: (_) => setState(() {}),
+              ),
+              if (_setupPasswordController.text.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                PasswordStrengthIndicator(
+                  password: _setupPasswordController.text,
+                ),
+              ],
+              const SizedBox(height: 14),
+              AppTextField(
+                label: 'Confirm Password',
+                isRequired: true,
+                hintText: 'Re-enter your password',
+                prefixIcon: Icons.lock_outline,
+                controller: _setupConfirmPasswordController,
+                focusNode: _setupConfirmPasswordFocus,
+                autofillHints: const [AutofillHints.newPassword],
+                isPassword: true,
+                obscureText: _obscureSetupConfirmPassword,
+                onToggleVisibility: () => setState(
+                  () => _obscureSetupConfirmPassword =
+                      !_obscureSetupConfirmPassword,
+                ),
+                textInputAction: TextInputAction.done,
+                onFieldSubmitted: (_) => _handleCreateInitialAdmin(),
+                autovalidateMode: AutovalidateMode.onUserInteraction,
+                validator: (v) {
+                  if (v == null || v.isEmpty) {
+                    return 'Confirm Password is required';
+                  }
+                  if (v != _setupPasswordController.text) {
+                    return 'Passwords do not match';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: AppSizes.p20),
+              if (_inlineError != null) ...[
+                Container(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.red.withValues(alpha: isDark ? 0.16 : 0.08),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: Colors.red.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(
+                        Icons.error_outline_rounded,
+                        size: 17,
+                        color: Colors.red,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _inlineError!,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            color: Colors.red,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      InkWell(
+                        onTap: () => setState(() => _inlineError = null),
+                        child: const Icon(
+                          Icons.close,
+                          size: 16,
+                          color: Colors.red,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              SizedBox(
+                height: 48,
+                child: PrimaryButton(
+                  label: 'Create Admin & Sign In',
+                  isLoading: isLoading,
+                  onPressed: _handleCreateInitialAdmin,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

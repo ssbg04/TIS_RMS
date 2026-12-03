@@ -2,6 +2,9 @@ const db = require('../config/db');
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+const sharp = require('sharp');
 require('dotenv').config();
 const { createNotification } = require('./notificationController');
 const { sendPasswordResetOtp, sendAccountDeletionEmail, sendTwoFactorOtp, sendLoginLockoutAlertEmail } = require('../services/emailService');
@@ -153,7 +156,8 @@ const issueLoginSession = (req, user, rememberMe) => {
             username: user.username,
             role: user.role,
             firstName: user.first_name,
-            lastName: user.last_name
+            lastName: user.last_name,
+            avatar_url: user.avatar_url || null
         }
     };
 };
@@ -371,8 +375,14 @@ exports.login = async (req, res) => {
 // GET /api/auth/profile
 exports.getProfile = (req, res) => {
     try {
-        const user = db.prepare('SELECT id, username, first_name, middle_name, last_name, extension, role, email, phone FROM users WHERE id = ?').get(req.user.id);
-        res.json(user);
+        const user = db.prepare('SELECT id, username, first_name, middle_name, last_name, extension, role, email, phone, avatar_url FROM users WHERE id = ?').get(req.user.id);
+        if (!user) {
+            return res.status(404).json({ message: 'User not found' });
+        }
+        res.json({
+            ...user,
+            avatar_url: user.avatar_url || null
+        });
     } catch (error) {
         res.status(500).json({ message: 'Failed to fetch profile', error: error.message });
     }
@@ -389,11 +399,106 @@ exports.updateProfile = (req, res) => {
             WHERE id = ?
         `).run(firstName, middleName, lastName, extension, phone, email, req.user.id);
         
-        res.json({ message: 'Profile updated successfully' });
+        const updatedUser = db.prepare('SELECT id, username, first_name, middle_name, last_name, extension, role, email, phone, avatar_url FROM users WHERE id = ?').get(req.user.id);
+        res.json({
+            message: 'Profile updated successfully',
+            avatar_url: updatedUser?.avatar_url || null,
+            user: updatedUser ? { ...updatedUser, avatar_url: updatedUser.avatar_url || null } : null
+        });
     } catch (error) {
         res.status(500).json({ message: 'Failed to update profile', error: error.message });
     }
 };
+
+// ── Profile Picture & Preset Avatar Helper ───────────────────────────────────
+const AVATARS_DIR = path.join(__dirname, '..', '..', 'uploads', 'avatars');
+const ALLOWED_AVATAR_MIMETYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const PRESET_AVATAR_REGEX = /^preset:[a-z0-9_-]{1,32}$/i;
+
+const deletePreviousLocalAvatar = (avatarUrl) => {
+    if (!avatarUrl || typeof avatarUrl !== 'string' || !avatarUrl.startsWith('/uploads/avatars/')) {
+        return;
+    }
+    const fileName = path.basename(avatarUrl);
+    if (!fileName || fileName === '.' || fileName === '..') {
+        return;
+    }
+    const filePath = path.join(AVATARS_DIR, fileName);
+    try {
+        if (fs.existsSync(filePath)) {
+            fs.unlinkSync(filePath);
+        }
+    } catch (err) {
+        console.warn('[Avatar] Failed to delete previous local avatar:', err.message);
+    }
+};
+
+const updateUserAvatar = async (userId, req, res) => {
+    try {
+        const numericUserId = Number(userId);
+        if (!Number.isInteger(numericUserId) || numericUserId <= 0) {
+            return res.status(400).json({ message: 'Invalid user ID' });
+        }
+
+        const existingUser = db.prepare('SELECT id, avatar_url FROM users WHERE id = ?').get(numericUserId);
+        if (!existingUser) {
+            return res.status(404).json({ message: 'User not found' });
+        }
+
+        if (req.file) {
+            if (!ALLOWED_AVATAR_MIMETYPES.has(req.file.mimetype)) {
+                return res.status(400).json({ message: 'Invalid image format. Only JPEG, PNG, and WebP images are allowed.' });
+            }
+
+            fs.mkdirSync(AVATARS_DIR, { recursive: true });
+            const fileName = `user_${numericUserId}_${Date.now()}.webp`;
+            const outputPath = path.join(AVATARS_DIR, fileName);
+
+            await sharp(req.file.buffer)
+                .resize(256, 256, { fit: 'cover' })
+                .webp({ quality: 85 })
+                .toFile(outputPath);
+
+            const avatarUrl = `/uploads/avatars/${fileName}`;
+            deletePreviousLocalAvatar(existingUser.avatar_url);
+
+            db.prepare("UPDATE users SET avatar_url = ?, updated_at = (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) WHERE id = ?")
+                .run(avatarUrl, numericUserId);
+
+            return res.json({ avatar_url: avatarUrl, message: 'Profile picture updated' });
+        }
+
+        if (req.body?.preset) {
+            const preset = typeof req.body.preset === 'string' ? req.body.preset.trim() : '';
+            if (!PRESET_AVATAR_REGEX.test(preset)) {
+                return res.status(400).json({ message: 'Invalid avatar preset' });
+            }
+
+            deletePreviousLocalAvatar(existingUser.avatar_url);
+
+            db.prepare("UPDATE users SET avatar_url = ?, updated_at = (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) WHERE id = ?")
+                .run(preset, numericUserId);
+
+            return res.json({ avatar_url: preset, message: 'Avatar preset updated' });
+        }
+
+        if (req.body?.remove === true || req.body?.remove === 'true') {
+            deletePreviousLocalAvatar(existingUser.avatar_url);
+
+            db.prepare("UPDATE users SET avatar_url = NULL, updated_at = (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) WHERE id = ?")
+                .run(numericUserId);
+
+            return res.json({ avatar_url: null, message: 'Profile picture removed' });
+        }
+
+        return res.status(400).json({ message: 'Provide an image file, preset, or remove: true' });
+    } catch (error) {
+        return res.status(500).json({ message: 'Failed to update profile picture', error: error.message });
+    }
+};
+
+exports.updateAvatar = (req, res) => updateUserAvatar(req.user.id, req, res);
+exports.updateUserAvatar = updateUserAvatar;
 
 // PUT /api/auth/change-password — requires currentPassword + newPassword
 exports.changePassword = (req, res) => {
@@ -1927,7 +2032,7 @@ exports.loginWithBiometricToken = (req, res) => {
         const tokenHash = hashToken(token.trim());
         const biometricEntry = db.prepare(`
             SELECT b.id, b.user_id, b.is_active, b.created_at, b.last_used_at,
-                   u.id as u_id, u.username, u.role, u.first_name, u.last_name, u.is_active as user_active
+                   u.id as u_id, u.username, u.role, u.first_name, u.last_name, u.avatar_url, u.is_active as user_active
             FROM user_biometric_tokens b
             JOIN users u ON b.user_id = u.id
             WHERE b.token_hash = ?
@@ -2001,7 +2106,8 @@ exports.loginWithBiometricToken = (req, res) => {
                 username: biometricEntry.username,
                 role: biometricEntry.role,
                 firstName: biometricEntry.first_name,
-                lastName: biometricEntry.last_name
+                lastName: biometricEntry.last_name,
+                avatar_url: biometricEntry.avatar_url || null
             }
         });
     } catch (error) {
@@ -2390,6 +2496,100 @@ exports.disableTwoFactor = (req, res) => {
         });
     } catch (error) {
         res.status(500).json({ message: 'Failed to disable two-factor authentication', error: error.message });
+    }
+};
+
+// GET /api/auth/setup-status (public)
+exports.getSetupStatus = (req, res) => {
+    try {
+        const row = db.prepare("SELECT COUNT(*) as count FROM users WHERE role = 'admin'").get();
+        res.json({ needsAdminSetup: (row?.count || 0) === 0 });
+    } catch (error) {
+        res.status(500).json({ message: 'Failed to check setup status', error: error.message });
+    }
+};
+
+// POST /api/auth/initial-admin (public, permanently locked once any admin exists)
+exports.createInitialAdmin = (req, res) => {
+    try {
+        const adminCountRow = db.prepare("SELECT COUNT(*) as count FROM users WHERE role = 'admin'").get();
+        if ((adminCountRow?.count || 0) > 0) {
+            return res.status(403).json({ message: 'Initial administrator setup has already been completed.' });
+        }
+
+        const {
+            firstName,
+            middleName,
+            lastName,
+            extension,
+            username,
+            password,
+            email,
+            phone,
+        } = req.body || {};
+
+        const cleanFirstName = typeof firstName === 'string' ? firstName.trim() : '';
+        const cleanLastName = typeof lastName === 'string' ? lastName.trim() : '';
+        const cleanUsername = typeof username === 'string' ? username.trim() : '';
+        const cleanPassword = typeof password === 'string' ? password : '';
+        const cleanMiddleName = typeof middleName === 'string' && middleName.trim() ? middleName.trim() : null;
+        const cleanExtension = typeof extension === 'string' && extension.trim() ? extension.trim() : null;
+        const cleanEmail = typeof email === 'string' && email.trim() ? email.trim() : null;
+        const cleanPhone = typeof phone === 'string' && phone.trim() ? phone.trim() : null;
+
+        if (!cleanFirstName) {
+            return res.status(400).json({ message: 'First name is required.' });
+        }
+        if (!cleanLastName) {
+            return res.status(400).json({ message: 'Last name is required.' });
+        }
+        if (!cleanUsername || cleanUsername.length < 3 || cleanUsername.length > 32 || !/^[a-zA-Z0-9._-]+$/.test(cleanUsername)) {
+            return res.status(400).json({
+                message: 'Username must be 3–32 characters and contain only letters, numbers, dots, underscores, or hyphens.',
+            });
+        }
+        if (!cleanPassword || cleanPassword.length < 8) {
+            return res.status(400).json({ message: 'Password must be at least 8 characters long.' });
+        }
+
+        const existingUser = db.prepare('SELECT id FROM users WHERE username = ?').get(cleanUsername);
+        if (existingUser) {
+            return res.status(409).json({ message: 'Username is already taken.' });
+        }
+
+        const hashedPassword = bcrypt.hashSync(cleanPassword, 10);
+        const result = db.prepare(`
+            INSERT INTO users (username, password, first_name, middle_name, last_name, extension, email, phone, role, is_active)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'admin', 1)
+        `).run(
+            cleanUsername,
+            hashedPassword,
+            cleanFirstName,
+            cleanMiddleName,
+            cleanLastName,
+            cleanExtension,
+            cleanEmail,
+            cleanPhone
+        );
+
+        const createdUser = db.prepare('SELECT * FROM users WHERE id = ?').get(result.lastInsertRowid);
+
+        try {
+            db.prepare('INSERT INTO activity_log (user_id, action, entity_type, entity_id, description) VALUES (?, ?, ?, ?, ?)')
+                .run(createdUser.id, 'CREATE', 'user', createdUser.id, `Initial administrator account @${createdUser.username} created during first-run setup.`);
+        } catch (_) {}
+
+        const { token, user } = issueLoginSession(req, createdUser, true);
+        return res.status(201).json({
+            token,
+            user,
+            message: 'Administrator account created successfully.',
+        });
+    } catch (error) {
+        if (error.message && error.message.includes('UNIQUE')) {
+            return res.status(409).json({ message: 'Username is already taken.' });
+        }
+        return res.status(500).json({ message: 'Failed to create initial administrator account', error: error.message });
     }
 };
 

@@ -37,6 +37,7 @@ import '../screens/students/widgets/student_bulk_actions.dart';
 import '../screens/documents/widgets/print_queue_modal.dart';
 import '../screens/documents/widgets/upload_ocr_modal.dart';
 import '../shared/widgets/server_connection_pill.dart';
+import '../shared/widgets/app_guided_tour.dart';
 import '../../core/services/biometric_auth_service.dart';
 
 // Dummy screen for placeholders
@@ -74,6 +75,10 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
   List<Map<String, dynamic>> _tabs = [];
   List<Map<String, dynamic>> _allowedPrimary = [];
   List<Map<String, dynamic>> _allowedSecondary = [];
+  final Map<String, GlobalKey> _tourNavKeys = {};
+
+  GlobalKey _navKeyFor(String label) =>
+      _tourNavKeys.putIfAbsent(label, GlobalKey.new);
 
   @override
   void initState() {
@@ -126,6 +131,16 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
           }
         });
       }
+
+      Future.delayed(const Duration(milliseconds: 700), () async {
+        if (!mounted) return;
+        final user = ref.read(authProvider).valueOrNull;
+        if (user != null &&
+            await GuidedTourService.shouldAutoStart(user.id) &&
+            mounted) {
+          _startGuidedTour(markUserId: user.id);
+        }
+      });
     });
   }
 
@@ -470,6 +485,7 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
 
   @override
   void dispose() {
+    GuidedTourService.dismiss();
     _drawerController.dispose();
     _pageFadeCurve.dispose();
     _pageSlideCurve.dispose();
@@ -619,6 +635,96 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
     _reloadTabContent(label);
   }
 
+  void _selectTab(String label) => _onNavTapped(label);
+
+  List<TourStep> _buildTourSteps(bool isAdmin) {
+    return [
+      const TourStep(
+        id: 'welcome',
+        title: 'Welcome to TIS RMS',
+        description:
+            'Take a quick tour of the main sections. Swipe from the left edge or tap the menu icon anytime to open navigation.',
+        icon: Icons.waving_hand_rounded,
+      ),
+      TourStep(
+        id: 'dashboard',
+        title: 'Dashboard',
+        description:
+            'View live KPIs, the active school year summary, recent activity, and quick actions at a glance.',
+        icon: Icons.dashboard_rounded,
+        targetKey: _navKeyFor('Dashboard'),
+        onBeforeStep: () => _selectTab('Dashboard'),
+      ),
+      TourStep(
+        id: 'students',
+        title: 'Students',
+        description:
+            'Add students manually or with OCR scanning, run bulk CSV imports, and manage grade-level enrollments.',
+        icon: Icons.people_rounded,
+        targetKey: _navKeyFor('Students'),
+        onBeforeStep: () => _selectTab('Students'),
+      ),
+      TourStep(
+        id: 'documents',
+        title: 'Documents',
+        description:
+            'Browse student folders, upload with 1 Type → Auto-Match, manage the print queue, and recover files from the recycle bin.',
+        icon: Icons.folder_rounded,
+        targetKey: _navKeyFor('Documents'),
+        onBeforeStep: () => _selectTab('Documents'),
+      ),
+      if (isAdmin) ...[
+        TourStep(
+          id: 'archives',
+          title: 'Archives',
+          description:
+              'Access graduated and archived student records along with their historical documents.',
+          icon: Icons.archive_rounded,
+          targetKey: _navKeyFor('Archives'),
+          onBeforeStep: () => _selectTab('Archives'),
+        ),
+        TourStep(
+          id: 'users',
+          title: 'Users',
+          description:
+              'Manage teacher and admin accounts, assign roles, and review activity history.',
+          icon: Icons.manage_accounts_rounded,
+          targetKey: _navKeyFor('Users'),
+          onBeforeStep: () => _selectTab('Users'),
+        ),
+      ],
+      TourStep(
+        id: 'settings',
+        title: 'Settings',
+        description:
+            'Customize your profile avatar, configure 2FA and session security, manage academic years, sections, and requirements, or replay this tour anytime.',
+        icon: Icons.settings_rounded,
+        targetKey: _navKeyFor('Settings'),
+        onBeforeStep: () => _selectTab('Settings'),
+      ),
+    ];
+  }
+
+  void _startGuidedTour({int? markUserId}) {
+    if (!mounted) return;
+    if (!_isDrawerOpen) {
+      _openDrawer();
+    }
+    final isAdmin = widget.userRole == 'admin';
+    GuidedTourService.start(
+      context,
+      steps: _buildTourSteps(isAdmin),
+      onComplete: () {
+        if (mounted && _isDrawerOpen) {
+          _closeDrawer();
+        }
+        if (markUserId != null) {
+          GuidedTourService.markCompleted(markUserId);
+        }
+      },
+    );
+  }
+
   void _selectDrawerTab(String label, {required bool isSelected}) {
     HapticFeedback.selectionClick();
     if (!isSelected) {
@@ -644,6 +750,13 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
     ref.listen<String>(activeTabProvider, (prev, next) {
       if (prev != next) {
         _pageTransitionController.forward(from: 0.0);
+      }
+    });
+
+    ref.listen<int>(guidedTourTriggerProvider, (prev, next) {
+      if (prev != null && next != prev && mounted) {
+        final user = ref.read(authProvider).valueOrNull;
+        _startGuidedTour(markUserId: user?.id);
       }
     });
 
@@ -1603,6 +1716,7 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
                   Tooltip(
                     message: 'Settings',
                     child: Material(
+                      key: _navKeyFor('Settings'),
                       color: isSettingsActive
                           ? AppColors.primaryGreen
                               .withValues(alpha: isDark ? 0.18 : 0.12)
@@ -1676,6 +1790,7 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 1.5),
       child: Material(
+        key: _navKeyFor(label),
         color: Colors.transparent,
         child: InkWell(
           borderRadius: BorderRadius.circular(10),

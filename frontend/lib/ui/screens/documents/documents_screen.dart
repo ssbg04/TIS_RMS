@@ -19,6 +19,7 @@ import '../../shared/widgets/adaptive_side_sheet.dart';
 import '../../shared/widgets/app_pagination.dart';
 import '../../shared/widgets/app_error_state.dart';
 import '../../shared/widgets/app_empty_state.dart';
+import '../../shared/widgets/app_guided_tour.dart';
 import '../../shared/widgets/app_skeleton_loader.dart';
 import '../../providers/navigation_provider.dart';
 
@@ -68,6 +69,11 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
   final FocusNode _searchFocusNode = FocusNode();
   final FocusNode _shortcutFocusNode = FocusNode();
   final GlobalKey _searchBarKey = GlobalKey();
+  final GlobalKey _tourUploadKey = GlobalKey();
+  final GlobalKey _tourFilterKey = GlobalKey();
+  final GlobalKey _tourQueueBinKey = GlobalKey();
+  final GlobalKey _tourContentKey = GlobalKey();
+  bool _tourAutoCheckInProgress = false;
   Timer? _debounce;
   bool _isGridView = false;
   late final TabController _tabController;
@@ -233,6 +239,9 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
               _shortcutFocusNode.requestFocus();
             }
           });
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            _maybeAutoStartDocumentsTour();
+          });
         }
       });
 
@@ -256,7 +265,88 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
         },
       );
       ref.read(tabBackRegistryProvider).register('Documents', _handleTabBack);
+      _maybeAutoStartDocumentsTour();
     });
+  }
+
+  Future<void> _maybeAutoStartDocumentsTour() async {
+    if (_tourAutoCheckInProgress) return;
+    _tourAutoCheckInProgress = true;
+    try {
+      await Future.delayed(const Duration(milliseconds: 800));
+      if (!mounted ||
+          GuidedTourService.isRunning ||
+          ref.read(activeTabProvider) != 'Documents') {
+        return;
+      }
+      final user = ref.read(authProvider).valueOrNull;
+      if (user == null) return;
+      final shouldStart = await GuidedTourService.shouldAutoStart(
+        user.id,
+        scope: 'documents',
+      );
+      if (!mounted ||
+          !shouldStart ||
+          GuidedTourService.isRunning ||
+          ref.read(activeTabProvider) != 'Documents') {
+        return;
+      }
+      _startDocumentsTour(markUserId: user.id);
+    } finally {
+      _tourAutoCheckInProgress = false;
+    }
+  }
+
+  void _startDocumentsTour({int? markUserId}) {
+    if (!mounted) return;
+    GuidedTourService.start(
+      context,
+      steps: [
+        TourStep(
+          id: 'docs_upload',
+          title: 'Upload & 1 Type → Auto-Match',
+          description:
+              'Upload a single file or batch-upload one document type and let TIS RMS auto-match files to students by LRN/name.',
+          icon: Icons.cloud_upload_outlined,
+          targetKey: _tourUploadKey,
+        ),
+        TourStep(
+          id: 'docs_filter',
+          title: 'Search & Filter Folders',
+          description:
+              'Search by student or filename, filter by document type, or switch between Student Folders and All Documents.',
+          icon: Icons.manage_search_rounded,
+          targetKey: _tourFilterKey,
+          onBeforeStep: () {
+            if (_tabController.index != 0) _tabController.animateTo(0);
+          },
+        ),
+        TourStep(
+          id: 'docs_queue_bin',
+          title: 'Print Queue & Recycle Bin',
+          description:
+              'Queue multiple documents for batch printing, or restore/permanently delete files from the Recycle Bin.',
+          icon: Icons.print_outlined,
+          targetKey: _tourQueueBinKey,
+        ),
+        TourStep(
+          id: 'docs_actions',
+          title: 'File Actions (⋯)',
+          description:
+              'In All Documents, open any file menu (⋯) to Preview, Open With, Edit in your default app, Upload New Version, or check Version History.',
+          icon: Icons.more_horiz_rounded,
+          targetKey: _tourContentKey,
+          onBeforeStep: () {
+            if (_tabController.index != 1) _tabController.animateTo(1);
+          },
+        ),
+      ],
+      onComplete: () {
+        if (markUserId != null) {
+          GuidedTourService.markCompleted(markUserId, scope: 'documents');
+        }
+      },
+    );
   }
 
   bool _handleTabBack() {
@@ -860,6 +950,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
               // ── Tab Body ──
               Expanded(
                 child: Stack(
+                  key: _tourContentKey,
                   children: [
                     Positioned.fill(
                       child: TabBarView(
@@ -1350,145 +1441,152 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
               const Spacer(),
             ],
 
-            // Action buttons
-            if (!isMobile && !isFolderOpened && _tabController.index != 2) ...[
-              Tooltip(
-                richMessage: (_searchController.text.isNotEmpty || query.search.isNotEmpty)
-                    ? const TextSpan(text: 'Clear Search')
-                    : const TextSpan(
-                        text: 'Search Documents ',
-                        children: [
-                          TextSpan(
-                            text: '(Ctrl+F)',
-                            style: TextStyle(fontStyle: FontStyle.italic),
+            // Action buttons (Search & Filters)
+            Row(
+              key: _tourFilterKey,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (!isMobile && !isFolderOpened && _tabController.index != 2) ...[
+                  Tooltip(
+                    richMessage: (_searchController.text.isNotEmpty || query.search.isNotEmpty)
+                        ? const TextSpan(text: 'Clear Search')
+                        : const TextSpan(
+                            text: 'Search Documents ',
+                            children: [
+                              TextSpan(
+                                text: '(Ctrl+F)',
+                                style: TextStyle(fontStyle: FontStyle.italic),
+                              ),
+                            ],
                           ),
-                        ],
+                    child: IconButton(
+                      icon: Icon(
+                        (_searchController.text.isNotEmpty || query.search.isNotEmpty)
+                            ? Icons.close
+                            : Icons.search,
+                        size: 20,
+                        color: isDark ? AppColors.darkTextPrimary : Colors.black87,
                       ),
-                child: IconButton(
-                  icon: Icon(
-                    (_searchController.text.isNotEmpty || query.search.isNotEmpty)
-                        ? Icons.close
-                        : Icons.search,
-                    size: 20,
-                    color: isDark ? AppColors.darkTextPrimary : Colors.black87,
-                  ),
-                  padding: const EdgeInsets.all(8),
-                  constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                  onPressed: () {
-                    if (_searchController.text.isNotEmpty ||
-                        query.search.isNotEmpty) {
-                      _searchController.clear();
-                      ref.read(documentQueryProvider.notifier).setSearch('');
-                      setState(() => _foldersPage = 1);
-                      ref.invalidate(foldersProvider);
-                      ref.invalidate(studentFoldersProvider);
-                      ref.invalidate(documentPageProvider);
-                    } else {
-                      _showSearchDialog(context);
-                    }
-                  },
-                ),
-              ),
-            ],
-
-            const SizedBox(width: 2),
-
-            // Multi-Select Toggle (Desktop non-Windows only, icon only, no background, no border)
-            if (!isMobile && defaultTargetPlatform != TargetPlatform.windows && widget.userRole != 'teacher' && (_tabController.index == 1 || isFolderOpened)) ...[
-              Tooltip(
-                message: _isMultiSelectMode ? 'Exit Multi-Select' : 'Multi-Select',
-                child: IconButton(
-                  style: IconButton.styleFrom(
-                    backgroundColor: Colors.transparent,
-                    side: BorderSide.none,
-                    shadowColor: Colors.transparent,
-                    padding: const EdgeInsets.all(8),
-                  ),
-                  constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                  onPressed: () {
-                    setState(() {
-                      _isMultiSelectMode = !_isMultiSelectMode;
-                      if (!_isMultiSelectMode) _selectedDocumentIds.clear();
-                    });
-                  },
-                  icon: Icon(
-                    Icons.checklist_rounded,
-                    size: 20,
-                    color: _isMultiSelectMode
-                        ? AppColors.primaryGreen
-                        : (isDark ? AppColors.darkTextPrimary : AppColors.textSecondary),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 2),
-            ],
-
-            // Folder Filters (Academic Year, Grade Level, Section)
-            if (_tabController.index == 0 && !isFolderOpened) ...[
-              Tooltip(
-                message: 'Folder Filters',
-                child: IconButton(
-                  onPressed: () {
-                    _showFolderFilterDialog(context);
-                  },
-                  icon: Badge(
-                    isLabelVisible: _getFolderFilterCount() > 0,
-                    label: Text(_getFolderFilterCount().toString()),
-                    child: Icon(
-                      Icons.filter_list_rounded,
-                      size: 20,
-                      color: _getFolderFilterCount() > 0
-                          ? AppColors.primaryGreen
-                          : (isDark ? AppColors.darkTextPrimary : Colors.black87),
+                      padding: const EdgeInsets.all(8),
+                      constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                      onPressed: () {
+                        if (_searchController.text.isNotEmpty ||
+                            query.search.isNotEmpty) {
+                          _searchController.clear();
+                          ref.read(documentQueryProvider.notifier).setSearch('');
+                          setState(() => _foldersPage = 1);
+                          ref.invalidate(foldersProvider);
+                          ref.invalidate(studentFoldersProvider);
+                          ref.invalidate(documentPageProvider);
+                        } else {
+                          _showSearchDialog(context);
+                        }
+                      },
                     ),
                   ),
-                  padding: const EdgeInsets.all(8),
-                  constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                ),
-              ),
-              const SizedBox(width: 2),
-            ],
+                ],
 
-            // Filter button (Modal/BottomSheet for Document Type, between Search and Upload/Bulk Add)
-            if (_tabController.index == 1 || isFolderOpened) ...[
-              Tooltip(
-                message: 'Filter by Document Type',
-                child: IconButton(
-                  padding: const EdgeInsets.all(8),
-                  constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                  icon: Badge(
-                    isLabelVisible: _getActiveFilterCount() > 0,
-                    label: Text(_getActiveFilterCount().toString()),
-                    child: Icon(
-                      Icons.tune_rounded,
-                      size: 20,
-                      color: _getActiveFilterCount() > 0
-                          ? AppColors.primaryGreen
-                          : (isDark ? AppColors.darkTextPrimary : Colors.black87),
+                const SizedBox(width: 2),
+
+                // Multi-Select Toggle (Desktop non-Windows only, icon only, no background, no border)
+                if (!isMobile && defaultTargetPlatform != TargetPlatform.windows && widget.userRole != 'teacher' && (_tabController.index == 1 || isFolderOpened)) ...[
+                  Tooltip(
+                    message: _isMultiSelectMode ? 'Exit Multi-Select' : 'Multi-Select',
+                    child: IconButton(
+                      style: IconButton.styleFrom(
+                        backgroundColor: Colors.transparent,
+                        side: BorderSide.none,
+                        shadowColor: Colors.transparent,
+                        padding: const EdgeInsets.all(8),
+                      ),
+                      constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                      onPressed: () {
+                        setState(() {
+                          _isMultiSelectMode = !_isMultiSelectMode;
+                          if (!_isMultiSelectMode) _selectedDocumentIds.clear();
+                        });
+                      },
+                      icon: Icon(
+                        Icons.checklist_rounded,
+                        size: 20,
+                        color: _isMultiSelectMode
+                            ? AppColors.primaryGreen
+                            : (isDark ? AppColors.darkTextPrimary : AppColors.textSecondary),
+                      ),
                     ),
                   ),
-                  onPressed: () async {
-                    final result = await DocumentTypeFilterDialog.show(
-                      context,
-                      selectedDocumentType: _selectedDocumentType,
-                    );
-                    if (result == null || !mounted) return;
-                    setState(() {
-                      if (result.jhsItems.isNotEmpty) _jhsItems = result.jhsItems;
-                      if (result.shsItems.isNotEmpty) _shsItems = result.shsItems;
-                      _selectedDocumentType = result.selectedType;
-                    });
-                    _applyFilters();
-                  },
-                ),
-              ),
-              const SizedBox(width: 2),
-            ],
+                  const SizedBox(width: 2),
+                ],
+
+                // Folder Filters (Academic Year, Grade Level, Section)
+                if (_tabController.index == 0 && !isFolderOpened) ...[
+                  Tooltip(
+                    message: 'Folder Filters',
+                    child: IconButton(
+                      onPressed: () {
+                        _showFolderFilterDialog(context);
+                      },
+                      icon: Badge(
+                        isLabelVisible: _getFolderFilterCount() > 0,
+                        label: Text(_getFolderFilterCount().toString()),
+                        child: Icon(
+                          Icons.filter_list_rounded,
+                          size: 20,
+                          color: _getFolderFilterCount() > 0
+                              ? AppColors.primaryGreen
+                              : (isDark ? AppColors.darkTextPrimary : Colors.black87),
+                        ),
+                      ),
+                      padding: const EdgeInsets.all(8),
+                      constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                    ),
+                  ),
+                  const SizedBox(width: 2),
+                ],
+
+                // Filter button (Modal/BottomSheet for Document Type, between Search and Upload/Bulk Add)
+                if (_tabController.index == 1 || isFolderOpened) ...[
+                  Tooltip(
+                    message: 'Filter by Document Type',
+                    child: IconButton(
+                      padding: const EdgeInsets.all(8),
+                      constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                      icon: Badge(
+                        isLabelVisible: _getActiveFilterCount() > 0,
+                        label: Text(_getActiveFilterCount().toString()),
+                        child: Icon(
+                          Icons.tune_rounded,
+                          size: 20,
+                          color: _getActiveFilterCount() > 0
+                              ? AppColors.primaryGreen
+                              : (isDark ? AppColors.darkTextPrimary : Colors.black87),
+                        ),
+                      ),
+                      onPressed: () async {
+                        final result = await DocumentTypeFilterDialog.show(
+                          context,
+                          selectedDocumentType: _selectedDocumentType,
+                        );
+                        if (result == null || !mounted) return;
+                        setState(() {
+                          if (result.jhsItems.isNotEmpty) _jhsItems = result.jhsItems;
+                          if (result.shsItems.isNotEmpty) _shsItems = result.shsItems;
+                          _selectedDocumentType = result.selectedType;
+                        });
+                        _applyFilters();
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 2),
+                ],
+              ],
+            ),
 
 
             // Desktop action buttons (Upload available to admins and teachers)
             if (!isMobile && _tabController.index != 2) ...[
               SizedBox(
+                key: _tourUploadKey,
                 height: 36,
                 child: ElevatedButton.icon(
                   onPressed: () => UploadOcrModal.show(
@@ -1520,19 +1618,31 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
 
 
 
-            if (defaultTargetPlatform != TargetPlatform.android && !isMobile && widget.userRole != 'teacher') ...[
-              SizedBox(
-                height: 36,
-                child: _buildPrintQueueButton(compact: false),
-              ),
-              const SizedBox(width: 6),
-            ],
+            Row(
+              key: _tourQueueBinKey,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (defaultTargetPlatform != TargetPlatform.android && !isMobile && widget.userRole != 'teacher') ...[
+                  SizedBox(
+                    height: 36,
+                    child: _buildPrintQueueButton(compact: false),
+                  ),
+                  const SizedBox(width: 6),
+                ],
 
-            // Dropdown Menu
-            SizedBox(
-              height: 36,
-              width: 36,
-              child: _buildMoreOptionsDropdown(isMobile),
+                // Dropdown Menu
+                SizedBox(
+                  height: 36,
+                  width: 36,
+                  child: _buildMoreOptionsDropdown(isMobile),
+                ),
+              ],
+            ),
+
+            const SizedBox(width: 2),
+            GuidedTourHelpButton(
+              onPressed: () => _startDocumentsTour(),
+              tooltip: 'Documents Guide',
             ),
 
             if (!isMobile) ...[

@@ -15,6 +15,7 @@ class SystemUser {
   final bool twoFactorEnabled;
   final String? twoFactorMethod;
   final String? lastLoginAt;
+  final String? avatarUrl;
 
   SystemUser({
     required this.id,
@@ -33,6 +34,7 @@ class SystemUser {
     this.twoFactorEnabled = false,
     this.twoFactorMethod,
     this.lastLoginAt,
+    this.avatarUrl,
   });
 
   String get fullName {
@@ -68,6 +70,7 @@ class SystemUser {
           json['two_factor_enabled'] == true,
       twoFactorMethod: json['two_factor_method'] as String?,
       lastLoginAt: json['last_login_at'] as String?,
+      avatarUrl: (json['avatar_url'] ?? json['avatarUrl']) as String?,
     );
   }
 
@@ -88,6 +91,8 @@ class SystemUser {
     bool? twoFactorEnabled,
     String? twoFactorMethod,
     String? lastLoginAt,
+    String? avatarUrl,
+    bool clearAvatar = false,
   }) {
     return SystemUser(
       id: id ?? this.id,
@@ -106,6 +111,7 @@ class SystemUser {
       twoFactorEnabled: twoFactorEnabled ?? this.twoFactorEnabled,
       twoFactorMethod: twoFactorMethod ?? this.twoFactorMethod,
       lastLoginAt: lastLoginAt ?? this.lastLoginAt,
+      avatarUrl: clearAvatar ? null : (avatarUrl ?? this.avatarUrl),
     );
   }
 }

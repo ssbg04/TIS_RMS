@@ -6,8 +6,8 @@ const autoArchiveService = require('../services/autoArchiveService');
 // ACADEMIC YEAR AUTOMATION
 // ============================================================
 
-// Auto-seeds the current school year if it doesn't exist,
-// and ensures exactly one year (the most recent) stays active.
+// Auto-seeds academic years from 2019-2020 through the current school year,
+// and ensures at least one year (the current school year) is active.
 exports.ensureCurrentAcademicYears = () => {
     try {
         const now = new Date();
@@ -15,11 +15,12 @@ exports.ensureCurrentAcademicYears = () => {
         const currentYearRange = `${currentStartYear}-${currentStartYear + 1}`;
 
         const insertYear = db.prepare(
-            'INSERT OR IGNORE INTO academic_years (year_range, status) VALUES (?, \'inactive\')'
+            "INSERT OR IGNORE INTO academic_years (year_range, status) VALUES (?, 'inactive')"
         );
 
-        // Insert current year only if missing
-        insertYear.run(currentYearRange);
+        for (let y = 2019; y <= currentStartYear; y++) {
+            insertYear.run(`${y}-${y + 1}`);
+        }
 
         // Check if any year is currently active
         const activeYear = db.prepare("SELECT id FROM academic_years WHERE status = 'active'").get();
@@ -32,7 +33,7 @@ exports.ensureCurrentAcademicYears = () => {
             }
         }
 
-        console.log(`[AcademicYear] Ensured year: ${currentYearRange}`);
+        console.log(`[AcademicYear] Ensured years: 2019-2020 through ${currentYearRange}`);
     } catch (err) {
         console.error('[AcademicYear] Failed to ensure current academic years:', err.message);
     }

@@ -107,7 +107,7 @@ const logUserHistory = (performedBy, targetUserId, action, username, fullName, r
 exports.getUsers = (req, res) => {
     try {
         const users = db.prepare(`
-            SELECT u.id, u.username, u.first_name, u.middle_name, u.last_name, u.extension, u.role, u.email, u.phone, u.is_active, u.created_at,
+            SELECT u.id, u.username, u.first_name, u.middle_name, u.last_name, u.extension, u.role, u.email, u.phone, u.is_active, u.avatar_url, u.created_at,
                    u.two_factor_enabled, u.two_factor_method,
                    (SELECT MAX(COALESCE(s.last_seen_at, s.created_at)) FROM user_sessions s WHERE s.user_id = u.id) as last_login_at,
                    COALESCE(creator.username, creator_del.username, 'System') as added_by_username,

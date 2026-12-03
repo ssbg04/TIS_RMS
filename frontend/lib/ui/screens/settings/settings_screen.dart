@@ -32,6 +32,8 @@ import '../documentation/documentation_screen.dart';
 import '../setup/setup_wizard_screen.dart';
 import 'widgets/report_issue_modal.dart';
 import '../../shared/dialogs/privacy_compliance_dialog.dart';
+import '../../shared/widgets/user_avatar.dart';
+import '../../shared/widgets/app_guided_tour.dart';
 import '../../../domain/entities/user_model.dart';
 class TitleCaseTextInputFormatter extends TextInputFormatter {
   @override
@@ -102,6 +104,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   final _emailCtrl = TextEditingController();
 
   final _profileFormKey = GlobalKey<FormState>();
+  final _tourProfileKey = GlobalKey();
+  final _tourSecurityKey = GlobalKey();
+  final _tourAdminToolsKey = GlobalKey();
+  bool _isCheckingSettingsTour = false;
 
   int? _lastUserId;
   bool _isProfileLoading = false;
@@ -147,6 +153,100 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     ref.invalidate(profileProvider);
   }
 
+  void _ensureTourTargetVisible(GlobalKey key) {
+    final ctx = key.currentContext;
+    if (ctx != null) {
+      Scrollable.ensureVisible(
+        ctx,
+        alignment: 0.3,
+        duration: Duration.zero,
+      );
+    }
+  }
+
+  void _startSettingsTour({int? markUserId}) {
+    if (!mounted) return;
+    final isAdmin = widget.userRole == 'admin';
+    final steps = <TourStep>[
+      TourStep(
+        id: 'settings_profile',
+        title: 'Profile & Avatar',
+        description:
+            'Update your details, upload & crop a custom profile picture, or choose from 12 free preset avatars.',
+        icon: Icons.person_outline_rounded,
+        targetKey: _tourProfileKey,
+        onBeforeStep: () => _ensureTourTargetVisible(_tourProfileKey),
+      ),
+      TourStep(
+        id: 'settings_security',
+        title: 'Account Security & Devices',
+        description:
+            'Set up 2FA, biometric sign-in, and instantly sign out any other logged-in device remotely.',
+        icon: Icons.security_rounded,
+        targetKey: _tourSecurityKey,
+        onBeforeStep: () => _ensureTourTargetVisible(_tourSecurityKey),
+      ),
+      if (isAdmin)
+        TourStep(
+          id: 'settings_admin_tools',
+          title: 'Requirements, Templates & Classes',
+          description:
+              'Customize mandatory JHS/SHS document requirements, official templates, and academic years/sections.',
+          icon: Icons.folder_copy_outlined,
+          targetKey: _tourAdminToolsKey,
+          onBeforeStep: () => _ensureTourTargetVisible(_tourAdminToolsKey),
+        )
+      else
+        TourStep(
+          id: 'settings_appearance_support',
+          title: 'Appearance & Support',
+          description:
+              'Switch Light/Dark themes, adjust preferences, or replay the Guided Tour anytime under About & Support.',
+          icon: Icons.palette_outlined,
+          targetKey: _tourAdminToolsKey,
+          onBeforeStep: () => _ensureTourTargetVisible(_tourAdminToolsKey),
+        ),
+    ];
+
+    GuidedTourService.start(
+      context,
+      steps: steps,
+      onComplete: () {
+        if (markUserId != null) {
+          GuidedTourService.markCompleted(markUserId, scope: 'settings');
+        }
+      },
+    );
+  }
+
+  Future<void> _maybeAutoStartSettingsTour() async {
+    if (_isCheckingSettingsTour) return;
+    _isCheckingSettingsTour = true;
+    try {
+      await Future.delayed(const Duration(milliseconds: 800));
+      if (!mounted ||
+          GuidedTourService.isRunning ||
+          ref.read(activeTabProvider) != 'Settings') {
+        return;
+      }
+      final user = ref.read(profileProvider).valueOrNull;
+      if (user == null) return;
+      final shouldStart = await GuidedTourService.shouldAutoStart(
+        user.id,
+        scope: 'settings',
+      );
+      if (!mounted ||
+          !shouldStart ||
+          GuidedTourService.isRunning ||
+          ref.read(activeTabProvider) != 'Settings') {
+        return;
+      }
+      _startSettingsTour(markUserId: user.id);
+    } finally {
+      _isCheckingSettingsTour = false;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -157,6 +257,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (!mounted) return;
       _onScroll();
       _refreshAllSettingsData();
+      _maybeAutoStartSettingsTour();
       _tabListener = ref.listenManual<String>(activeTabProvider, (
         previous,
         next,
@@ -183,7 +284,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             _lastUserId = null;
           }
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) _onScroll();
+            if (mounted) {
+              _onScroll();
+              _maybeAutoStartSettingsTour();
+            }
           });
         }
       });
@@ -588,7 +692,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   _emailCtrl.text = user.email ?? '';
                   setState(() => _lastUserId = user.id);
                   WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (mounted) _onScroll();
+                    if (mounted) {
+                      _onScroll();
+                      _maybeAutoStartSettingsTour();
+                    }
                   });
                 }
               });
@@ -619,15 +726,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             children: [
               SizedBox(
                 width: 280,
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(vertical: AppSizes.p24),
-                  child: _buildDesktopSidebar(user, isDark),
+                child: ScrollConfiguration(
+                  behavior: ScrollConfiguration.of(
+                    context,
+                  ).copyWith(scrollbars: false),
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(vertical: AppSizes.p24),
+                    child: _buildDesktopSidebar(user, isDark),
+                  ),
                 ),
               ),
               const SizedBox(width: 24),
               Expanded(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(0, AppSizes.p24, 0, AppSizes.p48),
+                  padding: const EdgeInsets.fromLTRB(
+                    0,
+                    AppSizes.p24,
+                    8,
+                    AppSizes.p48,
+                  ),
                   child: _buildActiveDetail(user, isDark),
                 ),
               ),
@@ -636,6 +753,49 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ),
       ),
     );
+  }
+
+  String _userInitials(UserModel user) {
+    final first = user.firstName.trim();
+    final last = user.lastName.trim();
+    if (first.isNotEmpty && last.isNotEmpty) {
+      return '${first[0]}${last[0]}'.toUpperCase();
+    }
+    if (first.isNotEmpty) return first[0].toUpperCase();
+    if (last.isNotEmpty) return last[0].toUpperCase();
+    return 'U';
+  }
+
+  Future<void> _openAvatarPicker(
+    BuildContext pickerContext,
+    UserModel user,
+  ) async {
+    HapticService.light();
+    final result = await AvatarPickerDialog.show(
+      pickerContext,
+      initials: _userInitials(user),
+      currentAvatarUrl: user.avatarUrl,
+      onUploadFile: (file) async {
+        final url = await ref.read(authProvider.notifier).uploadAvatarFile(file);
+        ref.invalidate(usersProvider);
+        return url;
+      },
+      onSelectPreset: (presetId) async {
+        final url = await ref
+            .read(authProvider.notifier)
+            .setAvatarPreset(presetId);
+        ref.invalidate(usersProvider);
+        return url;
+      },
+      onRemove: () async {
+        await ref.read(authProvider.notifier).removeAvatar();
+        ref.invalidate(usersProvider);
+      },
+    );
+    if (result != null && mounted) {
+      ref.invalidate(profileProvider);
+      ref.invalidate(usersProvider);
+    }
   }
 
   Widget _buildDesktopSidebar(UserModel user, bool isDark) {
@@ -671,17 +831,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
             child: Row(
               children: [
-                CircleAvatar(
+                UserAvatar(
+                  avatarUrl: user.avatarUrl,
+                  initials: _userInitials(user),
                   radius: 20,
                   backgroundColor: AppColors.primaryGreen,
-                  child: Text(
-                    user.firstName.isNotEmpty ? user.firstName[0].toUpperCase() : 'U',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
-                    ),
-                  ),
+                  textColor: Colors.white,
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -724,12 +879,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           const SizedBox(height: 12),
           _buildSidebarGroupLabel('ACCOUNT', isDark),
           _buildSidebarNavItem(
+            key: _tourProfileKey,
             icon: Icons.person_outline_rounded,
             title: 'Profile Details',
             category: SettingsCategory.profile,
             isDark: isDark,
           ),
           _buildSidebarActionTile(
+            key: _tourSecurityKey,
             icon: Icons.security_rounded,
             title: 'Account Security',
             onTap: () {
@@ -766,6 +923,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               isDark: isDark,
             ),
             _buildSidebarActionTile(
+              key: _tourAdminToolsKey,
               icon: Icons.folder_copy_outlined,
               title: 'Document Requirements',
               onTap: () => RequirementsModal.open(context),
@@ -788,6 +946,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ],
           _buildSidebarGroupLabel('PREFERENCES & SYSTEM', isDark),
           _buildSidebarNavItem(
+            key: widget.userRole == 'admin' ? null : _tourAdminToolsKey,
             icon: Icons.palette_outlined,
             title: 'Appearance & Feedback',
             category: SettingsCategory.appearance,
@@ -827,6 +986,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Widget _buildSidebarNavItem({
+    Key? key,
     required IconData icon,
     required String title,
     required SettingsCategory category,
@@ -835,6 +995,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }) {
     final isSelected = _selectedCategory == category;
     return Material(
+      key: key,
       color: Colors.transparent,
       child: InkWell(
         borderRadius: BorderRadius.circular(10),
@@ -895,6 +1056,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Widget _buildSidebarActionTile({
+    Key? key,
     required IconData icon,
     required String title,
     String? subtitle,
@@ -902,6 +1064,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     required bool isDark,
   }) {
     return Material(
+      key: key,
       color: Colors.transparent,
       child: InkWell(
         borderRadius: BorderRadius.circular(10),
@@ -972,12 +1135,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Widget _buildActiveDetail(UserModel user, bool isDark) {
+    final helpButton = GuidedTourHelpButton(
+      onPressed: () => _startSettingsTour(),
+      tooltip: 'Settings Guide',
+    );
     switch (_selectedCategory) {
       case SettingsCategory.profile:
         return _buildSectionCard(
           title: 'Profile Details',
           subtitle: 'Manage your personal details, credentials, and contact info.',
           icon: Icons.person_outline_rounded,
+          headerTrailing: helpButton,
           child: _buildProfileSection(user, isDark),
         );
       case SettingsCategory.autoEnroll:
@@ -985,6 +1153,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           title: 'Student Enrollment Auto-Update',
           subtitle: 'Configure automated grade-level advancement from School Forms.',
           icon: Icons.autorenew_rounded,
+          headerTrailing: helpButton,
           child: _buildAutoEnrollSection(isDark),
         );
       case SettingsCategory.reminders:
@@ -992,6 +1161,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           title: 'Remind Teachers',
           subtitle: 'Automated email dispatch for grading deadlines and missing documents.',
           icon: Icons.mark_email_read_outlined,
+          headerTrailing: helpButton,
           child: _buildTeacherRemindersSection(isDark),
         );
       case SettingsCategory.uploadQueue:
@@ -999,6 +1169,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           title: 'Batch Upload & Queue Limit',
           subtitle: 'Configure max queued documents and worker concurrency for DepEd hardware.',
           icon: Icons.queue_outlined,
+          headerTrailing: helpButton,
           child: _buildUploadQueueSection(isDark),
         );
       case SettingsCategory.appearance:
@@ -1006,6 +1177,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           title: 'Appearance & Feedback',
           subtitle: 'Personalize themes, haptic feedback, and audio effects.',
           icon: Icons.palette_outlined,
+          headerTrailing: helpButton,
           child: _buildAppearanceSection(isDark),
         );
       case SettingsCategory.about:
@@ -1013,6 +1185,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           title: 'About, Support & System Information',
           subtitle: 'App version, diagnostics, documentation, and local storage cache.',
           icon: Icons.info_outline_rounded,
+          headerTrailing: helpButton,
           child: _buildAboutSection(isDark),
         );
     }
@@ -1024,12 +1197,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildMobileProfileCard(user, isDark),
+          Row(
+            children: [
+              _buildSidebarGroupLabel('ACCOUNT', isDark),
+              const Spacer(),
+              GuidedTourHelpButton(
+                onPressed: () => _startSettingsTour(),
+                tooltip: 'Settings Guide',
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          _buildMobileProfileCard(user, isDark, key: _tourProfileKey),
           const SizedBox(height: 20),
           _buildSidebarGroupLabel('ACCOUNT SECURITY', isDark),
           const SizedBox(height: 6),
           _buildMobileGroupedCard([
             _buildMobileTile(
+              key: _tourSecurityKey,
               icon: Icons.security_rounded,
               title: 'Account Security',
               subtitle: '2FA, session timeouts & password security',
@@ -1052,6 +1237,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             const SizedBox(height: 6),
             _buildMobileGroupedCard([
               _buildMobileTile(
+                key: _tourAdminToolsKey,
                 icon: Icons.folder_copy_outlined,
                 title: 'Document Requirements',
                 subtitle: 'Configure JHS & SHS requirements',
@@ -1108,6 +1294,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           const SizedBox(height: 6),
           _buildMobileGroupedCard([
             _buildMobileTile(
+              key: widget.userRole == 'admin' ? null : _tourAdminToolsKey,
               icon: Icons.palette_outlined,
               title: 'Appearance & Feedback',
               subtitle: 'Themes, sound effects & haptics',
@@ -1148,8 +1335,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  Widget _buildMobileProfileCard(UserModel user, bool isDark) {
+  Widget _buildMobileProfileCard(UserModel user, bool isDark, {Key? key}) {
     return Material(
+      key: key,
       color: Colors.transparent,
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
@@ -1174,17 +1362,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
           child: Row(
             children: [
-              CircleAvatar(
+              UserAvatar(
+                avatarUrl: user.avatarUrl,
+                initials: _userInitials(user),
                 radius: 26,
                 backgroundColor: AppColors.primaryGreen,
-                child: Text(
-                  user.firstName.isNotEmpty ? user.firstName[0].toUpperCase() : 'U',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 20,
-                  ),
-                ),
+                textColor: Colors.white,
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -1265,6 +1448,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Widget _buildMobileTile({
+    Key? key,
     required IconData icon,
     required String title,
     required String subtitle,
@@ -1273,6 +1457,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     Widget? trailing,
   }) {
     return Material(
+      key: key,
       color: Colors.transparent,
       child: InkWell(
         onTap: () {
@@ -1474,6 +1659,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     required String subtitle,
     required IconData icon,
     required Widget child,
+    Widget? headerTrailing,
   }) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
@@ -1536,6 +1722,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ],
                 ),
               ),
+              if (headerTrailing != null) ...[
+                const SizedBox(width: 8),
+                headerTrailing,
+              ],
             ],
           ),
           const SizedBox(height: 18),
@@ -1551,49 +1741,92 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     return Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Row(
-                              children: [
-                                const CircleAvatar(
-                                  radius: 24,
-                                  backgroundColor: AppColors.primaryGreen,
-                                  child: Icon(
-                                    Icons.person,
-                                    size: 24,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                                const SizedBox(width: AppSizes.p16),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        '${user.firstName} ${user.lastName}',
-                                        style: const TextStyle(
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.bold,
+                            Consumer(
+                              builder: (context, ref, _) {
+                                final liveUser =
+                                    ref.watch(authProvider).valueOrNull ??
+                                    ref.watch(profileProvider).valueOrNull ??
+                                    user;
+                                return Row(
+                                  children: [
+                                    UserAvatar(
+                                      avatarUrl: liveUser.avatarUrl,
+                                      initials: _userInitials(liveUser),
+                                      radius: 28,
+                                      backgroundColor: AppColors.primaryGreen,
+                                      textColor: Colors.white,
+                                      showEditBadge: true,
+                                      onTap: () =>
+                                          _openAvatarPicker(context, liveUser),
+                                    ),
+                                    const SizedBox(width: AppSizes.p16),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            '${liveUser.firstName} ${liveUser.lastName}',
+                                            style: const TextStyle(
+                                              fontSize: 16,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            'Role: ${liveUser.role.toUpperCase().replaceAll('_', ' ')}',
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              color:
+                                                  Theme.of(context).brightness ==
+                                                      Brightness.dark
+                                                  ? AppColors.darkTextSecondary
+                                                  : Colors.grey,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 4),
+                                          TextButton.icon(
+                                            onPressed: () => _openAvatarPicker(
+                                              context,
+                                              liveUser,
+                                            ),
+                                            icon: const Icon(
+                                              Icons.photo_camera_outlined,
+                                              size: 15,
+                                            ),
+                                            label: const Text('Change Photo'),
+                                            style: TextButton.styleFrom(
+                                              foregroundColor:
+                                                  AppColors.primaryGreen,
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 6,
+                                                    vertical: 2,
+                                                  ),
+                                              minimumSize: Size.zero,
+                                              tapTargetSize:
+                                                  MaterialTapTargetSize
+                                                      .shrinkWrap,
+                                              textStyle: const TextStyle(
+                                                fontSize: 12.5,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    if (_isProfileLoading)
+                                      const SizedBox(
+                                        width: 20,
+                                        height: 20,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
                                         ),
                                       ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        'Role: ${user.role.toUpperCase().replaceAll('_', ' ')}',
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          color: Theme.of(context).brightness == Brightness.dark
-                                              ? AppColors.darkTextSecondary
-                                              : Colors.grey,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                if (_isProfileLoading)
-                                  const SizedBox(
-                                    width: 20,
-                                    height: 20,
-                                    child: CircularProgressIndicator(strokeWidth: 2),
-                                  ),
-                              ],
+                                  ],
+                                );
+                              },
                             ),
                             const SizedBox(height: AppSizes.p20),
                             Form(
@@ -3035,6 +3268,26 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         backgroundColor: AppColors.primaryGreen,
                         foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () {
+                        final nav = Navigator.of(context);
+                        if (nav.canPop()) {
+                          nav.popUntil((route) => route.isFirst);
+                        }
+                        ref.read(guidedTourTriggerProvider.notifier).state++;
+                      },
+                      icon: const Icon(Icons.explore_outlined, size: 15),
+                      label: const Text('Guided Tour'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: isDark ? AppColors.darkTextPrimary : Colors.black87,
+                        side: BorderSide(
+                          color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                         textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                       ),

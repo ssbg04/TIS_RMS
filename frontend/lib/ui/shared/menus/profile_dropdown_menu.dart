@@ -6,6 +6,7 @@ import '../dialogs/logout_dialog.dart';
 import '../../providers/navigation_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../screens/documentation/documentation_screen.dart';
+import '../widgets/user_avatar.dart';
 
 class ProfileDropdownMenu extends ConsumerStatefulWidget {
   final UserModel? user;
@@ -39,6 +40,11 @@ class _ProfileDropdownMenuState extends ConsumerState<ProfileDropdownMenu> {
     final dispName = currentUser != null
         ? '${currentUser.firstName} ${currentUser.lastName}'
         : fullName;
+    final dispInitials = currentUser != null &&
+            currentUser.firstName.isNotEmpty &&
+            currentUser.lastName.isNotEmpty
+        ? '${currentUser.firstName[0]}${currentUser.lastName[0]}'.toUpperCase()
+        : initials;
     final dispRole = currentUser?.role.toUpperCase() ?? role;
     final dispEmail = currentUser?.email ?? email;
     final dispPhone = currentUser?.phone ?? phone;
@@ -83,22 +89,43 @@ class _ProfileDropdownMenuState extends ConsumerState<ProfileDropdownMenu> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    dispName,
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
-                      color: Theme.of(context).colorScheme.onSurface,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    dispRole,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: AppColors.primaryGreen,
-                      fontWeight: FontWeight.w600,
-                    ),
+                  Row(
+                    children: [
+                      UserAvatar(
+                        avatarUrl: currentUser?.avatarUrl,
+                        initials: dispInitials,
+                        radius: 20,
+                        backgroundColor: AppColors.primaryGreen,
+                        textColor: Colors.white,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              dispName,
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 15,
+                                color: Theme.of(context).colorScheme.onSurface,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              dispRole,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: AppColors.primaryGreen,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
 
                   const SizedBox(height: 16),
@@ -275,21 +302,13 @@ class _ProfileDropdownMenuState extends ConsumerState<ProfileDropdownMenu> {
     final String email = user?.email ?? 'admin@tis-rms.edu.ph';
     final String phone = user?.phone ?? '+63 900 000 0000';
 
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        onTap: () => _showMenu(context, initials, fullName, role, email, phone),
-        child: CircleAvatar(
-          backgroundColor: AppColors.primaryGreen,
-          child: Text(
-            initials,
-            style: const TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ),
-      ),
+    return UserAvatar(
+      avatarUrl: user?.avatarUrl,
+      initials: initials,
+      radius: 20,
+      backgroundColor: AppColors.primaryGreen,
+      textColor: Colors.white,
+      onTap: () => _showMenu(context, initials, fullName, role, email, phone),
     );
   }
 }
