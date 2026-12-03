@@ -273,9 +273,7 @@ jobs:
           echo "Found app: $APP_PATH"
           mkdir -p ../installers
           ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "../installers/TIS_RMS_macOS_${TAG}.zip"
-          cp "../installers/TIS_RMS_macOS_${TAG}.zip" "../installers/TIS_RMS_macOS.zip"
           hdiutil create -volname "TIS RMS" -srcfolder "$APP_PATH" -ov -format UDZO "../installers/TIS_RMS_macOS_${TAG}.dmg"
-          cp "../installers/TIS_RMS_macOS_${TAG}.dmg" "../installers/TIS_RMS_macOS.dmg"
 
       - name: Upload macOS Artifacts
         uses: actions/upload-artifact@v4
@@ -411,7 +409,6 @@ jobs:
           mkdir -p ../installers
           OUT_DIR="$(cd ../installers && pwd)"
           (cd build/ios_artifacts && zip -r "${OUT_DIR}/TIS_RMS_iOS_unsigned_${TAG}.ipa" Payload)
-          cp "${OUT_DIR}/TIS_RMS_iOS_unsigned_${TAG}.ipa" "${OUT_DIR}/TIS_RMS_iOS_unsigned.ipa"
 
       - name: Build & Package iOS Simulator (for Appetize.io)
         working-directory: frontend
@@ -426,7 +423,6 @@ jobs:
           mkdir -p ../installers
           OUT_DIR="$(cd ../installers && pwd)"
           (cd build/ios/iphonesimulator && zip -r "${OUT_DIR}/TIS_RMS_iOS_simulator_${TAG}.zip" Runner.app)
-          cp "${OUT_DIR}/TIS_RMS_iOS_simulator_${TAG}.zip" "${OUT_DIR}/TIS_RMS_iOS_simulator.zip"
 
       - name: Upload iOS Artifacts
         uses: actions/upload-artifact@v4
