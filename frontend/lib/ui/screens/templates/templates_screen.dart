@@ -18,6 +18,7 @@ import '../../shared/dialogs/warning_dialog.dart';
 import '../../shared/inputs/app_text_field.dart';
 import '../../shared/widgets/app_button_loader.dart';
 import '../../shared/widgets/app_error_state.dart';
+import '../../shared/widgets/app_guided_tour.dart';
 import '../../shared/widgets/adaptive_side_sheet.dart';
 
 class TemplatesModal extends ConsumerStatefulWidget {
@@ -40,6 +41,9 @@ class _TemplatesModalState extends ConsumerState<TemplatesModal> {
   String _searchQuery = '';
   int _selectedFilterIndex = 0; // 0: All, 1: Active, 2: Inactive, 3: JHS, 4: SHS
   final Set<int> _downloadingIds = {};
+  final GlobalKey _tourNewTemplateKey = GlobalKey();
+  final GlobalKey _tourSearchFilterKey = GlobalKey();
+  final GlobalKey _tourListKey = GlobalKey();
 
   bool get _isAdmin {
     final currentUser = ref.watch(authProvider).asData?.value;
@@ -47,7 +51,67 @@ class _TemplatesModalState extends ConsumerState<TemplatesModal> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await Future<void>.delayed(const Duration(milliseconds: 700));
+      if (!mounted || GuidedTourService.isRunning) return;
+      final user = ref.read(authProvider).asData?.value;
+      if (user == null) return;
+      final shouldStart = await GuidedTourService.shouldAutoStart(
+        user.id,
+        scope: 'templates',
+      );
+      if (!mounted || !shouldStart || GuidedTourService.isRunning) return;
+      _startTemplatesTour(markUserId: user.id);
+    });
+  }
+
+  void _startTemplatesTour({int? markUserId}) {
+    final currentUser = ref.read(authProvider).asData?.value;
+    final isAdmin =
+        currentUser?.role == 'admin' || currentUser?.role == 'superadmin';
+
+    final steps = <TourStep>[
+      if (isAdmin && _tourNewTemplateKey.currentContext != null)
+        TourStep(
+          id: 'templates_new',
+          title: 'Upload Official Templates',
+          description:
+              'Click New Template to upload blank .xlsx, .docx, or .pdf forms and link each to a Document Requirement.',
+          icon: Icons.upload_file_rounded,
+          targetKey: _tourNewTemplateKey,
+        ),
+      TourStep(
+        id: 'templates_search_filter',
+        title: 'Search & Level Filters',
+        description:
+            'Search templates or filter by Active, Inactive, JHS Only, or SHS Only.',
+        icon: Icons.filter_list_rounded,
+        targetKey: _tourSearchFilterKey,
+      ),
+      TourStep(
+        id: 'templates_list',
+        title: 'Download & Version History',
+        description:
+            'Download the latest official form, inspect previous versions, or edit/replace template files.',
+        icon: Icons.file_download_outlined,
+        targetKey: _tourListKey,
+      ),
+    ];
+
+    GuidedTourService.start(
+      context,
+      steps: steps,
+      onComplete: markUserId != null
+          ? () => GuidedTourService.markCompleted(markUserId, scope: 'templates')
+          : null,
+    );
+  }
+
+  @override
   void dispose() {
+    GuidedTourService.dismiss();
     _searchDebounce?.cancel();
     _searchCtrl.dispose();
     _searchFocusNode.dispose();
@@ -234,6 +298,11 @@ class _TemplatesModalState extends ConsumerState<TemplatesModal> {
           ],
         ),
         actions: [
+          GuidedTourHelpButton(
+            onPressed: () => _startTemplatesTour(),
+            color: Colors.white,
+            tooltip: 'Templates Guide',
+          ),
           IconButton(
             icon: const Icon(Icons.refresh_rounded, color: Colors.white),
             tooltip: 'Refresh',
@@ -243,6 +312,7 @@ class _TemplatesModalState extends ConsumerState<TemplatesModal> {
             Padding(
               padding: const EdgeInsets.only(right: 12),
               child: ElevatedButton.icon(
+                key: _tourNewTemplateKey,
                 onPressed: () => _showCreateOrEditModal(),
                 icon: const Icon(Icons.add, size: 16),
                 label: const Text('New Template'),
@@ -286,6 +356,7 @@ class _TemplatesModalState extends ConsumerState<TemplatesModal> {
                         // Templates List / 2-Column Responsive Grid
                         Expanded(
                           child: RefreshIndicator(
+                            key: _tourListKey,
                             color: AppColors.primaryGreen,
                             onRefresh: () =>
                                 ref.refresh(templatesListProvider.future),
@@ -342,6 +413,7 @@ class _TemplatesModalState extends ConsumerState<TemplatesModal> {
       ),
       floatingActionButton: (!isWide && _isAdmin)
           ? FloatingActionButton.extended(
+              key: _tourNewTemplateKey,
               backgroundColor: AppColors.primaryGreen,
               foregroundColor: Colors.white,
               elevation: 3,
@@ -451,6 +523,7 @@ class _TemplatesModalState extends ConsumerState<TemplatesModal> {
     ];
 
     return Container(
+      key: _tourSearchFilterKey,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       decoration: BoxDecoration(
         color: isDark ? AppColors.darkSurfaceCard : Colors.white,

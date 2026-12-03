@@ -16,6 +16,8 @@ import '../../providers/users_provider.dart';
 import '../../providers/document_provider.dart';
 import '../../providers/navigation_provider.dart';
 import '../../providers/notification_provider.dart';
+import '../../providers/setup_provider.dart';
+import '../../providers/template_provider.dart';
 
 import '../../../domain/entities/dashboard_models.dart';
 import '../../../domain/entities/user_model.dart';
@@ -23,6 +25,7 @@ import '../../shared/menus/profile_dropdown_menu.dart';
 import '../../shared/inputs/app_search_bar.dart';
 import '../settings/requirements_settings_screen.dart';
 import '../settings/teacher_management_screen.dart';
+import '../templates/templates_screen.dart';
 import 'widgets/notification_dropdown.dart';
 import '../../shared/modals/view_activity_modal.dart';
 import 'widgets/dashboard_kpis.dart';
@@ -597,13 +600,243 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   Widget _buildSetupGuidanceBanner(BuildContext context) {
     final isMobile = MediaQuery.of(context).size.width < 600;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accentGreen = isDark
+        ? AppColors.primaryGreenLight
+        : AppColors.primaryGreen;
+
+    final sections = ref.watch(sectionsListProvider).valueOrNull ?? const [];
+    final reqSettings = ref.watch(requirementsSettingsProvider).valueOrNull;
+    final templates = ref.watch(templatesListProvider).valueOrNull ?? const [];
+
+    final hasSections = sections.isNotEmpty;
+    final hasAssignedAdviser = sections.any((s) => s.teacherId != null);
+    final hasRequirements =
+        reqSettings != null &&
+        (reqSettings.jhs.length + reqSettings.shs.length) > 0;
+    final hasTemplates = templates.isNotEmpty;
+
+    final completedCount = [
+      hasSections,
+      hasAssignedAdviser,
+      hasRequirements,
+      hasTemplates,
+    ].where((done) => done).length;
+
+    final steps = [
+      (
+        stepNumber: 1,
+        title: 'Academic Years & Sections',
+        subtitle: 'Set up school years, grade levels, and class sections',
+        isDone: hasSections,
+        onTap: () => TeacherManagementModal.open(context, initialTabIndex: 0),
+      ),
+      (
+        stepNumber: 2,
+        title: 'Assign Teacher Advisers',
+        subtitle: 'Link advisers to their respective class sections',
+        isDone: hasAssignedAdviser,
+        onTap: () => TeacherManagementModal.open(context, initialTabIndex: 1),
+      ),
+      (
+        stepNumber: 3,
+        title: 'Document Requirements',
+        subtitle: 'Configure JHS and SHS required student records',
+        isDone: hasRequirements,
+        onTap: () => RequirementsModal.open(context),
+      ),
+      (
+        stepNumber: 4,
+        title: 'Document Templates (Optional)',
+        subtitle: 'Upload reusable templates for certificates and forms',
+        isDone: hasTemplates,
+        onTap: () => TemplatesModal.open(context),
+      ),
+    ];
+
+    final progressPill = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: completedCount == 4
+            ? accentGreen.withValues(alpha: isDark ? 0.2 : 0.12)
+            : (isDark
+                ? AppColors.darkSurface2
+                : AppColors.primaryGreen.withValues(alpha: 0.08)),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: completedCount == 4
+              ? accentGreen.withValues(alpha: 0.5)
+              : (isDark
+                  ? AppColors.darkBorder
+                  : AppColors.primaryGreen.withValues(alpha: 0.25)),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            completedCount == 4
+                ? Icons.check_circle_rounded
+                : Icons.checklist_rounded,
+            size: 13,
+            color: accentGreen,
+          ),
+          const SizedBox(width: 5),
+          Text(
+            '$completedCount / 4 completed',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: accentGreen,
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final headerActions = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          onPressed: () =>
+              setState(() => _setupBannerMinimized = !_setupBannerMinimized),
+          tooltip: _setupBannerMinimized ? 'Expand' : 'Collapse',
+          icon: Icon(
+            _setupBannerMinimized
+                ? Icons.keyboard_arrow_down
+                : Icons.keyboard_arrow_up,
+            size: 18,
+            color: Theme.of(
+              context,
+            ).colorScheme.onSurface.withValues(alpha: 0.45),
+          ),
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(),
+        ),
+        SizedBox(width: isMobile ? 8 : 10),
+        IconButton(
+          onPressed: _dismissSetupBanner,
+          tooltip: 'Dismiss',
+          icon: Icon(
+            Icons.close_rounded,
+            size: 18,
+            color: Theme.of(
+              context,
+            ).colorScheme.onSurface.withValues(alpha: 0.45),
+          ),
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(),
+        ),
+      ],
+    );
+
+    Widget buildChecklistItems() {
+      if (isMobile) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (int i = 0; i < steps.length; i++) ...[
+              _setupChecklistTile(
+                context,
+                stepNumber: steps[i].stepNumber,
+                title: steps[i].title,
+                subtitle: steps[i].subtitle,
+                isDone: steps[i].isDone,
+                onTap: steps[i].onTap,
+              ),
+              if (i < steps.length - 1) const SizedBox(height: 8),
+            ],
+          ],
+        );
+      }
+
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth >= 620) {
+            return Column(
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: _setupChecklistTile(
+                        context,
+                        stepNumber: steps[0].stepNumber,
+                        title: steps[0].title,
+                        subtitle: steps[0].subtitle,
+                        isDone: steps[0].isDone,
+                        onTap: steps[0].onTap,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _setupChecklistTile(
+                        context,
+                        stepNumber: steps[1].stepNumber,
+                        title: steps[1].title,
+                        subtitle: steps[1].subtitle,
+                        isDone: steps[1].isDone,
+                        onTap: steps[1].onTap,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: _setupChecklistTile(
+                        context,
+                        stepNumber: steps[2].stepNumber,
+                        title: steps[2].title,
+                        subtitle: steps[2].subtitle,
+                        isDone: steps[2].isDone,
+                        onTap: steps[2].onTap,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _setupChecklistTile(
+                        context,
+                        stepNumber: steps[3].stepNumber,
+                        title: steps[3].title,
+                        subtitle: steps[3].subtitle,
+                        isDone: steps[3].isDone,
+                        onTap: steps[3].onTap,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            );
+          }
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (int i = 0; i < steps.length; i++) ...[
+                _setupChecklistTile(
+                  context,
+                  stepNumber: steps[i].stepNumber,
+                  title: steps[i].title,
+                  subtitle: steps[i].subtitle,
+                  isDone: steps[i].isDone,
+                  onTap: steps[i].onTap,
+                ),
+                if (i < steps.length - 1) const SizedBox(height: 8),
+              ],
+            ],
+          );
+        },
+      );
+    }
 
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
+            color: Colors.black.withValues(alpha: isDark ? 0.18 : 0.05),
             blurRadius: 8,
             offset: const Offset(0, 3),
           ),
@@ -622,252 +855,196 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               width: 1.0,
             ),
           ),
-          child: isMobile
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: accentGreen.withValues(alpha: isDark ? 0.15 : 0.1),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      Icons.settings_suggest_rounded,
+                      color: accentGreen,
+                      size: 20,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(
-                          Icons.settings_suggest_rounded,
-                          color: AppColors.primaryGreen,
-                          size: 22,
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Setup Required',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 15,
-                                  color: Theme.of(context).colorScheme.onSurface,
-                                ),
-                              ),
-                              if (!_setupBannerMinimized) ...[
-                                const SizedBox(height: 4),
-                                Text(
-                                  'Before using the system, please configure the following sections to get started:',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                        IconButton(
-                          onPressed: () => setState(
-                            () =>
-                                _setupBannerMinimized = !_setupBannerMinimized,
-                          ),
-                          tooltip: _setupBannerMinimized ? 'Expand' : 'Collapse',
-                          icon: Icon(
-                            _setupBannerMinimized
-                                ? Icons.keyboard_arrow_down
-                                : Icons.keyboard_arrow_up,
-                            size: 18,
-                            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38),
-                          ),
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(),
-                        ),
-                        const SizedBox(width: 8),
-                        IconButton(
-                          onPressed: _dismissSetupBanner,
-                          tooltip: 'Dismiss',
-                          icon: Icon(
-                            Icons.close_rounded,
-                            size: 18,
-                            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.45),
-                          ),
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(),
-                        ),
-                      ],
-                    ),
-                    if (!_setupBannerMinimized) ...[
-                      const SizedBox(height: 16),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _setupNavButton(
-                            context,
-                            icon: Icons.school_outlined,
-                            label: 'Academic & Class Management',
-                            isMobile: true,
-                            onTap: () => TeacherManagementModal.open(context),
-                          ),
-                          const SizedBox(height: 10),
-                          _setupNavButton(
-                            context,
-                            icon: Icons.folder_open_outlined,
-                            label: 'Document Requirements',
-                            isMobile: true,
-                            onTap: () => RequirementsModal.open(context),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ],
-                )
-              : Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Icon(
-                      Icons.settings_suggest_rounded,
-                      color: AppColors.primaryGreen,
-                      size: 22,
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Setup Required',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 15,
-                              color: Theme.of(context).colorScheme.onSurface,
-                            ),
-                          ),
-                          if (!_setupBannerMinimized) ...[
-                            const SizedBox(height: 4),
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
                             Text(
-                              'Before using the system, please configure the following sections to get started:',
+                              'Admin Setup Checklist',
                               style: TextStyle(
-                                fontSize: 13,
-                                color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
+                                fontWeight: FontWeight.bold,
+                                fontSize: 15,
+                                color: isDark
+                                    ? AppColors.darkTextPrimary
+                                    : AppColors.textPrimary,
                               ),
                             ),
-                            const SizedBox(height: 12),
-                            Wrap(
-                              spacing: 10,
-                              runSpacing: 8,
-                              children: [
-                                _setupNavButton(
-                                  context,
-                                  icon: Icons.school_outlined,
-                                  label: 'Academic & Class Management',
-                                  onTap: () =>
-                                      TeacherManagementModal.open(context),
-                                ),
-                                _setupNavButton(
-                                  context,
-                                  icon: Icons.folder_open_outlined,
-                                  label: 'Document Requirements',
-                                  onTap: () => RequirementsModal.open(context),
-                                ),
-                              ],
-                            ),
+                            progressPill,
                           ],
+                        ),
+                        if (!_setupBannerMinimized) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            'Complete these steps to prepare the system before enrolling students:',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: isDark
+                                  ? AppColors.darkTextSecondary
+                                  : AppColors.textSecondary,
+                            ),
+                          ),
                         ],
-                      ),
-                    ),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          onPressed: () => setState(
-                            () =>
-                                _setupBannerMinimized = !_setupBannerMinimized,
-                          ),
-                          tooltip: _setupBannerMinimized ? 'Expand' : 'Collapse',
-                          icon: Icon(
-                            _setupBannerMinimized
-                                ? Icons.keyboard_arrow_down
-                                : Icons.keyboard_arrow_up,
-                            size: 18,
-                            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38),
-                          ),
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(),
-                        ),
-                        const SizedBox(width: 10),
-                        IconButton(
-                          onPressed: _dismissSetupBanner,
-                          tooltip: 'Dismiss',
-                          icon: Icon(
-                            Icons.close_rounded,
-                            size: 18,
-                            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.45),
-                          ),
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(),
-                        ),
                       ],
                     ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 8),
+                  headerActions,
+                ],
+              ),
+              if (!_setupBannerMinimized) ...[
+                const SizedBox(height: 14),
+                buildChecklistItems(),
+              ],
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _setupNavButton(
+  Widget _setupChecklistTile(
     BuildContext context, {
-    required IconData icon,
-    required String label,
+    required int stepNumber,
+    required String title,
+    required String subtitle,
+    required bool isDone,
     required VoidCallback onTap,
-    bool isMobile = false,
   }) {
-    return InkWell(
-      mouseCursor: SystemMouseCursors.click,
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: Theme.of(context).brightness == Brightness.dark ? AppColors.darkSurface2 : Colors.white,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: AppColors.primaryGreen.withValues(alpha: 0.4),
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accentGreen = isDark
+        ? AppColors.primaryGreenLight
+        : AppColors.primaryGreen;
+
+    final tileBg = isDone
+        ? (isDark
+            ? AppColors.primaryGreen.withValues(alpha: 0.14)
+            : AppColors.primaryGreen.withValues(alpha: 0.06))
+        : (isDark ? AppColors.darkSurface2 : Colors.white);
+
+    final borderColor = isDone
+        ? accentGreen.withValues(alpha: isDark ? 0.5 : 0.4)
+        : (isDark ? AppColors.darkBorder : AppColors.borderLight);
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        mouseCursor: SystemMouseCursors.click,
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        hoverColor: isDark
+            ? AppColors.hoverDark.withValues(alpha: 0.5)
+            : AppColors.hoverLight,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+          decoration: BoxDecoration(
+            color: tileBg,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: borderColor),
           ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.04),
-              blurRadius: 4,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Row(
-          mainAxisSize: isMobile ? MainAxisSize.max : MainAxisSize.min,
-          children: [
-            Icon(icon, size: 16, color: AppColors.primaryGreen),
-            const SizedBox(width: 6),
-            if (isMobile)
-              Expanded(
-                child: Text(
-                  label,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: AppColors.primaryGreen,
-                    fontWeight: FontWeight.w600,
-                  ),
+          child: Row(
+            children: [
+              Container(
+                width: 26,
+                height: 26,
+                decoration: BoxDecoration(
+                  color: isDone
+                      ? AppColors.primaryGreen
+                      : (isDark
+                          ? AppColors.darkSurfaceCard
+                          : AppColors.primaryGreen.withValues(alpha: 0.1)),
+                  shape: BoxShape.circle,
+                  border: isDone
+                      ? null
+                      : Border.all(
+                          color: accentGreen.withValues(alpha: 0.45),
+                        ),
                 ),
-              )
-            else
-              Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 13,
-                  color: AppColors.primaryGreen,
-                  fontWeight: FontWeight.w600,
+                alignment: Alignment.center,
+                child: isDone
+                    ? const Icon(
+                        Icons.check_rounded,
+                        size: 16,
+                        color: Colors.white,
+                      )
+                    : Text(
+                        '$stepNumber',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: accentGreen,
+                        ),
+                      ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: isDone
+                            ? accentGreen
+                            : (isDark
+                                ? AppColors.darkTextPrimary
+                                : AppColors.textPrimary),
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: isDark
+                            ? AppColors.darkTextMuted
+                            : AppColors.textMuted,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            const SizedBox(width: 4),
-            const Icon(
-              Icons.arrow_forward_ios,
-              size: 12,
-              color: AppColors.primaryGreen,
-            ),
-          ],
+              const SizedBox(width: 8),
+              Icon(
+                Icons.arrow_forward_ios_rounded,
+                size: 13,
+                color: isDone
+                    ? accentGreen
+                    : (isDark
+                        ? AppColors.darkTextMuted
+                        : AppColors.textMuted),
+              ),
+            ],
+          ),
         ),
       ),
     );

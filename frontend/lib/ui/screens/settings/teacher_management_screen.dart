@@ -56,8 +56,10 @@ class _TeacherManagementModalState extends ConsumerState<TeacherManagementModal>
   bool _unassignedOnly = false;
 
   // Interactive mini-tour target keys
+  final GlobalKey _tourManageYearsKey = GlobalKey();
+  final GlobalKey _tourAddSectionKey = GlobalKey();
   final GlobalKey _tourUnassignedKpiKey = GlobalKey();
-  final GlobalKey _tourStructureTabKey = GlobalKey();
+  final GlobalKey _tourSectionGridKey = GlobalKey();
   final GlobalKey _tourAdvisersTabKey = GlobalKey();
   final GlobalKey _tourGraduationTabKey = GlobalKey();
 
@@ -68,34 +70,53 @@ class _TeacherManagementModalState extends ConsumerState<TeacherManagementModal>
     if (!mounted) return;
     final steps = <TourStep>[
       TourStep(
-        id: 'academic_unassigned_kpi',
-        title: 'Clickable Unassigned Filter',
+        id: 'academic_manage_years',
+        title: '1. Academic Years',
         description:
-            'Tap the orange Unassigned KPI card anytime to jump straight to sections missing an adviser.',
-        icon: Icons.warning_amber_rounded,
-        targetKey: _tourUnassignedKpiKey,
+            'Select or manage school years (2019–Present are pre-filled; activate the current year here).',
+        icon: Icons.date_range_outlined,
+        targetKey: _tourManageYearsKey,
+        onBeforeStep: () => _tabController.animateTo(0),
       ),
       TourStep(
-        id: 'academic_structure_tab',
-        title: 'Academic Structure',
+        id: 'academic_add_section',
+        title: '2. Add Sections or Bulk Import',
         description:
-            'Manage academic years, add sections, bulk import via CSV, and filter by grade level.',
-        icon: Icons.account_tree_outlined,
-        targetKey: _tourStructureTabKey,
+            'Create sections one by one or paste/upload a CSV to set up all grade levels at once.',
+        icon: Icons.add_box_outlined,
+        targetKey: _tourAddSectionKey,
+        onBeforeStep: () => _tabController.animateTo(0),
+      ),
+      TourStep(
+        id: 'academic_unassigned_kpi',
+        title: '3. Track Unassigned Sections',
+        description:
+            'Tap the orange Unassigned KPI card anytime to filter directly to sections without an adviser.',
+        icon: Icons.warning_amber_rounded,
+        targetKey: _tourUnassignedKpiKey,
+        onBeforeStep: () => _tabController.animateTo(0),
+      ),
+      TourStep(
+        id: 'academic_section_grid',
+        title: '4. Quick-Assign Adviser on Card',
+        description:
+            'Click the adviser badge on any section card to assign or change its teacher in one tap.',
+        icon: Icons.how_to_reg_outlined,
+        targetKey: _tourSectionGridKey,
         onBeforeStep: () => _tabController.animateTo(0),
       ),
       TourStep(
         id: 'academic_advisers_tab',
-        title: 'Teacher Advisers',
+        title: '5. Teacher Advisers',
         description:
-            'Assign multiple sections to teachers and toggle between Current Year Only and All Years.',
+            'Click Sections on any teacher card to assign multiple sections and toggle Current Year Only vs All Years.',
         icon: Icons.badge_outlined,
         targetKey: _tourAdvisersTabKey,
         onBeforeStep: () => _tabController.animateTo(1),
       ),
       TourStep(
         id: 'academic_graduation_tab',
-        title: 'Graduation & Archiving',
+        title: '6. Graduation & Archiving',
         description:
             'Promote or graduate Grade 10 & Grade 12 classes and archive end-of-year records.',
         icon: Icons.school_outlined,
@@ -220,6 +241,9 @@ class _TeacherManagementModalState extends ConsumerState<TeacherManagementModal>
                 unassignedOnly: _unassignedOnly,
                 onToggleUnassignedOnly: () =>
                     setState(() => _unassignedOnly = !_unassignedOnly),
+                tourManageYearsKey: _tourManageYearsKey,
+                tourAddSectionKey: _tourAddSectionKey,
+                tourSectionGridKey: _tourSectionGridKey,
               ),
               const _TeacherAdvisersTab(),
               SingleChildScrollView(
@@ -652,7 +676,6 @@ class _TeacherManagementModalState extends ConsumerState<TeacherManagementModal>
           ),
           tabs: [
             Tab(
-              key: _tourStructureTabKey,
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Row(
@@ -1980,10 +2003,16 @@ class AcademicYearsOverviewModal extends ConsumerWidget {
 class _AcademicStructureTab extends ConsumerStatefulWidget {
   final bool unassignedOnly;
   final VoidCallback onToggleUnassignedOnly;
+  final GlobalKey tourManageYearsKey;
+  final GlobalKey tourAddSectionKey;
+  final GlobalKey tourSectionGridKey;
 
   const _AcademicStructureTab({
     required this.unassignedOnly,
     required this.onToggleUnassignedOnly,
+    required this.tourManageYearsKey,
+    required this.tourAddSectionKey,
+    required this.tourSectionGridKey,
   });
 
   @override
@@ -2241,107 +2270,118 @@ class _AcademicStructureTabState extends ConsumerState<_AcademicStructureTab>
                       children: [
                         Row(
                           children: [
-                            Expanded(child: yearDropdown),
-                            const SizedBox(width: 6),
-                            SizedBox(
-                              height: 40,
-                              width: 40,
-                              child: PopupMenuButton<String>(
-                                tooltip: 'More actions',
-                                padding: EdgeInsets.zero,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                onSelected: (action) {
-                                  if (action == 'years') {
-                                    AcademicYearsOverviewModal.show(context);
-                                  } else if (action == 'import') {
-                                    BulkAcademicImportModal.show(context);
-                                  }
-                                },
-                                itemBuilder: (_) => const [
-                                  PopupMenuItem(
-                                    value: 'years',
-                                    child: Row(
-                                      children: [
-                                        Icon(
-                                          Icons.date_range,
-                                          size: 18,
-                                          color: AppColors.primaryGreen,
-                                        ),
-                                        SizedBox(width: 10),
-                                        Text('Manage Academic Years'),
-                                      ],
-                                    ),
-                                  ),
-                                  PopupMenuItem(
-                                    value: 'import',
-                                    child: Row(
-                                      children: [
-                                        Icon(
-                                          Icons.upload_file,
-                                          size: 18,
-                                          color: AppColors.primaryGreen,
-                                        ),
-                                        SizedBox(width: 10),
-                                        Text('Bulk Import CSV'),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                                child: Container(
-                                  decoration: BoxDecoration(
-                                    color: isDark
-                                        ? AppColors.darkSurface2
-                                        : const Color(0xFFF8FAFC),
-                                    borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(
-                                      color: isDark
-                                          ? AppColors.darkBorder
-                                          : const Color(0xFFCBD5E1),
-                                    ),
-                                  ),
-                                  child: Icon(
-                                    Icons.more_horiz_rounded,
-                                    size: 20,
-                                    color: isDark
-                                        ? AppColors.darkTextPrimary
-                                        : AppColors.textPrimary,
-                                  ),
-                                ),
+                            Expanded(
+                              child: KeyedSubtree(
+                                key: widget.tourManageYearsKey,
+                                child: yearDropdown,
                               ),
                             ),
                             const SizedBox(width: 6),
-                            SizedBox(
-                              height: 40,
-                              child: ElevatedButton.icon(
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: AppColors.primaryGreen,
-                                  foregroundColor: Colors.white,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                  ),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(10),
+                            Row(
+                              key: widget.tourAddSectionKey,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                SizedBox(
+                                  height: 40,
+                                  width: 40,
+                                  child: PopupMenuButton<String>(
+                                    tooltip: 'More actions',
+                                    padding: EdgeInsets.zero,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    onSelected: (action) {
+                                      if (action == 'years') {
+                                        AcademicYearsOverviewModal.show(context);
+                                      } else if (action == 'import') {
+                                        BulkAcademicImportModal.show(context);
+                                      }
+                                    },
+                                    itemBuilder: (_) => const [
+                                      PopupMenuItem(
+                                        value: 'years',
+                                        child: Row(
+                                          children: [
+                                            Icon(
+                                              Icons.date_range,
+                                              size: 18,
+                                              color: AppColors.primaryGreen,
+                                            ),
+                                            SizedBox(width: 10),
+                                            Text('Manage Academic Years'),
+                                          ],
+                                        ),
+                                      ),
+                                      PopupMenuItem(
+                                        value: 'import',
+                                        child: Row(
+                                          children: [
+                                            Icon(
+                                              Icons.upload_file,
+                                              size: 18,
+                                              color: AppColors.primaryGreen,
+                                            ),
+                                            SizedBox(width: 10),
+                                            Text('Bulk Import CSV'),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                    child: Container(
+                                      decoration: BoxDecoration(
+                                        color: isDark
+                                            ? AppColors.darkSurface2
+                                            : const Color(0xFFF8FAFC),
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(
+                                          color: isDark
+                                              ? AppColors.darkBorder
+                                              : const Color(0xFFCBD5E1),
+                                        ),
+                                      ),
+                                      child: Icon(
+                                        Icons.more_horiz_rounded,
+                                        size: 20,
+                                        color: isDark
+                                            ? AppColors.darkTextPrimary
+                                            : AppColors.textPrimary,
+                                      ),
+                                    ),
                                   ),
                                 ),
-                                onPressed: () => showDialog(
-                                  context: context,
-                                  builder: (_) => SectionFormModal(
-                                    defaultAcademicYearId: safeFilterYearId,
-                                    defaultGradeLevel: _filterGradeLevel,
+                                const SizedBox(width: 6),
+                                SizedBox(
+                                  height: 40,
+                                  child: ElevatedButton.icon(
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: AppColors.primaryGreen,
+                                      foregroundColor: Colors.white,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                    ),
+                                    onPressed: () => showDialog(
+                                      context: context,
+                                      builder: (_) => SectionFormModal(
+                                        defaultAcademicYearId: safeFilterYearId,
+                                        defaultGradeLevel: _filterGradeLevel,
+                                      ),
+                                    ),
+                                    icon: const Icon(Icons.add, size: 17),
+                                    label: const Text(
+                                      'Add',
+                                      maxLines: 1,
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
                                   ),
                                 ),
-                                icon: const Icon(Icons.add, size: 17),
-                                label: const Text(
-                                  'Add',
-                                  maxLines: 1,
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
+                              ],
                             ),
                           ],
                         ),
@@ -2456,6 +2496,7 @@ class _AcademicStructureTabState extends ConsumerState<_AcademicStructureTab>
                               isDark: isDark,
                             ),
                             SizedBox(
+                              key: widget.tourManageYearsKey,
                               height: 44,
                               child: OutlinedButton.icon(
                                 style: OutlinedButton.styleFrom(
@@ -2477,6 +2518,7 @@ class _AcademicStructureTabState extends ConsumerState<_AcademicStructureTab>
                           ],
                         ),
                         Wrap(
+                          key: widget.tourAddSectionKey,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           spacing: 10,
                           runSpacing: 8,
@@ -2575,7 +2617,9 @@ class _AcademicStructureTabState extends ConsumerState<_AcademicStructureTab>
 
             // Sections Grid
             Expanded(
-              child: sectionsAsync.when(
+              child: KeyedSubtree(
+                key: widget.tourSectionGridKey,
+                child: sectionsAsync.when(
                 data: (_) {
                   final filtered = _filterGradeLevel != null
                       ? baseFiltered
@@ -2699,6 +2743,7 @@ class _AcademicStructureTabState extends ConsumerState<_AcademicStructureTab>
                 },
                 loading: () => const Center(child: CircularProgressIndicator()),
                 error: (e, _) => Center(child: AppErrorState.fromError(error: e)),
+              ),
               ),
             ),
           ],

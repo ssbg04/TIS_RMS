@@ -9,6 +9,8 @@ import '../../shared/widgets/app_button_loader.dart';
 import '../../shared/dialogs/success_dialog.dart';
 import '../../shared/dialogs/error_dialog.dart';
 import '../../shared/widgets/app_error_state.dart';
+import '../../shared/widgets/app_guided_tour.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/document_provider.dart';
 import '../../../domain/entities/document_requirement_model.dart';
 import '../templates/templates_screen.dart';
@@ -44,6 +46,11 @@ class _RequirementsModalState extends ConsumerState<RequirementsModal>
   Timer? _searchDebounce;
   String _searchQuery = '';
 
+  final GlobalKey _tourLevelTabsKey = GlobalKey();
+  final GlobalKey _tourFiltersKey = GlobalKey();
+  final GlobalKey _tourAddReqKey = GlobalKey();
+  final GlobalKey _tourListKey = GlobalKey();
+
   @override
   void initState() {
     super.initState();
@@ -53,7 +60,66 @@ class _RequirementsModalState extends ConsumerState<RequirementsModal>
       if (mounted) {
         ref.invalidate(requirementsSettingsProvider);
       }
+      Future.delayed(const Duration(milliseconds: 700), () async {
+        if (!mounted || GuidedTourService.isRunning) return;
+        final user = ref.read(authProvider).valueOrNull;
+        if (user != null &&
+            await GuidedTourService.shouldAutoStart(
+              user.id,
+              scope: 'requirements',
+            ) &&
+            mounted &&
+            !GuidedTourService.isRunning) {
+          _startRequirementsTour(markUserId: user.id);
+        }
+      });
     });
+  }
+
+  void _startRequirementsTour({int? markUserId}) {
+    if (!mounted) return;
+    GuidedTourService.start(
+      context,
+      steps: [
+        TourStep(
+          id: 'req_level_tabs',
+          title: 'JHS & SHS Checklists',
+          description:
+              'Switch between Junior High School and Senior High School document requirements.',
+          icon: Icons.school_outlined,
+          targetKey: _tourLevelTabsKey,
+        ),
+        TourStep(
+          id: 'req_filters',
+          title: 'Search & Filter',
+          description:
+              'Search by name or filter Mandatory, Optional, and Inactive requirements with live counts.',
+          icon: Icons.filter_list_rounded,
+          targetKey: _tourFiltersKey,
+        ),
+        TourStep(
+          id: 'req_add',
+          title: 'Add Requirement & Templates',
+          description:
+              'Add custom school requirements (accepted formats, max files, due dates) or open Document Templates.',
+          icon: Icons.add_circle_outline_rounded,
+          targetKey: _tourAddReqKey,
+        ),
+        TourStep(
+          id: 'req_list',
+          title: 'Manage Requirements',
+          description:
+              'Toggle any requirement active/inactive without deleting student files, or edit/delete it from the card.',
+          icon: Icons.fact_check_outlined,
+          targetKey: _tourListKey,
+        ),
+      ],
+      onComplete: () {
+        if (markUserId != null) {
+          GuidedTourService.markCompleted(markUserId, scope: 'requirements');
+        }
+      },
+    );
   }
 
   void _handleTabChange() {
@@ -73,6 +139,7 @@ class _RequirementsModalState extends ConsumerState<RequirementsModal>
 
   @override
   void dispose() {
+    GuidedTourService.dismiss();
     _searchDebounce?.cancel();
     _tabController.removeListener(_handleTabChange);
     _tabController.dispose();
@@ -276,6 +343,7 @@ class _RequirementsModalState extends ConsumerState<RequirementsModal>
               ),
             ),
             child: Container(
+              key: _tourLevelTabsKey,
               height: 44,
               padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(
@@ -347,22 +415,25 @@ class _RequirementsModalState extends ConsumerState<RequirementsModal>
 
           // ── Focused Requirements List ──
           Expanded(
-            child: settingsAsync.when(
-              loading: () => const Center(
-                child: CircularProgressIndicator(color: AppColors.primaryGreen),
-              ),
-              error: (e, _) => Center(
-                child: AppErrorState.fromError(
-                  error: e,
-                  onRetry: () => ref.invalidate(requirementsSettingsProvider),
+            child: SizedBox.expand(
+              key: _tourListKey,
+              child: settingsAsync.when(
+                loading: () => const Center(
+                  child: CircularProgressIndicator(color: AppColors.primaryGreen),
                 ),
-              ),
-              data: (_) => TabBarView(
-                controller: _tabController,
-                children: [
-                  _buildRequirementsList(jhsList, isWide, isDark, 'JHS'),
-                  _buildRequirementsList(shsList, isWide, isDark, 'SHS'),
-                ],
+                error: (e, _) => Center(
+                  child: AppErrorState.fromError(
+                    error: e,
+                    onRetry: () => ref.invalidate(requirementsSettingsProvider),
+                  ),
+                ),
+                data: (_) => TabBarView(
+                  controller: _tabController,
+                  children: [
+                    _buildRequirementsList(jhsList, isWide, isDark, 'JHS'),
+                    _buildRequirementsList(shsList, isWide, isDark, 'SHS'),
+                  ],
+                ),
               ),
             ),
           ),
@@ -454,6 +525,11 @@ class _RequirementsModalState extends ConsumerState<RequirementsModal>
                 ],
               ),
               actions: [
+                GuidedTourHelpButton(
+                  onPressed: () => _startRequirementsTour(),
+                  color: Colors.white,
+                  tooltip: 'Requirements Guide',
+                ),
                 IconButton(
                   icon: const Icon(Icons.refresh_rounded, color: Colors.white),
                   tooltip: 'Refresh',
@@ -479,6 +555,7 @@ class _RequirementsModalState extends ConsumerState<RequirementsModal>
       ),
       floatingActionButton: (!isWide && !_multiSelectMode)
           ? FloatingActionButton(
+              key: _tourAddReqKey,
               backgroundColor: AppColors.primaryGreen,
               foregroundColor: Colors.white,
               elevation: 3,
@@ -556,6 +633,7 @@ class _RequirementsModalState extends ConsumerState<RequirementsModal>
     final inactiveCount = currentList.where((r) => !r.isEnabled).length;
 
     return Container(
+      key: _tourFiltersKey,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       color: isDark ? AppColors.darkSurfaceCard : Colors.white,
       child: Column(
@@ -644,59 +722,65 @@ class _RequirementsModalState extends ConsumerState<RequirementsModal>
 
               if (isWide) ...[
                 const SizedBox(width: 8),
-                // Templates button
-                OutlinedButton.icon(
-                  onPressed: () => TemplatesModal.open(context),
-                  icon: const Icon(Icons.file_present_rounded, size: 16),
-                  label: const Text('Templates'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
-                    side: BorderSide(
-                      color: isDark ? AppColors.darkBorder : const Color(0xFFCED4DA),
+                Row(
+                  key: _tourAddReqKey,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Templates button
+                    OutlinedButton.icon(
+                      onPressed: () => TemplatesModal.open(context),
+                      icon: const Icon(Icons.file_present_rounded, size: 16),
+                      label: const Text('Templates'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+                        side: BorderSide(
+                          color: isDark ? AppColors.darkBorder : const Color(0xFFCED4DA),
+                        ),
+                        minimumSize: const Size(0, 38),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      ),
                     ),
-                    minimumSize: const Size(0, 38),
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                // Select button
-                OutlinedButton.icon(
-                  onPressed: _toggleMultiSelect,
-                  icon: Icon(
-                    _multiSelectMode ? Icons.check_box : Icons.checklist_rounded,
-                    size: 16,
-                  ),
-                  label: Text(_multiSelectMode ? 'Cancel' : 'Select'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: _multiSelectMode
-                        ? AppColors.primaryGreen
-                        : (isDark ? AppColors.darkTextPrimary : AppColors.textPrimary),
-                    side: BorderSide(
-                      color: _multiSelectMode
-                          ? AppColors.primaryGreen
-                          : (isDark ? AppColors.darkBorder : const Color(0xFFCED4DA)),
+                    const SizedBox(width: 8),
+                    // Select button
+                    OutlinedButton.icon(
+                      onPressed: _toggleMultiSelect,
+                      icon: Icon(
+                        _multiSelectMode ? Icons.check_box : Icons.checklist_rounded,
+                        size: 16,
+                      ),
+                      label: Text(_multiSelectMode ? 'Cancel' : 'Select'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: _multiSelectMode
+                            ? AppColors.primaryGreen
+                            : (isDark ? AppColors.darkTextPrimary : AppColors.textPrimary),
+                        side: BorderSide(
+                          color: _multiSelectMode
+                              ? AppColors.primaryGreen
+                              : (isDark ? AppColors.darkBorder : const Color(0xFFCED4DA)),
+                        ),
+                        minimumSize: const Size(0, 38),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      ),
                     ),
-                    minimumSize: const Size(0, 38),
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  ),
-                ),
-                const SizedBox(width: 8),
+                    const SizedBox(width: 8),
 
-                // Add button
-                ElevatedButton.icon(
-                  onPressed: onAdd,
-                  icon: const Icon(Icons.add, size: 18),
-                  label: const Text('Add Requirement', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primaryGreen,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    minimumSize: const Size(0, 38),
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  ),
+                    // Add button
+                    ElevatedButton.icon(
+                      onPressed: onAdd,
+                      icon: const Icon(Icons.add, size: 18),
+                      label: const Text('Add Requirement', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primaryGreen,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        minimumSize: const Size(0, 38),
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ],
