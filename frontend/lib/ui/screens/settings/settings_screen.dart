@@ -2671,13 +2671,146 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
+  Widget _buildUpdateAvailableBanner(AppUpdateInfo updateInfo, bool isDark) {
+    final latestLabel = updateInfo.latestVersion.startsWith('v')
+        ? updateInfo.latestVersion
+        : 'v${updateInfo.latestVersion}';
+    final currentLabel = updateInfo.currentVersion.startsWith('v')
+        ? updateInfo.currentVersion
+        : 'v${updateInfo.currentVersion}';
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: AppColors.primaryGreen.withValues(alpha: isDark ? 0.14 : 0.08),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: AppColors.primaryGreen.withValues(alpha: isDark ? 0.4 : 0.3),
+        ),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final isCompact = constraints.maxWidth < 460;
+          final bannerInfo = Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: AppColors.primaryGreen.withValues(alpha: isDark ? 0.24 : 0.14),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(
+                  Icons.system_update_rounded,
+                  color: AppColors.primaryGreen,
+                  size: 18,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          'Update Available',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: AppColors.primaryGreen.withValues(alpha: isDark ? 0.25 : 0.15),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            latestLabel,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.primaryGreen,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'New release $latestLabel is ready to install (current: $currentLabel).',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          );
+
+          final updateButton = ElevatedButton.icon(
+            onPressed: () async {
+              await showUpdateAvailableDialog(
+                context,
+                updateInfo: updateInfo,
+              );
+              if (mounted) {
+                await _refreshInstallerCacheSize();
+              }
+            },
+            icon: const Icon(Icons.download_rounded, size: 15),
+            label: const Text('Update Now'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primaryGreen,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+          );
+
+          if (isCompact) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                bannerInfo,
+                const SizedBox(height: 10),
+                updateButton,
+              ],
+            );
+          }
+
+          return Row(
+            children: [
+              Expanded(child: bannerInfo),
+              const SizedBox(width: 12),
+              updateButton,
+            ],
+          );
+        },
+      ),
+    );
+  }
+
   Widget _buildAboutSection(bool isDark) {
     final sizeLabel = AppUpdateService.formatBytes(_installerCacheSizeBytes);
     final hasCache = _installerCacheSizeBytes > 0;
+    final hasUpdate = _updateInfo?.hasUpdate ?? false;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (hasUpdate && _updateInfo != null) ...[
+          _buildUpdateAvailableBanner(_updateInfo!, isDark),
+          const SizedBox(height: 16),
+        ],
         // ── 1. Application & System Info ──
         _buildFunctionalCard(
           isDark: isDark,
@@ -2895,6 +3028,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   final isCompact = btnConstraints.maxWidth < 460;
                   final actionButtons = <Widget>[
                     ElevatedButton.icon(
+                      onPressed: () => DocumentationScreen.open(context),
+                      icon: const Icon(Icons.menu_book_rounded, size: 15),
+                      label: const Text('User Guide & Docs'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primaryGreen,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      ),
+                    ),
+                    OutlinedButton.icon(
                       onPressed: () async {
                         final messenger = ScaffoldMessenger.of(context);
                         final uri = Uri.parse(
@@ -2918,10 +3063,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       },
                       icon: const Icon(Icons.email_outlined, size: 15),
                       label: const Text('Contact via Email'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primaryGreen,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: isDark ? AppColors.darkTextPrimary : Colors.black87,
+                        side: BorderSide(
+                          color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                         textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                       ),
@@ -2979,18 +3126,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                         ),
                       ),
-                    ElevatedButton.icon(
-                      onPressed: () => DocumentationScreen.open(context),
-                      icon: const Icon(Icons.menu_book_rounded, size: 15),
-                      label: const Text('User Guide & Docs'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primaryGreen,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                        textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                      ),
-                    ),
                   ];
 
                   if (isCompact) {

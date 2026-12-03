@@ -51,9 +51,21 @@ class _TeacherManagementModalState extends ConsumerState<TeacherManagementModal>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
   Timer? _pollingTimer;
+  bool _unassignedOnly = false;
 
   // Tab indices: 0=Academic Structure, 1=Teacher Advisers, 2=Graduation & Archiving
   static const int _tabCount = 3;
+
+  void _onUnassignedKpiTap() {
+    setState(() {
+      if (_tabController.index != 0) {
+        _tabController.animateTo(0);
+        _unassignedOnly = true;
+      } else {
+        _unassignedOnly = !_unassignedOnly;
+      }
+    });
+  }
 
   @override
   void initState() {
@@ -127,7 +139,11 @@ class _TeacherManagementModalState extends ConsumerState<TeacherManagementModal>
           child: TabBarView(
             controller: _tabController,
             children: [
-              const _AcademicStructureTab(),
+              _AcademicStructureTab(
+                unassignedOnly: _unassignedOnly,
+                onToggleUnassignedOnly: () =>
+                    setState(() => _unassignedOnly = !_unassignedOnly),
+              ),
               const _TeacherAdvisersTab(),
               SingleChildScrollView(
                 padding: EdgeInsets.all(isMobile ? 16 : 24),
@@ -236,15 +252,23 @@ class _TeacherManagementModalState extends ConsumerState<TeacherManagementModal>
                 label: 'Unassigned',
                 value: '$unassignedSections',
                 icon: Icons.warning_amber_rounded,
-                color: unassignedSections > 0 ? const Color(0xFFD97706) : Colors.grey,
+                color: (unassignedSections > 0 || _unassignedOnly)
+                    ? const Color(0xFFD97706)
+                    : Colors.grey,
                 isDark: isDark,
                 isAlert: unassignedSections > 0,
+                isActive: _unassignedOnly,
+                onTap: _onUnassignedKpiTap,
               ),
             ),
           ],
         ),
       );
     }
+
+    final unassignedAccent = (unassignedSections > 0 || _unassignedOnly)
+        ? const Color(0xFFD97706)
+        : Colors.grey;
 
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
@@ -285,12 +309,14 @@ class _TeacherManagementModalState extends ConsumerState<TeacherManagementModal>
               label: 'Unassigned',
               value: '$unassignedSections',
               icon: Icons.warning_amber_rounded,
-              iconColor: unassignedSections > 0 ? const Color(0xFFD97706) : Colors.grey,
-              bgColor: unassignedSections > 0
-                  ? const Color(0xFFD97706).withValues(alpha: isDark ? 0.18 : 0.12)
+              iconColor: unassignedAccent,
+              bgColor: (unassignedSections > 0 || _unassignedOnly)
+                  ? const Color(0xFFD97706).withValues(alpha: isDark ? 0.2 : 0.14)
                   : (isDark ? AppColors.darkSurface2 : const Color(0xFFF1F3F5)),
               isDark: isDark,
               isAlert: unassignedSections > 0,
+              isActive: _unassignedOnly,
+              onTap: _onUnassignedKpiTap,
             ),
           ),
           const SizedBox(width: 12),
@@ -316,18 +342,26 @@ class _TeacherManagementModalState extends ConsumerState<TeacherManagementModal>
     required Color color,
     required bool isDark,
     bool isAlert = false,
+    bool isActive = false,
+    VoidCallback? onTap,
   }) {
-    return Container(
+    final pill = AnimatedContainer(
+      duration: const Duration(milliseconds: 160),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       decoration: BoxDecoration(
-        color: isAlert
-            ? color.withValues(alpha: isDark ? 0.16 : 0.08)
-            : (isDark ? AppColors.darkSurface2 : const Color(0xFFF8F9FA)),
+        color: isActive
+            ? color.withValues(alpha: isDark ? 0.26 : 0.15)
+            : (isAlert
+                ? color.withValues(alpha: isDark ? 0.16 : 0.08)
+                : (isDark ? AppColors.darkSurface2 : const Color(0xFFF8F9FA))),
         borderRadius: BorderRadius.circular(10),
         border: Border.all(
-          color: isAlert
-              ? color.withValues(alpha: 0.4)
-              : (isDark ? AppColors.darkBorder : const Color(0xFFE9ECEF)),
+          color: isActive
+              ? color
+              : (isAlert
+                  ? color.withValues(alpha: 0.4)
+                  : (isDark ? AppColors.darkBorder : const Color(0xFFE9ECEF))),
+          width: isActive ? 1.6 : 1,
         ),
       ),
       child: Row(
@@ -340,7 +374,7 @@ class _TeacherManagementModalState extends ConsumerState<TeacherManagementModal>
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.bold,
-              color: isAlert
+              color: (isAlert || isActive)
                   ? color
                   : (isDark ? AppColors.darkTextPrimary : AppColors.textPrimary),
             ),
@@ -353,12 +387,24 @@ class _TeacherManagementModalState extends ConsumerState<TeacherManagementModal>
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 10.5,
-                fontWeight: FontWeight.w500,
-                color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
+                fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
+                color: isActive
+                    ? (isDark ? Colors.white : color)
+                    : (isDark ? AppColors.darkTextSecondary : AppColors.textSecondary),
               ),
             ),
           ),
         ],
+      ),
+    );
+
+    if (onTap == null) return pill;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: pill,
       ),
     );
   }
@@ -371,17 +417,34 @@ class _TeacherManagementModalState extends ConsumerState<TeacherManagementModal>
     required Color bgColor,
     required bool isDark,
     bool isAlert = false,
+    bool isActive = false,
+    VoidCallback? onTap,
   }) {
-    return Container(
+    final card = AnimatedContainer(
+      duration: const Duration(milliseconds: 160),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
       decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurface2 : const Color(0xFFF8FAFC),
+        color: isActive
+            ? iconColor.withValues(alpha: isDark ? 0.2 : 0.1)
+            : (isDark ? AppColors.darkSurface2 : const Color(0xFFF8FAFC)),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: isAlert
-              ? iconColor.withValues(alpha: 0.4)
-              : (isDark ? AppColors.darkBorder : const Color(0xFFE2E8F0)),
+          color: isActive
+              ? iconColor
+              : (isAlert
+                  ? iconColor.withValues(alpha: 0.4)
+                  : (isDark ? AppColors.darkBorder : const Color(0xFFE2E8F0))),
+          width: isActive ? 1.8 : 1,
         ),
+        boxShadow: isActive
+            ? [
+                BoxShadow(
+                  color: iconColor.withValues(alpha: isDark ? 0.22 : 0.16),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ]
+            : null,
       ),
       child: Row(
         children: [
@@ -405,7 +468,7 @@ class _TeacherManagementModalState extends ConsumerState<TeacherManagementModal>
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
-                    color: isAlert
+                    color: (isAlert || isActive)
                         ? iconColor
                         : (isDark ? AppColors.darkTextPrimary : AppColors.textPrimary),
                   ),
@@ -417,14 +480,39 @@ class _TeacherManagementModalState extends ConsumerState<TeacherManagementModal>
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 11,
-                    fontWeight: FontWeight.w500,
-                    color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
+                    fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
+                    color: isActive
+                        ? (isDark ? Colors.white : iconColor)
+                        : (isDark ? AppColors.darkTextSecondary : AppColors.textSecondary),
                   ),
                 ),
               ],
             ),
           ),
+          if (onTap != null)
+            Icon(
+              isActive ? Icons.filter_alt_rounded : Icons.filter_alt_outlined,
+              size: 15,
+              color: isActive
+                  ? iconColor
+                  : (isDark ? AppColors.darkTextMuted : Colors.grey.shade400),
+            ),
         ],
+      ),
+    );
+
+    if (onTap == null) return card;
+    return Tooltip(
+      message: isActive
+          ? 'Filtering unassigned sections (click to show all)'
+          : 'Click to filter unassigned sections',
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: card,
+        ),
       ),
     );
   }
@@ -539,11 +627,24 @@ class _TeacherAdvisersTabState extends ConsumerState<_TeacherAdvisersTab> {
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
   _TeacherFilter _teacherFilter = _TeacherFilter.all;
+  bool _currentYearOnly = false;
 
   @override
   void dispose() {
     _searchController.dispose();
     super.dispose();
+  }
+
+  Future<void> _refreshAdvisers() async {
+    ref.invalidate(usersProvider);
+    ref.invalidate(sectionsListProvider);
+    ref.invalidate(academicYearsListProvider);
+    try {
+      await Future.wait([
+        ref.refresh(usersProvider.future),
+        ref.refresh(sectionsListProvider.future),
+      ]);
+    } catch (_) {}
   }
 
   Widget _buildFilterChip({
@@ -559,7 +660,7 @@ class _TeacherAdvisersTabState extends ConsumerState<_TeacherAdvisersTab> {
       borderRadius: BorderRadius.circular(16),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
           color: isSelected
               ? color.withValues(alpha: isDark ? 0.25 : 0.12)
@@ -584,46 +685,124 @@ class _TeacherAdvisersTabState extends ConsumerState<_TeacherAdvisersTab> {
     );
   }
 
+  Widget _buildYearScopeChip({required bool isDark, required bool hasActiveYear}) {
+    final isActive = _currentYearOnly;
+    const color = Color(0xFF0284C7);
+    return Tooltip(
+      message: isActive
+          ? 'Showing active academic year sections only (click for all years)'
+          : 'Showing sections across all years (click for current year only)',
+      child: InkWell(
+        onTap: hasActiveYear
+            ? () => setState(() => _currentYearOnly = !_currentYearOnly)
+            : null,
+        borderRadius: BorderRadius.circular(16),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: isActive
+                ? color.withValues(alpha: isDark ? 0.24 : 0.12)
+                : (isDark ? AppColors.darkSurface2 : const Color(0xFFF1F3F5)),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: isActive
+                  ? color
+                  : (isDark ? AppColors.darkBorder : Colors.grey.shade300),
+              width: isActive ? 1.5 : 1,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                isActive ? Icons.event_available_rounded : Icons.history_rounded,
+                size: 13,
+                color: isActive
+                    ? (isDark ? Colors.white : color)
+                    : (isDark ? AppColors.darkTextSecondary : AppColors.textSecondary),
+              ),
+              const SizedBox(width: 5),
+              Text(
+                isActive ? 'Current Year Only' : 'All Years',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: isActive ? FontWeight.bold : FontWeight.w500,
+                  color: isActive
+                      ? (isDark ? Colors.white : color)
+                      : (isDark ? AppColors.darkTextSecondary : AppColors.textSecondary),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final usersAsync = ref.watch(usersProvider);
     final sectionsAsync = ref.watch(sectionsListProvider);
+    final yearsAsync = ref.watch(academicYearsListProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return usersAsync.when(
       data: (users) {
         final teachers = users.where((u) => u.role == 'teacher' && u.isActive).toList();
         if (teachers.isEmpty) {
-          return Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  Icons.people_outline,
-                  size: 64,
-                  color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  'No active teachers found.',
-                  style: TextStyle(
-                    color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade500,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w500,
+          return RefreshIndicator(
+            onRefresh: _refreshAdvisers,
+            color: AppColors.primaryGreen,
+            child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              child: SizedBox(
+                height: 360,
+                child: Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.people_outline,
+                        size: 64,
+                        color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        'No active teachers found.',
+                        style: TextStyle(
+                          color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade500,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Create teachers in User Settings.',
+                        style: TextStyle(
+                          color: isDark ? AppColors.darkTextMuted : Colors.grey.shade400,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  'Create teachers in User Settings.',
-                  style: TextStyle(color: isDark ? AppColors.darkTextMuted : Colors.grey.shade400, fontSize: 13),
-                ),
-              ],
+              ),
             ),
           );
         }
 
         final allSections = sectionsAsync.value ?? [];
-        final assignedTeacherIds = allSections.map((s) => s.teacherId).whereType<int>().toSet();
+        final years = yearsAsync.value ?? [];
+        final activeYearIds = years
+            .where((y) => y.status == 'active')
+            .map((y) => y.id)
+            .toSet();
+        final scopedSections = (_currentYearOnly && activeYearIds.isNotEmpty)
+            ? allSections.where((s) => activeYearIds.contains(s.academicYearId)).toList()
+            : allSections;
+
+        final assignedTeacherIds = scopedSections.map((s) => s.teacherId).whereType<int>().toSet();
         final assignedCount = teachers.where((t) => assignedTeacherIds.contains(t.id)).length;
         final unassignedCount = teachers.length - assignedCount;
 
@@ -640,86 +819,178 @@ class _TeacherAdvisersTabState extends ConsumerState<_TeacherAdvisersTab> {
           return text.contains(q);
         }).toList();
 
+        final searchField = SizedBox(
+          height: 38,
+          child: AppTextField(
+            controller: _searchController,
+            hintText: 'Search teacher name or @username...',
+            prefixIcon: Icons.search,
+            showClearButton: true,
+            style: const TextStyle(fontSize: 13),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 10,
+              vertical: 8,
+            ),
+            onChanged: (val) => setState(() => _searchQuery = val.trim()),
+          ),
+        );
+
+        final filterChips = <Widget>[
+          _buildFilterChip(
+            filter: _TeacherFilter.all,
+            label: 'All (${teachers.length})',
+            isSelected: _teacherFilter == _TeacherFilter.all,
+            isDark: isDark,
+          ),
+          _buildFilterChip(
+            filter: _TeacherFilter.assigned,
+            label: 'Assigned ($assignedCount)',
+            isSelected: _teacherFilter == _TeacherFilter.assigned,
+            isDark: isDark,
+            activeColor: AppColors.primaryGreen,
+          ),
+          _buildFilterChip(
+            filter: _TeacherFilter.unassigned,
+            label: 'Unassigned ($unassignedCount)',
+            isSelected: _teacherFilter == _TeacherFilter.unassigned,
+            isDark: isDark,
+            activeColor: Colors.amber.shade700,
+          ),
+          _buildYearScopeChip(
+            isDark: isDark,
+            hasActiveYear: activeYearIds.isNotEmpty,
+          ),
+        ];
+
         return Column(
           children: [
             // Search & Filter Header
             Container(
               color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-              child: Column(
-                children: [
-                  SizedBox(
-                    height: 38,
-                    child: AppTextField(
-                      controller: _searchController,
-                      hintText: 'Search teacher name or @username...',
-                      prefixIcon: Icons.search,
-                      showClearButton: true,
-                      style: const TextStyle(fontSize: 13),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 8,
-                      ),
-                      onChanged: (val) =>
-                          setState(() => _searchQuery = val.trim()),
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  if (constraints.maxWidth >= 860) {
+                    return Row(
                       children: [
-                        _buildFilterChip(
-                          filter: _TeacherFilter.all,
-                          label: 'All (${teachers.length})',
-                          isSelected: _teacherFilter == _TeacherFilter.all,
-                          isDark: isDark,
-                        ),
-                        const SizedBox(width: 6),
-                        _buildFilterChip(
-                          filter: _TeacherFilter.assigned,
-                          label: 'Assigned ($assignedCount)',
-                          isSelected: _teacherFilter == _TeacherFilter.assigned,
-                          isDark: isDark,
-                          activeColor: AppColors.primaryGreen,
-                        ),
-                        const SizedBox(width: 6),
-                        _buildFilterChip(
-                          filter: _TeacherFilter.unassigned,
-                          label: 'Unassigned ($unassignedCount)',
-                          isSelected: _teacherFilter == _TeacherFilter.unassigned,
-                          isDark: isDark,
-                          activeColor: Colors.amber.shade700,
+                        Expanded(child: searchField),
+                        const SizedBox(width: 12),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: filterChips,
                         ),
                       ],
-                    ),
-                  ),
-                ],
+                    );
+                  }
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      searchField,
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: filterChips,
+                      ),
+                    ],
+                  );
+                },
               ),
             ),
             const Divider(height: 1),
-            // Teachers List
+            // Teachers Responsive Grid
             Expanded(
               child: filteredTeachers.isEmpty
-                  ? Center(
-                      child: Text(
-                        'No teachers match "$_searchQuery"',
-                        style: TextStyle(
-                          color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade500,
+                  ? RefreshIndicator(
+                      onRefresh: _refreshAdvisers,
+                      color: AppColors.primaryGreen,
+                      child: SingleChildScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        child: SizedBox(
+                          height: 280,
+                          child: Center(
+                            child: Text(
+                              _searchQuery.isNotEmpty
+                                  ? 'No teachers match "$_searchQuery"'
+                                  : 'No teachers match the selected filter.',
+                              style: TextStyle(
+                                color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade500,
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     )
-                  : ListView.builder(
-                      padding: const EdgeInsets.all(AppSizes.p16),
-                      itemCount: filteredTeachers.length,
-                      itemBuilder: (context, index) {
-                        final teacher = filteredTeachers[index];
-                        final teacherSections = allSections.where((s) => s.teacherId == teacher.id).toList();
-                        return _TeacherCard(
-                          teacher: teacher,
-                          assignedSections: teacherSections,
-                        );
-                      },
+                  : RefreshIndicator(
+                      onRefresh: _refreshAdvisers,
+                      color: AppColors.primaryGreen,
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final isDesktop = constraints.maxWidth >= 860;
+                          final int crossAxisCount = isDesktop ? 2 : 1;
+                          final int rowCount = (filteredTeachers.length / crossAxisCount).ceil();
+                          const double spacing = 12;
+
+                          return ListView.builder(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: EdgeInsets.all(isDesktop ? 20 : AppSizes.p16),
+                            itemCount: rowCount,
+                            itemBuilder: (context, rowIndex) {
+                              final startIndex = rowIndex * crossAxisCount;
+                              return Padding(
+                                padding: EdgeInsets.only(
+                                  bottom: rowIndex < rowCount - 1 ? spacing : 0,
+                                ),
+                                child: IntrinsicHeight(
+                                  child: Row(
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    children: List.generate(crossAxisCount, (colIndex) {
+                                      final itemIndex = startIndex + colIndex;
+                                      final hasLeftGap = colIndex > 0;
+                                      if (itemIndex >= filteredTeachers.length) {
+                                        return Expanded(
+                                          child: Padding(
+                                            padding: EdgeInsets.only(
+                                              left: hasLeftGap ? spacing : 0,
+                                            ),
+                                            child: const SizedBox.shrink(),
+                                          ),
+                                        );
+                                      }
+                                      final teacher = filteredTeachers[itemIndex];
+                                      final teacherSections = scopedSections
+                                          .where((s) => s.teacherId == teacher.id)
+                                          .toList()
+                                        ..sort((a, b) {
+                                          final aActive = activeYearIds.contains(a.academicYearId) ? 0 : 1;
+                                          final bActive = activeYearIds.contains(b.academicYearId) ? 0 : 1;
+                                          if (aActive != bActive) return aActive.compareTo(bActive);
+                                          return a.gradeLevel.compareTo(b.gradeLevel);
+                                        });
+                                      return Expanded(
+                                        child: Padding(
+                                          padding: EdgeInsets.only(
+                                            left: hasLeftGap ? spacing : 0,
+                                          ),
+                                          child: _TeacherCard(
+                                            teacher: teacher,
+                                            assignedSections: teacherSections,
+                                            activeYearIds: activeYearIds,
+                                            currentYearOnly: _currentYearOnly,
+                                          ),
+                                        ),
+                                      );
+                                    }),
+                                  ),
+                                ),
+                              );
+                            },
+                          );
+                        },
+                      ),
                     ),
             ),
           ],
@@ -734,7 +1005,15 @@ class _TeacherAdvisersTabState extends ConsumerState<_TeacherAdvisersTab> {
 class _TeacherCard extends StatefulWidget {
   final SystemUser teacher;
   final List<SectionModel> assignedSections;
-  const _TeacherCard({required this.teacher, required this.assignedSections});
+  final Set<int> activeYearIds;
+  final bool currentYearOnly;
+
+  const _TeacherCard({
+    required this.teacher,
+    required this.assignedSections,
+    required this.activeYearIds,
+    required this.currentYearOnly,
+  });
 
   @override
   State<_TeacherCard> createState() => _TeacherCardState();
@@ -754,154 +1033,164 @@ class _TeacherCardState extends State<_TeacherCard> {
         : sections.take(maxVisible).toList();
     final overflowCount = sections.length - maxVisible;
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: AppSizes.p8),
-      child: Material(
-        color: isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite,
+    return Material(
+      color: isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite,
+      borderRadius: BorderRadius.circular(AppSizes.radiusMedium),
+      child: InkWell(
         borderRadius: BorderRadius.circular(AppSizes.radiusMedium),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(AppSizes.radiusMedium),
-          onTap: () => showDialog(
-            context: context,
-            builder: (_) => TeacherDetailModal(teacher: widget.teacher),
+        onTap: () => showDialog(
+          context: context,
+          builder: (_) => TeacherDetailModal(teacher: widget.teacher),
+        ),
+        child: Container(
+          padding: const EdgeInsets.all(AppSizes.p12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppSizes.radiusMedium),
+            border: Border.all(color: isDark ? AppColors.darkBorder : Colors.grey.shade200),
           ),
-          child: Container(
-            padding: const EdgeInsets.all(AppSizes.p12),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(AppSizes.radiusMedium),
-              border: Border.all(color: isDark ? AppColors.darkBorder : Colors.grey.shade200),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                CircleAvatar(
-                  radius: 20,
-                  backgroundColor: AppColors.primaryGreen.withValues(alpha: 0.12),
-                  child: Text(
-                    widget.teacher.firstName.isNotEmpty ? widget.teacher.firstName[0].toUpperCase() : 'T',
-                    style: const TextStyle(
-                      color: AppColors.primaryGreen,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 15,
-                    ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              CircleAvatar(
+                radius: 20,
+                backgroundColor: AppColors.primaryGreen.withValues(alpha: 0.12),
+                child: Text(
+                  widget.teacher.firstName.isNotEmpty ? widget.teacher.firstName[0].toUpperCase() : 'T',
+                  style: const TextStyle(
+                    color: AppColors.primaryGreen,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15,
                   ),
                 ),
-                const SizedBox(width: AppSizes.p12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              '${widget.teacher.lastName}, ${widget.teacher.firstName}',
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 14,
-                                color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            '@${widget.teacher.username}',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade500,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      // Assigned Sections Chips
-                      if (sections.isNotEmpty)
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 4,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            ...displayed.map((s) {
-                              return Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: AppColors.primaryGreen.withValues(alpha: isDark ? 0.18 : 0.08),
-                                  borderRadius: BorderRadius.circular(10),
-                                  border: Border.all(
-                                    color: AppColors.primaryGreen.withValues(alpha: isDark ? 0.35 : 0.2),
-                                  ),
-                                ),
-                                child: Text(
-                                  'G${s.gradeLevel} - ${s.name}${s.academicYearRange != null ? ' (${s.academicYearRange})' : ''}',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                    color: isDark ? AppColors.darkTextPrimary : AppColors.primaryGreen,
-                                  ),
-                                ),
-                              );
-                            }),
-                            if (hasOverflow)
-                              InkWell(
-                                borderRadius: BorderRadius.circular(10),
-                                onTap: () => setState(() => _isExpanded = !_isExpanded),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: isDark ? AppColors.darkSurface2 : Colors.grey.shade100,
-                                    borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(
-                                      color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
-                                    ),
-                                  ),
-                                  child: Text(
-                                    _isExpanded ? 'Show less' : '+$overflowCount more',
-                                    style: TextStyle(
-                                      fontSize: 10.5,
-                                      fontWeight: FontWeight.bold,
-                                      color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade700,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        )
-                      else
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: isDark ? AppColors.darkSurface2 : Colors.grey.shade100,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
+              ),
+              const SizedBox(width: AppSizes.p12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
                           child: Text(
-                            'No sections assigned',
+                            '${widget.teacher.lastName}, ${widget.teacher.firstName}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 11,
-                              color: isDark ? AppColors.darkTextMuted : Colors.grey.shade400,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14,
+                              color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
                             ),
                           ),
                         ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.primaryGreen,
-                    side: BorderSide(
-                      color: AppColors.primaryGreen.withValues(alpha: isDark ? 0.4 : 0.25),
+                        const SizedBox(width: 6),
+                        Text(
+                          '@${widget.teacher.username}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade500,
+                          ),
+                        ),
+                      ],
                     ),
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  ),
-                  onPressed: () => showDialog(
-                    context: context,
-                    builder: (_) => TeacherSectionsModal(teacher: widget.teacher),
-                  ),
-                  icon: const Icon(Icons.edit_note, size: 16),
-                  label: const Text('Sections', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 6),
+                    // Assigned Sections Chips
+                    if (sections.isNotEmpty)
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          ...displayed.map((s) {
+                            final isActiveYear = widget.activeYearIds.isEmpty ||
+                                widget.activeYearIds.contains(s.academicYearId);
+                            return Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: isActiveYear
+                                    ? AppColors.primaryGreen.withValues(alpha: isDark ? 0.18 : 0.08)
+                                    : (isDark ? AppColors.darkSurface2 : const Color(0xFFF1F5F9)),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: isActiveYear
+                                      ? AppColors.primaryGreen.withValues(alpha: isDark ? 0.35 : 0.25)
+                                      : (isDark ? AppColors.darkBorder : const Color(0xFFCBD5E1)),
+                                ),
+                              ),
+                              child: Text(
+                                'G${s.gradeLevel} - ${s.name}${s.academicYearRange != null ? ' (${s.academicYearRange})' : ''}',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: isActiveYear ? FontWeight.w600 : FontWeight.w500,
+                                  color: isActiveYear
+                                      ? (isDark ? AppColors.darkTextPrimary : AppColors.primaryGreen)
+                                      : (isDark ? AppColors.darkTextMuted : const Color(0xFF64748B)),
+                                ),
+                              ),
+                            );
+                          }),
+                          if (hasOverflow)
+                            InkWell(
+                              borderRadius: BorderRadius.circular(10),
+                              onTap: () => setState(() => _isExpanded = !_isExpanded),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: isDark ? AppColors.darkSurface2 : Colors.grey.shade100,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                    color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
+                                  ),
+                                ),
+                                child: Text(
+                                  _isExpanded ? 'Show less' : '+$overflowCount more',
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.bold,
+                                    color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade700,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      )
+                    else
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: isDark ? AppColors.darkSurface2 : Colors.grey.shade100,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          widget.currentYearOnly
+                              ? 'No sections in active year'
+                              : 'No sections assigned',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: isDark ? AppColors.darkTextMuted : Colors.grey.shade400,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.primaryGreen,
+                  side: BorderSide(
+                    color: AppColors.primaryGreen.withValues(alpha: isDark ? 0.4 : 0.25),
+                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                ),
+                onPressed: () => showDialog(
+                  context: context,
+                  builder: (_) => TeacherSectionsModal(teacher: widget.teacher),
+                ),
+                icon: const Icon(Icons.edit_note, size: 16),
+                label: const Text('Sections', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+              ),
+            ],
           ),
         ),
       ),
@@ -1550,7 +1839,13 @@ class AcademicYearsOverviewModal extends ConsumerWidget {
 // ACADEMIC STRUCTURE TAB (Years + Sections + Grade 7-12 + Advisers)
 // ============================================================
 class _AcademicStructureTab extends ConsumerStatefulWidget {
-  const _AcademicStructureTab();
+  final bool unassignedOnly;
+  final VoidCallback onToggleUnassignedOnly;
+
+  const _AcademicStructureTab({
+    required this.unassignedOnly,
+    required this.onToggleUnassignedOnly,
+  });
 
   @override
   ConsumerState<_AcademicStructureTab> createState() => _AcademicStructureTabState();
@@ -1562,6 +1857,8 @@ class _AcademicStructureTabState extends ConsumerState<_AcademicStructureTab>
   int? _filterGradeLevel;
   bool _filtersInitialized = false;
   late TabController _gradeTabController;
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
 
   @override
   void initState() {
@@ -1587,6 +1884,7 @@ class _AcademicStructureTabState extends ConsumerState<_AcademicStructureTab>
   void dispose() {
     _gradeTabController.removeListener(_onGradeTabChanged);
     _gradeTabController.dispose();
+    _searchController.dispose();
     super.dispose();
   }
 
@@ -1608,6 +1906,62 @@ class _AcademicStructureTabState extends ConsumerState<_AcademicStructureTab>
         ref.refresh(sectionsListProvider.future),
       ]);
     } catch (_) {}
+  }
+
+  Widget _buildUnassignedToggleChip({
+    required int unassignedCount,
+    required bool isDark,
+    double height = 44,
+  }) {
+    final isActive = widget.unassignedOnly;
+    const accent = Color(0xFFD97706);
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: widget.onToggleUnassignedOnly,
+        borderRadius: BorderRadius.circular(10),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          height: height,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color: isActive
+                ? accent.withValues(alpha: isDark ? 0.25 : 0.14)
+                : (isDark ? AppColors.darkSurface2 : const Color(0xFFF8FAFC)),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: isActive
+                  ? accent
+                  : (isDark ? AppColors.darkBorder : const Color(0xFFCBD5E1)),
+              width: isActive ? 1.5 : 1,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.warning_amber_rounded,
+                size: 15,
+                color: isActive
+                    ? (isDark ? Colors.amber.shade300 : accent)
+                    : (isDark ? AppColors.darkTextSecondary : AppColors.textSecondary),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                'Unassigned Only ($unassignedCount)',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: isActive ? FontWeight.bold : FontWeight.w600,
+                  color: isActive
+                      ? (isDark ? Colors.white : accent)
+                      : (isDark ? AppColors.darkTextSecondary : AppColors.textSecondary),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -1646,6 +2000,29 @@ class _AcademicStructureTabState extends ConsumerState<_AcademicStructureTab>
             ? _filterYearId
             : null;
 
+        final allSections = sectionsAsync.value ?? [];
+        final yearScopedSections = safeFilterYearId != null
+            ? allSections.where((s) => s.academicYearId == safeFilterYearId).toList()
+            : allSections;
+        final unassignedInScopeCount =
+            yearScopedSections.where((s) => s.teacherId == null).length;
+
+        final baseFiltered = yearScopedSections.where((s) {
+          if (widget.unassignedOnly && s.teacherId != null) return false;
+          if (_searchQuery.isNotEmpty) {
+            final q = _searchQuery.toLowerCase();
+            final nameMatch = s.name.toLowerCase().contains(q);
+            final adviserMatch = (s.teacherFullName ?? '').toLowerCase().contains(q);
+            if (!nameMatch && !adviserMatch) return false;
+          }
+          return true;
+        }).toList();
+
+        final gradeCounts = <int, int>{};
+        for (final s in baseFiltered) {
+          gradeCounts[s.gradeLevel] = (gradeCounts[s.gradeLevel] ?? 0) + 1;
+        }
+
         final yearDropdown = AppDropdownField<int?>(
           key: ValueKey('structure_year_$safeFilterYearId'),
           value: safeFilterYearId,
@@ -1683,6 +2060,22 @@ class _AcademicStructureTabState extends ConsumerState<_AcademicStructureTab>
             ),
           ],
           onChanged: (v) => setState(() => _filterYearId = v),
+        );
+
+        final sectionSearchField = SizedBox(
+          height: 44,
+          child: AppTextField(
+            controller: _searchController,
+            hintText: 'Search section...',
+            prefixIcon: Icons.search,
+            showClearButton: true,
+            style: const TextStyle(fontSize: 13),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 10,
+              vertical: 10,
+            ),
+            onChanged: (val) => setState(() => _searchQuery = val.trim()),
+          ),
         );
 
         return Column(
@@ -1727,7 +2120,19 @@ class _AcademicStructureTabState extends ConsumerState<_AcademicStructureTab>
                             ),
                           ],
                         ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(child: sectionSearchField),
+                            const SizedBox(width: 8),
+                            _buildUnassignedToggleChip(
+                              unassignedCount: unassignedInScopeCount,
+                              isDark: isDark,
+                              height: 44,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
                         Row(
                           children: [
                             Expanded(
@@ -1798,7 +2203,12 @@ class _AcademicStructureTabState extends ConsumerState<_AcademicStructureTab>
                           spacing: 10,
                           runSpacing: 8,
                           children: [
-                            SizedBox(width: 240, child: yearDropdown),
+                            SizedBox(width: 220, child: yearDropdown),
+                            SizedBox(width: 200, child: sectionSearchField),
+                            _buildUnassignedToggleChip(
+                              unassignedCount: unassignedInScopeCount,
+                              isDark: isDark,
+                            ),
                             SizedBox(
                               height: 44,
                               child: OutlinedButton.icon(
@@ -1909,8 +2319,10 @@ class _AcademicStructureTabState extends ConsumerState<_AcademicStructureTab>
                 labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                 unselectedLabelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.normal),
                 tabs: [
-                  const Tab(text: 'All Grades'),
-                  ...kGradeLevels.map((g) => Tab(text: 'Grade $g')),
+                  Tab(text: 'All Grades (${baseFiltered.length})'),
+                  ...kGradeLevels.map(
+                    (g) => Tab(text: 'Grade $g (${gradeCounts[g] ?? 0})'),
+                  ),
                 ],
               ),
             ),
@@ -1918,16 +2330,26 @@ class _AcademicStructureTabState extends ConsumerState<_AcademicStructureTab>
             // Sections Grid
             Expanded(
               child: sectionsAsync.when(
-                data: (sections) {
-                  var filtered = sections;
-                  if (safeFilterYearId != null) {
-                    filtered = filtered.where((s) => s.academicYearId == safeFilterYearId).toList();
-                  }
-                  if (_filterGradeLevel != null) {
-                    filtered = filtered.where((s) => s.gradeLevel == _filterGradeLevel).toList();
-                  }
+                data: (_) {
+                  final filtered = _filterGradeLevel != null
+                      ? baseFiltered
+                          .where((s) => s.gradeLevel == _filterGradeLevel)
+                          .toList()
+                      : baseFiltered;
 
                   if (filtered.isEmpty) {
+                    final emptyTitle = _searchQuery.isNotEmpty
+                        ? 'No sections match "$_searchQuery".'
+                        : widget.unassignedOnly
+                            ? (_filterGradeLevel != null
+                                ? 'No unassigned sections in Grade $_filterGradeLevel.'
+                                : 'All sections in this view have advisers assigned.')
+                            : (_filterGradeLevel != null
+                                ? 'No sections found for Grade $_filterGradeLevel.'
+                                : 'No sections found.');
+                    final emptySubtitle = _searchQuery.isNotEmpty || widget.unassignedOnly
+                        ? 'Try clearing your search or toggling off "Unassigned Only".'
+                        : 'Try adjusting the academic year or click "+ Add Section" to add one.';
                     return RefreshIndicator(
                       onRefresh: _refreshStructure,
                       color: AppColors.primaryGreen,
@@ -1947,9 +2369,8 @@ class _AcademicStructureTabState extends ConsumerState<_AcademicStructureTab>
                                 ),
                                 const SizedBox(height: 12),
                                 Text(
-                                  _filterGradeLevel != null
-                                      ? 'No sections found for Grade $_filterGradeLevel.'
-                                      : 'No sections found.',
+                                  emptyTitle,
+                                  textAlign: TextAlign.center,
                                   style: TextStyle(
                                     color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade500,
                                     fontSize: 15,
@@ -1958,7 +2379,7 @@ class _AcademicStructureTabState extends ConsumerState<_AcademicStructureTab>
                                 ),
                                 const SizedBox(height: 6),
                                 Text(
-                                  'Try adjusting the academic year or click "+ Add Section" to add one.',
+                                  emptySubtitle,
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
                                     color: isDark ? AppColors.darkTextMuted : Colors.grey.shade400,
@@ -2043,13 +2464,27 @@ class _AcademicStructureTabState extends ConsumerState<_AcademicStructureTab>
   }
 
   Widget _buildSectionCard(BuildContext context, SectionModel section, bool isDark) {
+    final isUnassigned = section.teacherId == null;
+    const amberAccent = Color(0xFFD97706);
+    final baseSurface = isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite;
+    final cardColor = isUnassigned
+        ? Color.alphaBlend(
+            amberAccent.withValues(alpha: isDark ? 0.06 : 0.03),
+            baseSurface,
+          )
+        : baseSurface;
+    final borderColor = isUnassigned
+        ? amberAccent.withValues(alpha: isDark ? 0.55 : 0.45)
+        : (isDark ? AppColors.darkBorder : const Color(0xFFE2E8F0));
+
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite,
+        color: cardColor,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: isDark ? AppColors.darkBorder : const Color(0xFFE2E8F0),
+          color: borderColor,
+          width: isUnassigned ? 1.25 : 1,
         ),
         boxShadow: isDark
             ? null

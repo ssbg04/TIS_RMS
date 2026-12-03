@@ -274,27 +274,66 @@ class _TemplatesModalState extends ConsumerState<TemplatesModal> {
               data: (templates) {
                 final filtered = _filterTemplates(templates);
 
-                return Column(
-                  children: [
-                    // Search & Filters bar
-                    _buildControlBar(isDark),
+                return LayoutBuilder(
+                  builder: (context, constraints) {
+                    final isDesktop = constraints.maxWidth >= 860;
 
-                    // Templates List
-                    Expanded(
-                      child: filtered.isEmpty
-                          ? _buildEmptyState(templates.isEmpty, isDark)
-                          : ListView.separated(
-                              padding: EdgeInsets.fromLTRB(16, 12, 16, isWide ? 16 : 84),
-                              itemCount: filtered.length,
-                              separatorBuilder: (_, _) => const SizedBox(height: 10),
-                              itemBuilder: (ctx, i) => _buildTemplateCard(
-                                filtered[i],
-                                isWide,
-                                isDark,
-                              ),
-                            ),
-                    ),
-                  ],
+                    return Column(
+                      children: [
+                        // Search & Filters toolbar
+                        _buildControlBar(templates, isDesktop, isDark),
+
+                        // Templates List / 2-Column Responsive Grid
+                        Expanded(
+                          child: RefreshIndicator(
+                            color: AppColors.primaryGreen,
+                            onRefresh: () =>
+                                ref.refresh(templatesListProvider.future),
+                            child: filtered.isEmpty
+                                ? LayoutBuilder(
+                                    builder: (context, emptyConstraints) =>
+                                        SingleChildScrollView(
+                                      physics:
+                                          const AlwaysScrollableScrollPhysics(),
+                                      child: ConstrainedBox(
+                                        constraints: BoxConstraints(
+                                          minHeight:
+                                              emptyConstraints.maxHeight,
+                                        ),
+                                        child: _buildEmptyState(
+                                          templates.isEmpty,
+                                          isDark,
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                                : isDesktop
+                                    ? _buildDesktopGrid(filtered, isDark)
+                                    : ListView.separated(
+                                        physics:
+                                            const AlwaysScrollableScrollPhysics(),
+                                        padding: EdgeInsets.fromLTRB(
+                                          16,
+                                          12,
+                                          16,
+                                          isWide ? 16 : 84,
+                                        ),
+                                        itemCount: filtered.length,
+                                        separatorBuilder: (_, _) =>
+                                            const SizedBox(height: 12),
+                                        itemBuilder: (ctx, i) =>
+                                            _buildTemplateCard(
+                                          filtered[i],
+                                          isWide: isWide,
+                                          isDark: isDark,
+                                          equalHeight: false,
+                                        ),
+                                      ),
+                          ),
+                        ),
+                      ],
+                    );
+                  },
                 );
               },
             ),
@@ -316,87 +355,203 @@ class _TemplatesModalState extends ConsumerState<TemplatesModal> {
     );
   }
 
-  Widget _buildControlBar(bool isDark) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-      child: Column(
-        children: [
-          AppTextField(
-            controller: _searchCtrl,
-            focusNode: _searchFocusNode,
-            hintText: 'Search template name, description, requirement...',
-            prefixIcon: Icons.search,
-            showClearButton: true,
-            textInputAction: TextInputAction.search,
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 9,
-            ),
-            onFieldSubmitted: (v) {
-              _searchDebounce?.cancel();
-              _searchFocusNode.unfocus();
-              setState(() => _searchQuery = v);
-            },
-            onChanged: (v) {
-              _searchDebounce?.cancel();
-              if (v.isEmpty) {
-                setState(() => _searchQuery = '');
-              } else {
-                _searchDebounce = Timer(
-                  const Duration(milliseconds: 200),
-                  () {
-                    if (mounted) setState(() => _searchQuery = v);
-                  },
-                );
-              }
-            },
+  Widget _buildDesktopGrid(
+    List<DocumentTemplateModel> filtered,
+    bool isDark,
+  ) {
+    final rowCount = (filtered.length / 2).ceil();
+    return ListView.separated(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+      itemCount: rowCount,
+      separatorBuilder: (_, _) => const SizedBox(height: 12),
+      itemBuilder: (ctx, rowIndex) {
+        final firstIndex = rowIndex * 2;
+        final secondIndex = firstIndex + 1;
+        return IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: _buildTemplateCard(
+                  filtered[firstIndex],
+                  isWide: true,
+                  isDark: isDark,
+                  equalHeight: true,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: secondIndex < filtered.length
+                    ? _buildTemplateCard(
+                        filtered[secondIndex],
+                        isWide: true,
+                        isDark: isDark,
+                        equalHeight: true,
+                      )
+                    : const SizedBox.shrink(),
+              ),
+            ],
           ),
-          const SizedBox(height: 8),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                _filterChip(0, 'All', isDark),
-                const SizedBox(width: 6),
-                _filterChip(1, 'Active', isDark),
-                const SizedBox(width: 6),
-                _filterChip(2, 'Inactive', isDark),
-                const SizedBox(width: 6),
-                _filterChip(3, 'JHS Only', isDark),
-                const SizedBox(width: 6),
-                _filterChip(4, 'SHS Only', isDark),
-              ],
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 
-  Widget _filterChip(int index, String label, bool isDark) {
+  Widget _buildControlBar(
+    List<DocumentTemplateModel> templates,
+    bool isDesktop,
+    bool isDark,
+  ) {
+    final allCount = templates.length;
+    final activeCount = templates.where((t) => t.isActive).length;
+    final inactiveCount = templates.where((t) => !t.isActive).length;
+    final jhsCount =
+        templates.where((t) => t.requirementCategory == 'JHS').length;
+    final shsCount =
+        templates.where((t) => t.requirementCategory == 'SHS').length;
+
+    final searchField = AppTextField(
+      controller: _searchCtrl,
+      focusNode: _searchFocusNode,
+      hintText: 'Search template name, description, requirement...',
+      prefixIcon: Icons.search,
+      showClearButton: true,
+      textInputAction: TextInputAction.search,
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: 12,
+        vertical: 9,
+      ),
+      onFieldSubmitted: (v) {
+        _searchDebounce?.cancel();
+        _searchFocusNode.unfocus();
+        setState(() => _searchQuery = v);
+      },
+      onChanged: (v) {
+        _searchDebounce?.cancel();
+        if (v.isEmpty) {
+          setState(() => _searchQuery = '');
+        } else {
+          _searchDebounce = Timer(
+            const Duration(milliseconds: 200),
+            () {
+              if (mounted) setState(() => _searchQuery = v);
+            },
+          );
+        }
+      },
+    );
+
+    final chips = [
+      _filterChip(0, 'All', allCount, isDark),
+      _filterChip(1, 'Active', activeCount, isDark),
+      _filterChip(2, 'Inactive', inactiveCount, isDark),
+      _filterChip(3, 'JHS Only', jhsCount, isDark),
+      _filterChip(4, 'SHS Only', shsCount, isDark),
+    ];
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkSurfaceCard : Colors.white,
+        border: Border(
+          bottom: BorderSide(
+            color: isDark ? AppColors.darkBorder : const Color(0xFFE9ECEF),
+          ),
+        ),
+      ),
+      child: isDesktop
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                SizedBox(width: 280, child: searchField),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    alignment: WrapAlignment.start,
+                    children: chips,
+                  ),
+                ),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                searchField,
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  alignment: WrapAlignment.start,
+                  children: chips,
+                ),
+              ],
+            ),
+    );
+  }
+
+  Widget _filterChip(int index, String label, int count, bool isDark) {
     final isSelected = _selectedFilterIndex == index;
     return InkWell(
       onTap: () => setState(() => _selectedFilterIndex = index),
-      borderRadius: BorderRadius.circular(6),
+      borderRadius: BorderRadius.circular(8),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
           color: isSelected
               ? AppColors.primaryGreen
               : (isDark ? AppColors.darkSurface2 : const Color(0xFFF1F3F5)),
-          borderRadius: BorderRadius.circular(6),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
             color: isSelected
-                ? Colors.white
-                : (isDark ? AppColors.darkTextSecondary : AppColors.textSecondary),
+                ? AppColors.primaryGreen
+                : (isDark ? AppColors.darkBorder : const Color(0xFFE2E6EA)),
+            width: 0.8,
           ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                color: isSelected
+                    ? Colors.white
+                    : (isDark
+                        ? AppColors.darkTextSecondary
+                        : AppColors.textSecondary),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 5.5, vertical: 1),
+              decoration: BoxDecoration(
+                color: isSelected
+                    ? Colors.white.withValues(alpha: 0.22)
+                    : (isDark
+                        ? Colors.white.withValues(alpha: 0.08)
+                        : Colors.black.withValues(alpha: 0.06)),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                '$count',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
+                  color: isSelected
+                      ? Colors.white
+                      : (isDark
+                          ? AppColors.darkTextMuted
+                          : AppColors.textMuted),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -463,19 +618,22 @@ class _TemplatesModalState extends ConsumerState<TemplatesModal> {
   }
 
   Widget _buildTemplateCard(
-    DocumentTemplateModel template,
-    bool isWide,
-    bool isDark,
-  ) {
+    DocumentTemplateModel template, {
+    required bool isWide,
+    required bool isDark,
+    required bool equalHeight,
+  }) {
     final fileName = template.currentFileName ?? '${template.name}.docx';
     final fileColor = FileIconHelper.getColor(fileName);
     final fileIcon = FileIconHelper.getIcon(fileName);
     final isDownloading = _downloadingIds.contains(template.id);
+    final isActive = template.isActive;
+    final statusColor = isActive ? AppColors.primaryGreen : Colors.orange;
 
     return Container(
       decoration: BoxDecoration(
         color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: isDark ? AppColors.darkBorder : const Color(0xFFE9ECEF),
           width: 1,
@@ -484,317 +642,386 @@ class _TemplatesModalState extends ConsumerState<TemplatesModal> {
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(12),
           onTap: () => _showVersionHistory(template),
           child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: isWide ? 14 : 10,
-              vertical: isWide ? 14 : 10,
-            ),
-            child: Row(
+            padding: EdgeInsets.all(isWide ? 14 : 12),
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: equalHeight ? MainAxisSize.max : MainAxisSize.min,
               children: [
-                // Leading Icon
-                Container(
-                  width: isWide ? 44 : 38,
-                  height: isWide ? 44 : 38,
-                  margin: EdgeInsets.only(right: isWide ? 12 : 8),
-                  decoration: BoxDecoration(
-                    color: fileColor.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: fileColor.withValues(alpha: 0.25)),
-                  ),
-                  child: Icon(fileIcon, color: fileColor, size: isWide ? 24 : 20),
-                ),
-
-                // Center details
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Name
-                      Text(
-                        template.name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: isWide ? 14.5 : 13.5,
-                          fontWeight: FontWeight.w600,
-                          color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+                // Header: Icon + Name + Active/Inactive status pill
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: isWide ? 42 : 38,
+                      height: isWide ? 42 : 38,
+                      decoration: BoxDecoration(
+                        color: fileColor.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(9),
+                        border: Border.all(
+                          color: fileColor.withValues(alpha: 0.25),
                         ),
                       ),
-                      const SizedBox(height: 6),
-
-                      // Badges Wrap (Responsive and bounded against overflow)
-                      Wrap(
-                        spacing: 5,
-                        runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
+                      child: Icon(
+                        fileIcon,
+                        color: fileColor,
+                        size: isWide ? 22 : 20,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          // Linked requirement badge
-                          if (template.requirementName != null) ...[
-                            Container(
-                              constraints: BoxConstraints(
-                                maxWidth: isWide ? 300 : 160,
-                              ),
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: AppColors.primaryGreen.withValues(alpha: isDark ? 0.2 : 0.1),
-                                borderRadius: BorderRadius.circular(5),
-                                border: Border.all(
-                                  color: AppColors.primaryGreen.withValues(alpha: 0.3),
-                                  width: 0.8,
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  template.name,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: isWide ? 14.5 : 13.5,
+                                    fontWeight: FontWeight.w600,
+                                    height: 1.25,
+                                    color: isDark
+                                        ? AppColors.darkTextPrimary
+                                        : AppColors.textPrimary,
+                                  ),
                                 ),
                               ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(Icons.link_rounded, size: 12, color: AppColors.primaryGreen),
-                                  const SizedBox(width: 4),
-                                  Flexible(
-                                    child: Text(
-                                      template.requirementCategory != null
-                                          ? '${template.requirementName!} (${template.requirementCategory})'
-                                          : template.requirementName!,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.bold,
-                                        color: AppColors.primaryGreen,
+                              const SizedBox(width: 8),
+                              // Subtle Active / Inactive status pill
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2.5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: statusColor.withValues(
+                                    alpha: isDark ? 0.16 : 0.10,
+                                  ),
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                    color: statusColor.withValues(alpha: 0.28),
+                                    width: 0.8,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Container(
+                                      width: 5.5,
+                                      height: 5.5,
+                                      decoration: BoxDecoration(
+                                        color: statusColor,
+                                        shape: BoxShape.circle,
                                       ),
                                     ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-
-                          // Version Count badge
-                          Container(
-                            constraints: BoxConstraints(
-                              maxWidth: isWide ? 200 : 130,
-                            ),
-                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: isDark ? AppColors.darkSurface2 : const Color(0xFFF1F3F5),
-                              borderRadius: BorderRadius.circular(4),
-                              border: Border.all(
-                                color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
-                                width: 0.5,
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.history_rounded,
-                                  size: 11,
-                                  color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
-                                ),
-                                const SizedBox(width: 3),
-                                Flexible(
-                                  child: Text(
-                                    template.currentVersionNumber != null
-                                        ? 'v${template.currentVersionNumber} (${template.versionCount} ver)'
-                                        : '${template.versionCount} ver',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w600,
-                                      color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-
-                          // Current File Name snippet
-                          if (template.currentFileName != null) ...[
-                            Container(
-                              constraints: BoxConstraints(
-                                maxWidth: isWide ? 220 : 110,
-                              ),
-                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: isDark ? AppColors.darkSurface2 : const Color(0xFFF1F3F5),
-                                borderRadius: BorderRadius.circular(4),
-                                border: Border.all(
-                                  color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
-                                  width: 0.5,
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.insert_drive_file_outlined,
-                                    size: 11,
-                                    color: isDark ? AppColors.darkTextMuted : AppColors.textMuted,
-                                  ),
-                                  const SizedBox(width: 3),
-                                  Flexible(
-                                    child: Text(
-                                      template.currentFileName!,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
+                                    const SizedBox(width: 4.5),
+                                    Text(
+                                      isActive ? 'Active' : 'Inactive',
                                       style: TextStyle(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w500,
-                                        color: isDark ? AppColors.darkTextMuted : AppColors.textMuted,
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: statusColor,
                                       ),
                                     ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-
-                          // Inactive Tag
-                          if (!template.isActive) ...[
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
-                              decoration: BoxDecoration(
-                                color: Colors.orange.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(4),
-                                border: Border.all(
-                                  color: Colors.orange.withValues(alpha: 0.3),
-                                  width: 0.5,
+                                  ],
                                 ),
                               ),
-                              child: const Text(
-                                'Inactive',
-                                style: TextStyle(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.orange,
-                                ),
+                            ],
+                          ),
+                          if (template.description != null &&
+                              template.description!.trim().isNotEmpty) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              template.description!,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                height: 1.35,
+                                color: isDark
+                                    ? AppColors.darkTextMuted
+                                    : AppColors.textSecondary,
                               ),
                             ),
                           ],
                         ],
                       ),
-
-                      // Description
-                      if (template.description != null && template.description!.trim().isNotEmpty) ...[
-                        const SizedBox(height: 5),
-                        Text(
-                          template.description!,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: isDark ? AppColors.darkTextMuted : AppColors.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
 
-                const SizedBox(width: 8),
+                const SizedBox(height: 10),
 
-                // Trailing Actions
-                Row(
-                  mainAxisSize: MainAxisSize.min,
+                // Metadata chips: Requirement, Version, Filename
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    // Download Button
-                    isDownloading
-                        ? const SizedBox(
-                            width: 24,
-                            height: 24,
-                            child: Padding(
-                              padding: EdgeInsets.all(3),
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            ),
-                          )
-                        : IconButton(
-                            icon: const Icon(Icons.download_rounded, size: 20),
-                            color: AppColors.primaryGreen,
-                            tooltip: 'Download Template',
-                            constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-                            padding: const EdgeInsets.all(5),
-                            onPressed: () => _downloadTemplate(template),
+                    if (template.requirementName != null)
+                      Container(
+                        constraints: BoxConstraints(
+                          maxWidth: isWide ? 240 : 180,
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.primaryGreen.withValues(
+                            alpha: isDark ? 0.18 : 0.09,
                           ),
-
-                    if (isWide) ...[
-                      IconButton(
-                        icon: const Icon(Icons.history_rounded, size: 19),
-                        tooltip: 'Version History',
-                        onPressed: () => _showVersionHistory(template),
-                      ),
-                      if (_isAdmin) ...[
-                        IconButton(
-                          icon: const Icon(Icons.edit_outlined, size: 18),
-                          tooltip: 'Edit Template',
-                          onPressed: () => _showCreateOrEditModal(template: template),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: AppColors.primaryGreen.withValues(alpha: 0.28),
+                            width: 0.7,
+                          ),
                         ),
-                        IconButton(
-                          icon: const Icon(Icons.delete_outline, size: 18, color: AppColors.error),
-                          tooltip: 'Delete',
-                          onPressed: () => _confirmDelete(template),
-                        ),
-                      ],
-                    ] else ...[
-                      if (_isAdmin)
-                        PopupMenuButton<String>(
-                          tooltip: 'Actions',
-                          icon: const Icon(Icons.more_vert, size: 18),
-                          constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
-                          padding: const EdgeInsets.all(4),
-                          color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-                          onSelected: (val) {
-                            if (val == 'history') {
-                              _showVersionHistory(template);
-                            } else if (val == 'edit') {
-                              _showCreateOrEditModal(template: template);
-                            } else if (val == 'delete') {
-                              _confirmDelete(template);
-                            }
-                          },
-                          itemBuilder: (_) => [
-                            const PopupMenuItem(
-                              value: 'history',
-                              child: Row(
-                                children: [
-                                  Icon(Icons.history_rounded, size: 16),
-                                  SizedBox(width: 8),
-                                  Text('Version History'),
-                                ],
-                              ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.link_rounded,
+                              size: 12,
+                              color: AppColors.primaryGreen,
                             ),
-                            const PopupMenuItem(
-                              value: 'edit',
-                              child: Row(
-                                children: [
-                                  Icon(Icons.edit_outlined, size: 16),
-                                  SizedBox(width: 8),
-                                  Text('Edit'),
-                                ],
-                              ),
-                            ),
-                            const PopupMenuItem(
-                              value: 'delete',
-                              child: Row(
-                                children: [
-                                  Icon(Icons.delete_outline, size: 16, color: AppColors.error),
-                                  SizedBox(width: 8),
-                                  Text('Delete', style: TextStyle(color: AppColors.error)),
-                                ],
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                template.requirementCategory != null
+                                    ? '${template.requirementName!} (${template.requirementCategory})'
+                                    : template.requirementName!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.primaryGreen,
+                                ),
                               ),
                             ),
                           ],
-                        )
-                      else
-                        IconButton(
-                          icon: const Icon(Icons.history_rounded, size: 19),
-                          tooltip: 'Version History',
-                          constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
-                          padding: const EdgeInsets.all(4),
-                          onPressed: () => _showVersionHistory(template),
                         ),
+                      ),
+
+                    // Version metadata badge
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? AppColors.darkSurface2
+                            : const Color(0xFFF3F5F7),
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(
+                          color: isDark
+                              ? AppColors.darkBorder
+                              : const Color(0xFFE2E6EA),
+                          width: 0.6,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.history_rounded,
+                            size: 11.5,
+                            color: isDark
+                                ? AppColors.darkTextSecondary
+                                : AppColors.textSecondary,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            template.currentVersionNumber != null
+                                ? 'v${template.currentVersionNumber} (${template.versionCount} ver)'
+                                : '${template.versionCount} ver',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                              color: isDark
+                                  ? AppColors.darkTextSecondary
+                                  : AppColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    // Current filename metadata badge
+                    if (template.currentFileName != null)
+                      Container(
+                        constraints: BoxConstraints(
+                          maxWidth: isWide ? 220 : 165,
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? AppColors.darkSurface2
+                              : const Color(0xFFF3F5F7),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: isDark
+                                ? AppColors.darkBorder
+                                : const Color(0xFFE2E6EA),
+                            width: 0.6,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.insert_drive_file_outlined,
+                              size: 11.5,
+                              color: isDark
+                                  ? AppColors.darkTextMuted
+                                  : AppColors.textMuted,
+                            ),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                template.currentFileName!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: isDark
+                                      ? AppColors.darkTextMuted
+                                      : AppColors.textMuted,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+
+                if (equalHeight) const Spacer(),
+                const SizedBox(height: 12),
+                Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: isDark
+                      ? AppColors.darkBorder.withValues(alpha: 0.7)
+                      : const Color(0xFFF1F3F5),
+                ),
+                const SizedBox(height: 10),
+
+                // Footer Actions: Tonal Download Pill + Compact Icon Buttons
+                Row(
+                  children: [
+                    Material(
+                      color: AppColors.primaryGreen.withValues(
+                        alpha: isDark ? 0.18 : 0.10,
+                      ),
+                      borderRadius: BorderRadius.circular(20),
+                      child: InkWell(
+                        onTap: isDownloading
+                            ? null
+                            : () => _downloadTemplate(template),
+                        borderRadius: BorderRadius.circular(20),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (isDownloading)
+                                const SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: AppColors.primaryGreen,
+                                  ),
+                                )
+                              else
+                                const Icon(
+                                  Icons.download_rounded,
+                                  size: 15.5,
+                                  color: AppColors.primaryGreen,
+                                ),
+                              const SizedBox(width: 6),
+                              Text(
+                                isDownloading ? 'Downloading...' : 'Download',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.primaryGreen,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const Spacer(),
+                    IconButton(
+                      icon: Icon(
+                        Icons.history_rounded,
+                        size: 18,
+                        color: isDark
+                            ? AppColors.darkTextSecondary
+                            : AppColors.textSecondary,
+                      ),
+                      tooltip: 'Version History',
+                      visualDensity: VisualDensity.compact,
+                      constraints: const BoxConstraints(
+                        minWidth: 32,
+                        minHeight: 32,
+                      ),
+                      padding: const EdgeInsets.all(6),
+                      onPressed: () => _showVersionHistory(template),
+                    ),
+                    if (_isAdmin) ...[
+                      IconButton(
+                        icon: Icon(
+                          Icons.edit_outlined,
+                          size: 17.5,
+                          color: isDark
+                              ? AppColors.darkTextSecondary
+                              : AppColors.textSecondary,
+                        ),
+                        tooltip: 'Edit Template',
+                        visualDensity: VisualDensity.compact,
+                        constraints: const BoxConstraints(
+                          minWidth: 32,
+                          minHeight: 32,
+                        ),
+                        padding: const EdgeInsets.all(6),
+                        onPressed: () =>
+                            _showCreateOrEditModal(template: template),
+                      ),
+                      IconButton(
+                        icon: const Icon(
+                          Icons.delete_outline,
+                          size: 17.5,
+                          color: AppColors.error,
+                        ),
+                        tooltip: 'Delete Template',
+                        visualDensity: VisualDensity.compact,
+                        constraints: const BoxConstraints(
+                          minWidth: 32,
+                          minHeight: 32,
+                        ),
+                        padding: const EdgeInsets.all(6),
+                        onPressed: () => _confirmDelete(template),
+                      ),
                     ],
                   ],
                 ),
