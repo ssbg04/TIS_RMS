@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/network/api_constants.dart';
+import 'avatar_crop_dialog.dart';
 
 /// Represents a built-in, free, offline-ready avatar preset.
 class AvatarPreset {
@@ -402,14 +403,29 @@ class _AvatarPickerDialogState extends State<AvatarPickerDialog> {
         return;
       }
 
-      setState(() => _isSaving = true);
-      final updatedUrl = await widget.onUploadFile(File(path));
       if (!mounted) return;
-      setState(() {
-        _previewAvatarUrl = updatedUrl;
-        _isSaving = false;
-      });
-      Navigator.of(context).pop(updatedUrl);
+      final croppedFile = await AvatarCropDialog.show(
+        context,
+        imageFile: File(path),
+      );
+      if (croppedFile == null || !mounted) return;
+
+      setState(() => _isSaving = true);
+      try {
+        final updatedUrl = await widget.onUploadFile(croppedFile);
+        if (!mounted) return;
+        setState(() {
+          _previewAvatarUrl = updatedUrl;
+          _isSaving = false;
+        });
+        Navigator.of(context).pop(updatedUrl);
+      } finally {
+        try {
+          if (await croppedFile.exists()) {
+            await croppedFile.delete();
+          }
+        } catch (_) {}
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
