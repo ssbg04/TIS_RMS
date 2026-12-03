@@ -14,6 +14,7 @@ import '../../providers/template_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../shared/dialogs/error_dialog.dart';
 import '../../shared/dialogs/success_dialog.dart';
+import '../../shared/dialogs/warning_dialog.dart';
 import '../../shared/inputs/app_text_field.dart';
 import '../../shared/widgets/app_button_loader.dart';
 import '../../shared/widgets/app_error_state.dart';
@@ -826,17 +827,45 @@ class _TemplateFormDialogState extends ConsumerState<_TemplateFormDialog> {
   File? _pickedFile;
   bool _isSaving = false;
 
+  late final String _initialName;
+  late final String _initialDesc;
+  late final int? _initialRequirementId;
+  late final bool _initialIsActive;
+
+  void _onFieldChanged() {
+    if (mounted) setState(() {});
+  }
+
+  bool get _hasChanges {
+    if (widget.template == null) return true;
+    return _nameCtrl.text.trim() != _initialName ||
+        _descCtrl.text.trim() != _initialDesc ||
+        _selectedRequirementId != _initialRequirementId ||
+        _isActive != _initialIsActive ||
+        _pickedFile != null;
+  }
+
   @override
   void initState() {
     super.initState();
+    _initialName = (widget.template?.name ?? '').trim();
+    _initialDesc = (widget.template?.description ?? '').trim();
+    _initialRequirementId = widget.template?.requirementId;
+    _initialIsActive = widget.template?.isActive ?? true;
+
     _nameCtrl = TextEditingController(text: widget.template?.name ?? '');
     _descCtrl = TextEditingController(text: widget.template?.description ?? '');
     _selectedRequirementId = widget.template?.requirementId;
     _isActive = widget.template?.isActive ?? true;
+
+    _nameCtrl.addListener(_onFieldChanged);
+    _descCtrl.addListener(_onFieldChanged);
   }
 
   @override
   void dispose() {
+    _nameCtrl.removeListener(_onFieldChanged);
+    _descCtrl.removeListener(_onFieldChanged);
     _nameCtrl.dispose();
     _descCtrl.dispose();
     super.dispose();
@@ -859,12 +888,14 @@ class _TemplateFormDialogState extends ConsumerState<_TemplateFormDialog> {
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
     if (widget.template == null && _pickedFile == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please select a template file to upload.'),
-          backgroundColor: AppColors.error,
-        ),
+      showWarningDialog(
+        context,
+        'Template File Required',
+        'Please select a template file (.pdf, .docx, .doc, .xlsx, or .xls) to upload before creating a new template.',
       );
+      return;
+    }
+    if (widget.template != null && !_hasChanges) {
       return;
     }
 
@@ -1133,7 +1164,10 @@ class _TemplateFormDialogState extends ConsumerState<_TemplateFormDialog> {
                       ),
                       const SizedBox(width: 10),
                       ElevatedButton(
-                        onPressed: _isSaving ? null : _save,
+                        onPressed:
+                            (_isSaving || (isEdit && !_hasChanges))
+                                ? null
+                                : _save,
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppColors.primaryGreen,
                           foregroundColor: Colors.white,

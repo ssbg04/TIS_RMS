@@ -1793,18 +1793,11 @@ class _RequirementFormModalState extends ConsumerState<RequirementFormModal> {
                           ),
                       ],
                       const SizedBox(height: 12),
-                      DropdownButtonFormField<String>(
-                        initialValue: _acceptedFileTypes,
-                        decoration: InputDecoration(
-                          labelText: 'Accepted Formats',
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 12,
-                          ),
-                        ),
+                      AppDropdownField<String>(
+                        label: 'Accepted Formats',
+                        isRequired: true,
+                        prefixIcon: Icons.file_present_outlined,
+                        value: _acceptedFileTypes,
                         items: const [
                           DropdownMenuItem(value: 'pdf', child: Text('PDF only')),
                           DropdownMenuItem(
@@ -1824,22 +1817,19 @@ class _RequirementFormModalState extends ConsumerState<RequirementFormModal> {
                             child: Text('All Formats'),
                           ),
                         ],
-                        onChanged: (v) => setState(() => _acceptedFileTypes = v!),
+                        onChanged: (v) {
+                          if (v != null) {
+                            setState(() => _acceptedFileTypes = v);
+                          }
+                        },
                       ),
                       const SizedBox(height: 12),
-                      DropdownButtonFormField<int>(
-                        initialValue: _maxFiles,
-                        decoration: InputDecoration(
-                          labelText: 'Maximum Files Allowed',
-                          helperText: 'Max files per student for this requirement',
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 12,
-                          ),
-                        ),
+                      AppDropdownField<int>(
+                        label: 'Maximum Files Allowed',
+                        isRequired: true,
+                        helperText: 'Max files per student for this requirement',
+                        prefixIcon: Icons.format_list_numbered_rounded,
+                        value: _maxFiles,
                         items: [1, 2, 3, 4, 5, 10, 15, 20].map((n) {
                           return DropdownMenuItem<int>(
                             value: n,
