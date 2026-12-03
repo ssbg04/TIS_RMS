@@ -188,16 +188,16 @@ jobs:
           fi
 
           if [ -f "macos/Podfile" ]; then
-            sed -i '' "s/^# *platform :osx.*/platform :osx, '11.0'/" macos/Podfile
-            sed -i '' "s/^platform :osx.*/platform :osx, '11.0'/" macos/Podfile
+            sed -i '' "s/^# *platform :osx.*/platform :osx, '13.0'/" macos/Podfile
+            sed -i '' "s/^platform :osx.*/platform :osx, '13.0'/" macos/Podfile
             if ! grep -q "^platform :osx" macos/Podfile; then
-              printf "platform :osx, '11.0'\n%s\n" "$(cat macos/Podfile)" > macos/Podfile
+              printf "platform :osx, '13.0'\n%s\n" "$(cat macos/Podfile)" > macos/Podfile
             fi
           fi
 
           PBXPROJ="macos/Runner.xcodeproj/project.pbxproj"
           if [ -f "$PBXPROJ" ]; then
-            sed -i '' "s/MACOSX_DEPLOYMENT_TARGET = [0-9.]*;/MACOSX_DEPLOYMENT_TARGET = 11.0;/g" "$PBXPROJ"
+            sed -i '' "s/MACOSX_DEPLOYMENT_TARGET = [0-9.]*;/MACOSX_DEPLOYMENT_TARGET = 13.0;/g" "$PBXPROJ"
           fi
 
           for ENTITLEMENT in macos/Runner/Release.entitlements macos/Runner/DebugProfile.entitlements; do
