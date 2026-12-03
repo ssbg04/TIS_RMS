@@ -1,5 +1,5 @@
 import 'package:dio/dio.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import '../../core/services/app_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../domain/entities/user_model.dart';
 import '../../core/network/api_constants.dart';
@@ -31,7 +31,7 @@ class LoginOutcome {
 
 class AuthRepository {
   final Dio _dio = ApiConstants.createDio();
-  final FlutterSecureStorage _storage = const FlutterSecureStorage();
+  final AppSecureStorage _storage = const AppSecureStorage();
 
   static const _tokenKey = 'jwt_token';
   static const _rememberMeKey = 'remember_me';

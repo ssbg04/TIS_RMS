@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dio/dio.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import '../../core/services/app_secure_storage.dart';
 import '../../core/network/api_constants.dart';
 import '../../domain/repositories/student_repository.dart';
 import '../../domain/entities/student_model.dart';
@@ -44,7 +44,7 @@ final studentRepositoryProvider = Provider<StudentRepository>((ref) {
 final academicYearsProvider = FutureProvider.autoDispose<List<AcademicYear>>((
   ref,
 ) async {
-  final storage = const FlutterSecureStorage();
+  final storage = const AppSecureStorage();
   final token = await storage.read(key: 'jwt_token');
   final dio = ApiConstants.createDio();
 

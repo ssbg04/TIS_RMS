@@ -1,6 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import '../../../../core/services/app_secure_storage.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/utils/download_service.dart';
 import '../../../../core/utils/file_icon_helper.dart';
@@ -66,7 +66,7 @@ class _VersionHistorySheetState extends State<_VersionHistorySheet> {
     if (_loading.contains(version.id)) return;
     setState(() => _loading.add(version.id));
     try {
-      final token = await const FlutterSecureStorage().read(key: 'jwt_token');
+      final token = await const AppSecureStorage().read(key: 'jwt_token');
       if (token == null) throw Exception('Not authenticated');
       final dirPath = await DownloadService.getDownloadDirectoryPath();
       final sep = Platform.pathSeparator;

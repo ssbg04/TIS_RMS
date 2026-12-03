@@ -3,7 +3,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import '../../../../core/services/app_secure_storage.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -180,7 +180,7 @@ class _DocumentPreviewDialogState
   }
 
   Future<void> _loadToken() async {
-    final token = await const FlutterSecureStorage().read(key: 'jwt_token');
+    final token = await const AppSecureStorage().read(key: 'jwt_token');
     if (mounted) {
       setState(() {
         _token = token;

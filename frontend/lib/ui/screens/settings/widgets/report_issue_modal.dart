@@ -2,7 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import '../../../../core/services/app_secure_storage.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/network/api_constants.dart';
@@ -29,7 +29,7 @@ class _ReportIssueModalState extends State<ReportIssueModal> {
   final _formKey = GlobalKey<FormState>();
   final _titleController = TextEditingController();
   final _descriptionController = TextEditingController();
-  final _storage = const FlutterSecureStorage();
+  final _storage = const AppSecureStorage();
 
   String _category = 'bug'; // 'bug', 'feature', 'question'
   String _urgency = 'medium'; // 'low', 'medium', 'high'

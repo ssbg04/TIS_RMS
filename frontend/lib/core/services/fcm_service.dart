@@ -3,7 +3,7 @@ import 'package:dio/dio.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart' show kIsWeb, debugPrint;
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'app_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../network/api_constants.dart';
 import 'notification_service.dart';
@@ -126,7 +126,7 @@ class FcmService {
 
       String? jwtToken = prefs.getString('jwt_token');
       if (jwtToken == null || jwtToken.isEmpty) {
-        jwtToken = await const FlutterSecureStorage().read(key: 'jwt_token');
+        jwtToken = await const AppSecureStorage().read(key: 'jwt_token');
       }
       if (jwtToken == null || jwtToken.isEmpty) return;
 
@@ -156,7 +156,7 @@ class FcmService {
 
       String? jwtToken = prefs.getString('jwt_token');
       if (jwtToken == null || jwtToken.isEmpty) {
-        jwtToken = await const FlutterSecureStorage().read(key: 'jwt_token');
+        jwtToken = await const AppSecureStorage().read(key: 'jwt_token');
       }
       if (jwtToken != null && jwtToken.isNotEmpty) {
         final dio = Dio(BaseOptions(

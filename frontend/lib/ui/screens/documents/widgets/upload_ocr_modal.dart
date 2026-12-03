@@ -6,7 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import '../../../../core/services/app_secure_storage.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -333,7 +333,7 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
   Future<void> _searchStudentByLrn(String lrn) async {
     setState(() => _isSearchingStudent = true);
     try {
-      final storage = const FlutterSecureStorage();
+      final storage = const AppSecureStorage();
       final token = await storage.read(key: 'jwt_token');
       final dio = ApiConstants.createDio(BaseOptions(
         headers: {'Authorization': 'Bearer $token'},
@@ -867,7 +867,7 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
     setState(() => entry.isIdentifying = true);
 
     try {
-      final storage = const FlutterSecureStorage();
+      final storage = const AppSecureStorage();
       final token = await storage.read(key: 'jwt_token');
       final dio = ApiConstants.createDio(BaseOptions(
         headers: {'Authorization': 'Bearer $token'},
@@ -1098,7 +1098,7 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
     setState(() => _isUploading = true);
 
     try {
-      final storage = const FlutterSecureStorage();
+      final storage = const AppSecureStorage();
       final token = await storage.read(key: 'jwt_token');
       final dio = ApiConstants.createDio(BaseOptions(
         headers: {'Authorization': 'Bearer $token'},
@@ -1298,7 +1298,7 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
     setState(() => _isUploading = true);
 
     try {
-      final storage = const FlutterSecureStorage();
+      final storage = const AppSecureStorage();
       final token = await storage.read(key: 'jwt_token');
       final dio = ApiConstants.createDio(BaseOptions(
         headers: {'Authorization': 'Bearer $token'},
@@ -2442,7 +2442,7 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
     Future<void> runSearch(String query, StateSetter setDlgState) async {
       setDlgState(() => loading = true);
       try {
-        final storage = const FlutterSecureStorage();
+        final storage = const AppSecureStorage();
         final token = await storage.read(key: 'jwt_token');
         final dio = ApiConstants.createDio(BaseOptions(
           headers: {'Authorization': 'Bearer $token'},
@@ -3010,7 +3010,7 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
   }
 
   Future<void> _showLearnedAliasesDialog() async {
-    final storage = const FlutterSecureStorage();
+    final storage = const AppSecureStorage();
     final token = await storage.read(key: 'jwt_token');
     final dio = ApiConstants.createDio(BaseOptions(
       headers: {'Authorization': 'Bearer $token'},

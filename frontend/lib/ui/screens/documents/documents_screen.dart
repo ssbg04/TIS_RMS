@@ -33,7 +33,7 @@ import 'widgets/upload_version_modal.dart';
 import 'widgets/download_guide_dialog.dart';
 import '../../../core/utils/download_service.dart';
 import '../../../core/network/api_constants.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import '../../../core/services/app_secure_storage.dart';
 import 'widgets/recycle_bin_modal.dart';
 import 'widgets/student_archives_modal.dart';
 import 'widgets/bulk_operations_bar.dart';
@@ -438,7 +438,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
       showDocumentPreview(context: context, document: document);
     } else if (action == 'download') {
       try {
-        final token = await const FlutterSecureStorage().read(key: 'jwt_token');
+        final token = await const AppSecureStorage().read(key: 'jwt_token');
         if (token == null) return;
         final url =
             '${ApiConstants.baseUrl}/documents/${document.id}/view?token=$token&download=true';
@@ -636,7 +636,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
 
   Future<void> _handleBatchDownload() async {
     try {
-      final token = await const FlutterSecureStorage().read(key: 'jwt_token');
+      final token = await const AppSecureStorage().read(key: 'jwt_token');
       if (token == null) return;
 
       final docs = ref.read(documentPageProvider).valueOrNull?.documents ?? [];

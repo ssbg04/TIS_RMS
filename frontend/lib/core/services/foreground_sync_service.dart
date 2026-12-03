@@ -5,7 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show kIsWeb, debugPrint;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'app_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../network/api_constants.dart';
 import 'notification_service.dart';
@@ -16,7 +16,7 @@ void startForegroundCallback() {
 }
 
 class ForegroundSyncHandler extends TaskHandler {
-  final FlutterSecureStorage _storage = const FlutterSecureStorage();
+  final AppSecureStorage _storage = const AppSecureStorage();
   final NotificationService _notificationService = NotificationService();
 
   @override

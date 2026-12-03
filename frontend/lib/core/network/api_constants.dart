@@ -7,7 +7,7 @@ import 'package:device_info_plus/device_info_plus.dart';
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
 import 'package:flutter/foundation.dart' show kIsWeb, debugPrint;
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import '../services/app_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../ui/shared/dialogs/session_expired_dialog.dart';
 
@@ -31,7 +31,7 @@ class ApiConstants {
   static String _deviceName = '';
 
   static HttpClient? _sharedHttpClient;
-  static const FlutterSecureStorage _sharedStorage = FlutterSecureStorage();
+  static const AppSecureStorage _sharedStorage = AppSecureStorage();
   static String? _cachedJwtToken;
 
   static HttpClient _getSharedHttpClient() {

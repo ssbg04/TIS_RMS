@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import 'package:dio/dio.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'app_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
 import '../network/api_constants.dart';
@@ -22,7 +22,7 @@ void callbackDispatcher() {
 
       String? token = prefs.getString('jwt_token');
       if (token == null || token.isEmpty) {
-        const storage = FlutterSecureStorage();
+        const storage = AppSecureStorage();
         token = await storage.read(key: 'jwt_token');
       }
       if (token == null || token.isEmpty) {

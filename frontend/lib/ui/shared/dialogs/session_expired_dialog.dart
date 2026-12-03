@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import '../../../core/services/app_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_sizes.dart';
@@ -87,7 +87,7 @@ class SessionExpiredDialog {
                     // 1. Wipe credentials
                     ApiConstants.clearCachedToken();
                     try {
-                      const storage = FlutterSecureStorage();
+                      const storage = AppSecureStorage();
                       await storage.delete(key: 'jwt_token');
                       await storage.delete(key: 'remember_me');
                     } catch (_) {}

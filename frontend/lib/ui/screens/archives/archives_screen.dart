@@ -32,7 +32,7 @@ import '../documents/widgets/download_guide_dialog.dart';
 import '../../shared/dialogs/document_properties_dialog.dart';
 import '../../../core/utils/download_service.dart';
 import '../../../core/network/api_constants.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import '../../../core/services/app_secure_storage.dart';
 
 class ArchivesScreen extends ConsumerStatefulWidget {
   final String userRole;
@@ -337,7 +337,7 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
     } else if (action == 'download') {
       try {
         final token =
-            await const FlutterSecureStorage().read(key: 'jwt_token');
+            await const AppSecureStorage().read(key: 'jwt_token');
         if (token == null) return;
         final url =
             '${ApiConstants.baseUrl}/documents/${doc.id}/view?token=$token&download=true';
@@ -394,7 +394,7 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
 
   Future<void> _handleBatchDownload() async {
     try {
-      final token = await const FlutterSecureStorage().read(key: 'jwt_token');
+      final token = await const AppSecureStorage().read(key: 'jwt_token');
       if (token == null) return;
 
       final docs = ref.read(archiveDocumentPageProvider).valueOrNull?.documents ?? [];

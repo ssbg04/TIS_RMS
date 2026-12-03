@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import '../../../../core/services/app_secure_storage.dart';
 import '../../../../core/network/api_constants.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/utils/date_utils.dart';
@@ -58,7 +58,7 @@ class _FileFolderCardState extends State<FileFolderCard> {
   void initState() {
     super.initState();
     if (widget.token == null && _cachedToken == null) {
-      const FlutterSecureStorage().read(key: 'jwt_token').then((t) {
+      const AppSecureStorage().read(key: 'jwt_token').then((t) {
         if (mounted && t != null) {
           setState(() => _cachedToken = t);
         }

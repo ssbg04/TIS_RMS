@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import '../../../../core/services/app_secure_storage.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../shared/widgets/app_error_state.dart';
 import '../../../../core/network/api_constants.dart';
@@ -104,7 +104,7 @@ class _StudentArchivesModalState extends ConsumerState<StudentArchivesModal> {
 
   Future<void> _handleDownload(DocumentModel doc) async {
     try {
-      final token = await const FlutterSecureStorage().read(key: 'jwt_token');
+      final token = await const AppSecureStorage().read(key: 'jwt_token');
       if (token == null) return;
       final url =
           '${ApiConstants.baseUrl}/documents/${doc.id}/view?token=$token&download=true';
@@ -304,7 +304,7 @@ class _StudentArchivesModalState extends ConsumerState<StudentArchivesModal> {
   Future<void> _handleBatchDownload(List<DocumentModel> allDocs) async {
     if (_selectedIds.isEmpty) return;
     try {
-      final token = await const FlutterSecureStorage().read(key: 'jwt_token');
+      final token = await const AppSecureStorage().read(key: 'jwt_token');
       if (token == null) return;
 
       int successCount = 0;

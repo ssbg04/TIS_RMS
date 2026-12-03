@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart' show kIsWeb, debugPrint;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'app_secure_storage.dart';
 import 'package:local_auth/local_auth.dart';
 import '../constants/app_colors.dart';
 import '../../ui/providers/auth_provider.dart';
@@ -11,7 +11,7 @@ class BiometricAuthService {
   BiometricAuthService._();
 
   static final LocalAuthentication _auth = LocalAuthentication();
-  static const FlutterSecureStorage _storage = FlutterSecureStorage();
+  static const AppSecureStorage _storage = AppSecureStorage();
 
   // Storage keys (Per-user namespaced)
   static const String _keyEnrolledUsers = 'biometric_enrolled_users';
