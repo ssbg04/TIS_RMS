@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/network/api_constants.dart';
 import '../../../../core/utils/download_service.dart';
+import '../../../../core/services/external_document_service.dart';
 import '../../../../domain/entities/document_model.dart';
 import '../../../../domain/repositories/document_repository.dart';
 import '../../../providers/document_provider.dart';
@@ -399,38 +400,12 @@ class _DocumentPreviewDialogState
         filePath = '${tempDir.path}${Platform.pathSeparator}$safeName';
         final file = File(filePath);
         if (!await file.exists()) {
-          final dio = Dio();
+          final dio = ApiConstants.createDio();
           await dio.download(_downloadUrl, filePath);
         }
       }
 
-      if (Platform.isWindows && openWith) {
-        // Use openwith.exe directly (runInShell: false) to avoid cmd.exe shell injection
-        final result = await Process.run(
-          'openwith.exe',
-          [filePath],
-          runInShell: false,
-        );
-        if (result.exitCode != 0) {
-          await Process.run(
-            'rundll32.exe',
-            ['shell32.dll,OpenAs_RunDLL', filePath],
-            runInShell: false,
-          );
-        }
-      } else {
-        // Uses native ShellExecuteW on Windows and FileProvider on Android/iOS (no cmd.exe)
-        final result = await OpenFilex.open(filePath);
-        if (result.type == ResultType.noAppToOpen) {
-          throw Exception('No application installed on your device to open this file.');
-        } else if (result.type == ResultType.fileNotFound) {
-          throw Exception('File not found: $filePath');
-        } else if (result.type == ResultType.permissionDenied) {
-          throw Exception('Permission denied to open file.');
-        } else if (result.type == ResultType.error) {
-          throw Exception(result.message);
-        }
-      }
+      await ExternalDocumentService.launchFilePath(filePath, openWith: openWith);
     } catch (e) {
       if (mounted) {
         showErrorDialog(context, 'Launch Failed', 'Could not open external viewer: $e');

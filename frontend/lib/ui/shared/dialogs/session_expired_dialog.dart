@@ -14,12 +14,19 @@ import '../../screens/login/login_screen.dart';
 class SessionExpiredDialog {
   static bool _isShowing = false;
 
-  /// Shows non-technical session expired alert and transitions to LoginScreen.
-  static Future<void> show([BuildContext? context]) async {
+  /// Shows non-technical session expired / remotely signed-out alert and transitions to LoginScreen.
+  static Future<void> show({
+    BuildContext? context,
+    String? title,
+    String? message,
+  }) async {
     final ctx = context ?? NavigationService.currentContext;
     if (ctx == null || _isShowing) return;
 
     _isShowing = true;
+    final effectiveTitle = title ?? 'Session Ended';
+    final effectiveMessage = message ??
+        'For your account\'s security, your login session has ended. Please sign in again to continue using TIS RMS.';
 
     try {
       SoundService.playWarning();
@@ -59,7 +66,7 @@ class SessionExpiredDialog {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    'Session Ended',
+                    effectiveTitle,
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.bold,
@@ -70,7 +77,7 @@ class SessionExpiredDialog {
               ],
             ),
             content: Text(
-              'For your account\'s security, your login session has ended. Please sign in again to continue using TIS RMS.',
+              effectiveMessage,
               style: TextStyle(
                 fontSize: 14,
                 height: 1.5,

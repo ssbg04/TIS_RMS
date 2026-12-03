@@ -3,10 +3,15 @@ import 'dart:io';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:socket_io_client/socket_io_client.dart' as socket_io;
+import '../../core/network/api_constants.dart';
 import '../../domain/repositories/connected_users_repository.dart';
 import '../../domain/entities/connected_user_model.dart';
 import '../../domain/entities/user_model.dart';
 import '../../core/network/server_discovery.dart';
+import '../shared/dialogs/session_expired_dialog.dart';
 
 final connectedUsersRepositoryProvider = Provider<ConnectedUsersRepository>(
   (ref) => ConnectedUsersRepository(),
@@ -23,6 +28,7 @@ class HeartbeatService {
   final Ref? _ref;
   Timer? _timer;
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
+  socket_io.Socket? _sessionSocket;
   UserModel? _currentUser;
   int _consecutiveFailures = 0;
   bool _isRecovering = false;
@@ -50,8 +56,72 @@ class HeartbeatService {
     // 1. Reactive OS network listener
     _initConnectivityListener();
 
-    // 2. Initial heartbeat and adaptive scheduler
+    // 2. Real-time Socket.IO listener for instant remote session sign-out
+    _connectSessionSocket();
+
+    // 3. Initial heartbeat and adaptive scheduler
     _sendHeartbeat();
+  }
+
+  Future<void> _connectSessionSocket() async {
+    _disconnectSessionSocket();
+    final token = await ApiConstants.getAuthToken();
+    if (token == null || token.isEmpty || _currentUser == null) return;
+
+    final socketUrl = ApiConstants.baseUrl.replaceFirst(RegExp(r'/api/?$'), '');
+    final socket = socket_io.io(
+      socketUrl,
+      socket_io.OptionBuilder()
+          .setTransports(['websocket', 'polling'])
+          .setAuth({
+            'token': token,
+            'deviceId': ApiConstants.clientDeviceId,
+          })
+          .enableReconnection()
+          .disableAutoConnect()
+          .build(),
+    );
+
+    socket.on('session_revoked', (payload) async {
+      debugPrint('[HeartbeatService] Received session_revoked: $payload');
+      String? message;
+      if (payload is Map && payload['message'] != null) {
+        message = payload['message'].toString();
+      }
+      stop(sendServerLogout: false);
+
+      ApiConstants.clearCachedToken();
+      try {
+        const storage = FlutterSecureStorage();
+        await storage.delete(key: 'jwt_token');
+        await storage.delete(key: 'remember_me');
+      } catch (_) {}
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.remove('jwt_token');
+        await prefs.remove('rememberMe');
+      } catch (_) {}
+
+      Future.microtask(() {
+        SessionExpiredDialog.show(
+          title: 'Signed Out',
+          message: message ??
+              'This device was signed out from another device. Please sign in again.',
+        );
+      });
+    });
+
+    _sessionSocket = socket;
+    socket.connect();
+  }
+
+  void _disconnectSessionSocket() {
+    try {
+      _sessionSocket?.off('session_revoked');
+      _sessionSocket?.disconnect();
+      _sessionSocket?.dispose();
+    } catch (_) {}
+    _sessionSocket = null;
   }
 
   void _initConnectivityListener() {
@@ -162,14 +232,17 @@ class HeartbeatService {
     }
   }
 
-  void stop() {
+  void stop({bool sendServerLogout = true}) {
     _timer?.cancel();
     _timer = null;
     _connectivitySubscription?.cancel();
     _connectivitySubscription = null;
+    _disconnectSessionSocket();
     final user = _currentUser;
     if (user != null) {
-      _repository.sendLogout(username: user.username);
+      if (sendServerLogout) {
+        _repository.sendLogout(username: user.username);
+      }
       _currentUser = null;
     }
   }

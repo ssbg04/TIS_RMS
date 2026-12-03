@@ -1689,7 +1689,7 @@ exports.getSessions = (req, res) => {
 // ── DELETE /api/auth/sessions/:id — revoke a specific session ─────────────────
 exports.revokeSession = (req, res) => {
     try {
-        const session = db.prepare('SELECT id, user_id, device_id, platform, device_name FROM user_sessions WHERE id = ?').get(req.params.id);
+        const session = db.prepare('SELECT id, user_id, token_hash, device_id, platform, device_name FROM user_sessions WHERE id = ?').get(req.params.id);
         if (!session) return res.status(404).json({ message: 'Session not found' });
         if (session.user_id !== req.user.id) return res.status(403).json({ message: 'Not your session' });
 
@@ -1704,6 +1704,18 @@ exports.revokeSession = (req, res) => {
             if (session.platform && session.device_name) {
                 db.prepare('DELETE FROM user_biometric_tokens WHERE user_id = ? AND platform = ? AND device_name = ?').run(session.user_id, session.platform, session.device_name);
             }
+        } catch (_) {}
+
+        // Push real-time sign-out to the revoked device immediately
+        try {
+            const { emitSessionRevoked } = require('../services/socketService');
+            emitSessionRevoked({
+                userId: session.user_id,
+                revokedTokenHashes: session.token_hash ? [session.token_hash] : [],
+                revokedDeviceIds: session.device_id ? [session.device_id] : [],
+                reason: 'device_signed_out',
+                message: 'This device was signed out from another device. Please sign in again.',
+            });
         } catch (_) {}
 
         res.json({ message: 'Session revoked' });
@@ -1737,6 +1749,17 @@ exports.revokeAllOtherSessions = (req, res) => {
             } else {
                 db.prepare('DELETE FROM user_biometric_tokens WHERE user_id = ?').run(req.user.id);
             }
+        } catch (_) {}
+
+        // Push real-time sign-out to all other connected devices immediately
+        try {
+            const { emitSessionRevoked } = require('../services/socketService');
+            emitSessionRevoked({
+                userId: req.user.id,
+                keepTokenHash: currentHash,
+                reason: 'signed_out_other_devices',
+                message: 'You were signed out from all other devices. Please sign in again.',
+            });
         } catch (_) {}
 
         res.json({ message: 'All other sessions revoked' });

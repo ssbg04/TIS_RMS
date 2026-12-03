@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 require('dotenv').config();
 const db = require('../config/db');
@@ -42,6 +43,20 @@ const authenticateToken = (req, res, next) => {
                 });
             }
 
+            // Verify this JWT still belongs to an active (non-revoked) session in user_sessions
+            const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+            const activeSession = db.prepare(
+                'SELECT id FROM user_sessions WHERE user_id = ? AND token_hash = ?'
+            ).get(dbUser.id, tokenHash);
+            if (!activeSession) {
+                return res.status(401).json({
+                    message: 'This device has been signed out. Please sign in again.',
+                    code: 'SESSION_REVOKED',
+                    isRevoked: true
+                });
+            }
+
+            req.tokenHash = tokenHash;
             req.user = { ...user, role: dbUser.role, is_active: dbUser.is_active };
             next();
         } catch (dbErr) {

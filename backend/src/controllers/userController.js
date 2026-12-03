@@ -284,6 +284,12 @@ exports.updateUser = async (req, res) => {
             try {
                 db.prepare('DELETE FROM user_sessions WHERE user_id = ?').run(id);
                 db.prepare('DELETE FROM user_biometric_tokens WHERE user_id = ?').run(id);
+                const { emitSessionRevoked } = require('../services/socketService');
+                emitSessionRevoked({
+                    userId: Number(id),
+                    reason: 'role_changed',
+                    message: 'Your account role was updated by an administrator. Please sign in again.',
+                });
             } catch (_) {}
         }
         if (email !== undefined && email !== (user.email || '')) changes.push(`Email: "${user.email || ''}" → "${email || ''}"`);
@@ -489,6 +495,12 @@ exports.toggleUserStatus = (req, res) => {
             try {
                 db.prepare("DELETE FROM user_sessions WHERE user_id = ?").run(id);
                 db.prepare("DELETE FROM user_biometric_tokens WHERE user_id = ?").run(id);
+                const { emitSessionRevoked } = require('../services/socketService');
+                emitSessionRevoked({
+                    userId: Number(id),
+                    reason: 'account_deactivated',
+                    message: 'Your account has been deactivated by an administrator.',
+                });
             } catch (_) {}
         }
 

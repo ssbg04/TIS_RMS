@@ -1853,25 +1853,64 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
   }
 
   Widget _buildBatchTypeSelectorSection(List<dynamic> requirements, bool isDark) {
+    final seenReqIds = <int>{};
     final enabledReqs = requirements
         .where((r) => r is DocumentRequirementModel ? r.isEnabled : true)
+        .where((r) => seenReqIds.add(r.id as int))
         .toList();
+    final effectiveBatchReqId = _batchRequirementId != null &&
+            enabledReqs.any((r) => (r.id as int) == _batchRequirementId)
+        ? _batchRequirementId
+        : null;
+    final labelColor = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 2, bottom: 5),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Document Type for Entire Batch',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: labelColor,
+                ),
+              ),
+              const Text(
+                ' *',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.error,
+                ),
+              ),
+            ],
+          ),
+        ),
         DropdownButtonFormField<int>(
-          initialValue: _batchRequirementId,
+          key: ValueKey('batch_doc_type_dropdown_${enabledReqs.length}'),
+          initialValue: effectiveBatchReqId,
           isExpanded: true,
-          decoration: InputDecoration(
-            labelText: 'Select Document Type for Entire Batch',
-            prefixIcon: const Icon(Icons.description_outlined, size: 20),
-            filled: true,
-            fillColor: isDark ? AppColors.darkSurface2 : Colors.grey.shade50,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
+          dropdownColor: isDark ? AppColors.darkSurfaceCard : Colors.white,
+          style: TextStyle(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w500,
+            color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+          ),
+          decoration: buildAppInputDecoration(
+            context,
+            hintText: 'Select document type for entire batch',
+            prefixIcon: Icon(
+              Icons.description_outlined,
+              size: 18,
+              color: labelColor,
             ),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
           ),
           items: enabledReqs.map((r) {
             final id = r.id as int;

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/services/external_document_service.dart';
 import '../../../domain/entities/document_model.dart';
 import '../../../domain/entities/folder_model.dart';
 import '../../../domain/repositories/document_repository.dart'
@@ -315,8 +316,10 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
 
   // ── Document file menu (print, download, preview) ──────────────
   Future<void> _handleDocumentAction(String action, DocumentModel doc) async {
-    if (action == 'preview' || action == 'open_with') {
+    if (action == 'preview') {
       _handlePreview(doc);
+    } else if (action == 'open_with') {
+      await ExternalDocumentService.openWith(context, document: doc);
     } else if (action == 'version_history') {
       showDocumentVersionHistory(context, document: doc);
     } else if (action == 'properties') {

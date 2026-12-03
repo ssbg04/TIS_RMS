@@ -29,6 +29,7 @@ class OcrScanningAnimation extends StatefulWidget {
 class _OcrScanningAnimationState extends State<OcrScanningAnimation>
     with SingleTickerProviderStateMixin {
   late final AnimationController _scanController;
+  late final CurvedAnimation _scanCurve;
   Timer? _stepTimer;
   int _activeStep = 0;
 
@@ -48,6 +49,10 @@ class _OcrScanningAnimationState extends State<OcrScanningAnimation>
       vsync: this,
       duration: const Duration(milliseconds: 1800),
     )..repeat(reverse: true);
+    _scanCurve = CurvedAnimation(
+      parent: _scanController,
+      curve: Curves.easeInOut,
+    );
 
     _stepTimer = Timer.periodic(const Duration(milliseconds: 1350), (_) {
       if (!mounted) return;
@@ -65,6 +70,7 @@ class _OcrScanningAnimationState extends State<OcrScanningAnimation>
   @override
   void dispose() {
     _stepTimer?.cancel();
+    _scanCurve.dispose();
     _scanController.dispose();
     super.dispose();
   }
@@ -96,11 +102,11 @@ class _OcrScanningAnimationState extends State<OcrScanningAnimation>
             width: scannerSize,
             height: scannerSize,
             child: AnimatedBuilder(
-              animation: _scanController,
+              animation: _scanCurve,
               builder: (context, _) {
                 return CustomPaint(
                   painter: _OcrLaserScannerPainter(
-                    progress: _scanController.value,
+                    progress: _scanCurve.value,
                     isDark: isDark,
                     primaryColor: AppColors.primaryGreen,
                   ),
@@ -197,64 +203,86 @@ class _OcrScanningAnimationState extends State<OcrScanningAnimation>
                     padding: EdgeInsets.only(
                       bottom: index == _steps.length - 1 ? 0 : 7,
                     ),
-                    child: Row(
-                      children: [
-                        SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: Center(
-                            child: isDone
-                                ? const Icon(
-                                    Icons.check_circle_rounded,
-                                    size: 16,
-                                    color: AppColors.primaryGreen,
-                                  )
-                                : isCurrent
-                                    ? const SizedBox(
-                                        width: 13,
-                                        height: 13,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: AppColors.primaryGreen,
-                                        ),
-                                      )
-                                    : Container(
-                                        width: 7,
-                                        height: 7,
-                                        decoration: BoxDecoration(
-                                          shape: BoxShape.circle,
-                                          color: isDark
-                                              ? Colors.white24
-                                              : Colors.grey.shade300,
-                                        ),
+                    child: AnimatedOpacity(
+                      duration: const Duration(milliseconds: 240),
+                      curve: Curves.easeInOut,
+                      opacity: isCurrent ? 1.0 : (isDone ? 0.88 : 0.6),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: Center(
+                              child: AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 260),
+                                switchInCurve: Curves.easeInOut,
+                                switchOutCurve: Curves.easeInOut,
+                                transitionBuilder: (child, anim) =>
+                                    FadeTransition(
+                                      opacity: anim,
+                                      child: ScaleTransition(
+                                        scale: anim,
+                                        child: child,
                                       ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: AnimatedDefaultTextStyle(
-                            duration: const Duration(milliseconds: 220),
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: isCurrent
-                                  ? FontWeight.w600
-                                  : isDone
-                                      ? FontWeight.w500
-                                      : FontWeight.normal,
-                              color: isCurrent
-                                  ? (isDark ? Colors.white : AppColors.primaryGreen)
-                                  : isDone
-                                      ? (isDark
-                                          ? AppColors.darkTextPrimary
-                                          : AppColors.textPrimary)
-                                      : (isDark
-                                          ? Colors.white38
-                                          : Colors.grey.shade400),
+                                    ),
+                                child: isDone
+                                    ? const Icon(
+                                        Icons.check_circle_rounded,
+                                        key: ValueKey('done'),
+                                        size: 16,
+                                        color: AppColors.primaryGreen,
+                                      )
+                                    : isCurrent
+                                        ? const SizedBox(
+                                            key: ValueKey('active'),
+                                            width: 13,
+                                            height: 13,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                              color: AppColors.primaryGreen,
+                                            ),
+                                          )
+                                        : Container(
+                                            key: const ValueKey('pending'),
+                                            width: 7,
+                                            height: 7,
+                                            decoration: BoxDecoration(
+                                              shape: BoxShape.circle,
+                                              color: isDark
+                                                  ? Colors.white24
+                                                  : Colors.grey.shade300,
+                                            ),
+                                          ),
+                              ),
                             ),
-                            child: Text(_steps[index]),
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: AnimatedDefaultTextStyle(
+                              duration: const Duration(milliseconds: 240),
+                              curve: Curves.easeInOut,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: isCurrent
+                                    ? FontWeight.w600
+                                    : isDone
+                                        ? FontWeight.w500
+                                        : FontWeight.normal,
+                                color: isCurrent
+                                    ? (isDark ? Colors.white : AppColors.primaryGreen)
+                                    : isDone
+                                        ? (isDark
+                                            ? AppColors.darkTextPrimary
+                                            : AppColors.textPrimary)
+                                        : (isDark
+                                            ? Colors.white38
+                                            : Colors.grey.shade400),
+                              ),
+                              child: Text(_steps[index]),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   );
                 }),

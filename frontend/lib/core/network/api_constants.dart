@@ -359,6 +359,8 @@ class ApiConstants {
           final statusCode = err.response?.statusCode;
           final data = err.response?.data;
           final isDeactivated = data is Map && data['isDeactivated'] == true;
+          final isRevoked = data is Map &&
+              (data['code'] == 'SESSION_REVOKED' || data['isRevoked'] == true);
           final isExpired = data is Map &&
               data['message']?.toString().toLowerCase().contains('expired') == true;
 
@@ -369,7 +371,7 @@ class ApiConstants {
               authHeader != 'Bearer undefined';
 
           if (hasAuth && (statusCode == 401 || (statusCode == 403 && (isDeactivated || isExpired)))) {
-            // Expire / wipe stored JWT token immediately on deactivation or expiration
+            // Expire / wipe stored JWT token immediately on deactivation, revocation, or expiration
             clearCachedToken();
             try {
               await _sharedStorage.delete(key: 'jwt_token');
@@ -381,9 +383,19 @@ class ApiConstants {
               await prefs.remove('rememberMe');
             } catch (_) {}
 
+            final dialogTitle = isDeactivated
+                ? 'Account Deactivated'
+                : (isRevoked ? 'Signed Out' : null);
+            final dialogMessage = (isDeactivated || isRevoked)
+                ? data['message']?.toString()
+                : null;
+
             // Trigger non-technical re-login modal and navigate to LoginScreen
             Future.microtask(() {
-              SessionExpiredDialog.show();
+              SessionExpiredDialog.show(
+                title: dialogTitle,
+                message: dialogMessage,
+              );
             });
           }
 

@@ -32,12 +32,18 @@ String computeNormalizedVersionFileName(
 
 class UploadVersionModal extends ConsumerStatefulWidget {
   final DocumentModel document;
+  final String? prePickedPath;
 
-  const UploadVersionModal({super.key, required this.document});
+  const UploadVersionModal({
+    super.key,
+    required this.document,
+    this.prePickedPath,
+  });
 
   static Future<bool?> show(
     BuildContext context, {
     required DocumentModel document,
+    String? prePickedPath,
   }) {
     return showDialog<bool>(
       context: context,
@@ -53,7 +59,10 @@ class UploadVersionModal extends ConsumerStatefulWidget {
             maxWidth: 480,
             maxHeight: MediaQuery.of(context).size.height * 0.88,
           ),
-          child: UploadVersionModal(document: document),
+          child: UploadVersionModal(
+            document: document,
+            prePickedPath: prePickedPath,
+          ),
         ),
       ),
     );
@@ -72,6 +81,21 @@ class _UploadVersionModalState extends ConsumerState<UploadVersionModal> {
   String? _pickedFileSize;
   bool _isUploading = false;
   double _uploadProgress = 0.0;
+
+  @override
+  void initState() {
+    super.initState();
+    final path = widget.prePickedPath;
+    if (path != null && path.isNotEmpty) {
+      final file = File(path);
+      if (file.existsSync()) {
+        _pickedFile = file;
+        _pickedFileName =
+            file.uri.pathSegments.isNotEmpty ? file.uri.pathSegments.last : path;
+        _pickedFileSize = _formatSize(file.lengthSync());
+      }
+    }
+  }
 
   @override
   void dispose() {

@@ -1395,16 +1395,11 @@ class _AddUserModalContentState extends ConsumerState<_AddUserModalContent> {
               onChanged: (_) => setState(() {}),
             ),
             const SizedBox(height: AppSizes.p12),
-            DropdownButtonFormField<String>(
-              isExpanded: true,
-              initialValue: _selectedRole,
-              decoration: const InputDecoration(
-                labelText: 'Role',
-                prefixIcon: Icon(
-                  Icons.shield_outlined,
-                  color: AppColors.textSecondary,
-                ),
-              ),
+            AppDropdownField<String>(
+              value: _selectedRole,
+              label: 'Role',
+              isRequired: true,
+              prefixIcon: Icons.shield_outlined,
               items: const [
                 DropdownMenuItem(value: 'teacher', child: Text('Teacher')),
                 DropdownMenuItem(value: 'admin', child: Text('Admin')),
@@ -2033,18 +2028,18 @@ class _ResetPasswordConfirmationDialogState
                 if (hasValidEmail) ...[
                   const SizedBox(height: 16),
                   // Expiration selector
-                  DropdownButtonFormField<int>(
+                  AppDropdownField<int>(
                     key: ValueKey('reset_link_expiration_$_selectedExpiration'),
-                    initialValue: _selectedExpiration,
-                    decoration: const InputDecoration(
-                      labelText: 'Link Expiration Time',
-                      prefixIcon: Icon(Icons.timer_outlined),
-                      isDense: true,
-                    ),
+                    value: _selectedExpiration,
+                    label: 'Link Expiration Time',
+                    prefixIcon: Icons.timer_outlined,
                     items: _expirationOptions.map((opt) {
                       return DropdownMenuItem<int>(
                         value: opt['value'] as int,
-                        child: Text(opt['label'] as String, style: const TextStyle(fontSize: 13)),
+                        child: Text(
+                          opt['label'] as String,
+                          style: const TextStyle(fontSize: 13),
+                        ),
                       );
                     }).toList(),
                     onChanged: (val) {

@@ -331,7 +331,7 @@ class _RequirementsModalState extends ConsumerState<RequirementsModal>
           ),
 
           // ── Focused Filter & Search Bar ──
-          _buildControlBar(isWide, isDark, () {
+          _buildControlBar(isWide, isDark, currentList, () {
             final activeCategory = _tabController.index == 0 ? 'JHS' : 'SHS';
             _showFormModal(defaultCategory: activeCategory);
           }),
@@ -544,11 +544,22 @@ class _RequirementsModalState extends ConsumerState<RequirementsModal>
   // ─────────────────────────────────────────────────────────
   // Control Bar (Search, Direct Filter Chips, Sort & Add)
   // ─────────────────────────────────────────────────────────
-  Widget _buildControlBar(bool isWide, bool isDark, VoidCallback onAdd) {
+  Widget _buildControlBar(
+    bool isWide,
+    bool isDark,
+    List<DocumentRequirementModel> currentList,
+    VoidCallback onAdd,
+  ) {
+    final allCount = currentList.length;
+    final mandatoryCount = currentList.where((r) => r.isMandatory).length;
+    final optionalCount = currentList.where((r) => !r.isMandatory).length;
+    final inactiveCount = currentList.where((r) => !r.isEnabled).length;
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       color: isDark ? AppColors.darkSurfaceCard : Colors.white,
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
@@ -694,18 +705,21 @@ class _RequirementsModalState extends ConsumerState<RequirementsModal>
           const SizedBox(height: 8),
 
           // Quick Filter Segmented Chips (All / Mandatory / Optional / Inactive)
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                _filterChip(0, 'All', isDark),
-                const SizedBox(width: 6),
-                _filterChip(1, 'Mandatory', isDark),
-                const SizedBox(width: 6),
-                _filterChip(2, 'Optional', isDark),
-                const SizedBox(width: 6),
-                _filterChip(3, 'Inactive', isDark),
-              ],
+          Align(
+            alignment: Alignment.centerLeft,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  _filterChip(0, 'All ($allCount)', isDark),
+                  const SizedBox(width: 6),
+                  _filterChip(1, 'Mandatory ($mandatoryCount)', isDark),
+                  const SizedBox(width: 6),
+                  _filterChip(2, 'Optional ($optionalCount)', isDark),
+                  const SizedBox(width: 6),
+                  _filterChip(3, 'Inactive ($inactiveCount)', isDark),
+                ],
+              ),
             ),
           ),
         ],
@@ -839,58 +853,144 @@ class _RequirementsModalState extends ConsumerState<RequirementsModal>
     final items = _applyFiltersAndSort(rawList);
 
     if (items.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.inventory_2_outlined, size: 48, color: Colors.grey.shade400),
-              const SizedBox(height: 12),
-              Text(
-                'No requirements found',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
-                  color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+      return RefreshIndicator(
+        color: AppColors.primaryGreen,
+        onRefresh: () => ref.refresh(requirementsSettingsProvider.future),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            return SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.inventory_2_outlined, size: 48, color: Colors.grey.shade400),
+                        const SizedBox(height: 12),
+                        Text(
+                          'No requirements found',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                            color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          _searchQuery.isNotEmpty || _selectedFilterIndex != 0
+                              ? 'Try adjusting your search or filter.'
+                              : 'Get started by creating your first document requirement.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: isDark ? AppColors.darkTextMuted : AppColors.textMuted,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 16),
+                        ElevatedButton.icon(
+                          onPressed: () => _showFormModal(defaultCategory: defaultCategory),
+                          icon: const Icon(Icons.add, size: 16),
+                          label: const Text('Add Requirement'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.primaryGreen,
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
-              const SizedBox(height: 6),
-              Text(
-                _searchQuery.isNotEmpty || _selectedFilterIndex != 0
-                    ? 'Try adjusting your search or filter.'
-                    : 'Get started by creating your first document requirement.',
-                style: TextStyle(fontSize: 12, color: isDark ? AppColors.darkTextMuted : AppColors.textMuted),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 16),
-              ElevatedButton.icon(
-                onPressed: () => _showFormModal(defaultCategory: defaultCategory),
-                icon: const Icon(Icons.add, size: 16),
-                label: const Text('Add Requirement'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primaryGreen,
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                ),
-              ),
-            ],
-          ),
+            );
+          },
         ),
       );
     }
 
-    return ListView.separated(
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: EdgeInsets.fromLTRB(16, 12, 16, isWide ? 16 : 84),
-      itemCount: items.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 8),
-      itemBuilder: (context, index) {
-        final req = items[index];
-        final isSelected = _selectedIds.contains(req.id);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final useTwoColumns = constraints.maxWidth >= 860;
+        if (!useTwoColumns) {
+          return RefreshIndicator(
+            color: AppColors.primaryGreen,
+            onRefresh: () => ref.refresh(requirementsSettingsProvider.future),
+            child: ListView.separated(
+              physics: const AlwaysScrollableScrollPhysics(),
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: EdgeInsets.fromLTRB(16, 12, 16, isWide ? 16 : 84),
+              itemCount: items.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 8),
+              itemBuilder: (context, index) => _buildRequirementCard(
+                items[index],
+                isWide,
+                isDark,
+                defaultCategory,
+              ),
+            ),
+          );
+        }
 
-        return Container(
+        final rowCount = (items.length + 1) ~/ 2;
+        return RefreshIndicator(
+          color: AppColors.primaryGreen,
+          onRefresh: () => ref.refresh(requirementsSettingsProvider.future),
+          child: ListView.separated(
+            physics: const AlwaysScrollableScrollPhysics(),
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+            itemCount: rowCount,
+            separatorBuilder: (_, _) => const SizedBox(height: 12),
+            itemBuilder: (context, rowIndex) {
+              final leftIndex = rowIndex * 2;
+              final rightIndex = leftIndex + 1;
+              final hasRight = rightIndex < items.length;
+              return IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: _buildRequirementCard(
+                        items[leftIndex],
+                        isWide,
+                        isDark,
+                        defaultCategory,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: hasRight
+                          ? _buildRequirementCard(
+                              items[rightIndex],
+                              isWide,
+                              isDark,
+                              defaultCategory,
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildRequirementCard(
+    DocumentRequirementModel req,
+    bool isWide,
+    bool isDark,
+    String defaultCategory,
+  ) {
+    final isSelected = _selectedIds.contains(req.id);
+
+    return Container(
           decoration: BoxDecoration(
             color: isSelected
                 ? AppColors.primaryGreen.withValues(alpha: isDark ? 0.15 : 0.08)
@@ -995,7 +1095,7 @@ class _RequirementsModalState extends ConsumerState<RequirementsModal>
                                                 req.copyWith(isMandatory: !req.isMandatory),
                                               );
                                         } catch (e) {
-                                          if (!context.mounted) return;
+                                          if (!mounted) return;
                                           showErrorDialog(
                                             context,
                                             'Update Failed',
@@ -1239,7 +1339,7 @@ class _RequirementsModalState extends ConsumerState<RequirementsModal>
                                           .read(requirementMutationProvider.notifier)
                                           .updateRequirement(req.copyWith(isEnabled: val));
                                     } catch (e) {
-                                      if (!context.mounted) return;
+                                      if (!mounted) return;
                                       showErrorDialog(context, 'Update Failed', e.toString());
                                     }
                                   },
@@ -1247,15 +1347,24 @@ class _RequirementsModalState extends ConsumerState<RequirementsModal>
                               ),
                             ),
                             if (isWide) ...[
-                              const SizedBox(width: 4),
+                              Container(
+                                width: 1,
+                                height: 22,
+                                margin: const EdgeInsets.symmetric(horizontal: 4),
+                                color: isDark ? AppColors.darkBorder : const Color(0xFFE2E6EA),
+                              ),
                               IconButton(
                                 icon: const Icon(Icons.edit_outlined, size: 18),
                                 tooltip: 'Edit',
+                                padding: const EdgeInsets.all(6),
+                                constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
                                 onPressed: () => _showFormModal(requirement: req, defaultCategory: defaultCategory),
                               ),
                               IconButton(
                                 icon: const Icon(Icons.delete_outline, size: 18, color: AppColors.error),
                                 tooltip: 'Delete',
+                                padding: const EdgeInsets.all(6),
+                                constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
                                 onPressed: () => _confirmDelete([req]),
                               ),
                             ] else ...[
@@ -1324,8 +1433,6 @@ class _RequirementsModalState extends ConsumerState<RequirementsModal>
             ),
           ),
         );
-      },
-    );
   }
 }
 
@@ -1793,18 +1900,11 @@ class _RequirementFormModalState extends ConsumerState<RequirementFormModal> {
                           ),
                       ],
                       const SizedBox(height: 12),
-                      DropdownButtonFormField<String>(
-                        initialValue: _acceptedFileTypes,
-                        decoration: InputDecoration(
-                          labelText: 'Accepted Formats',
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 12,
-                          ),
-                        ),
+                      AppDropdownField<String>(
+                        label: 'Accepted Formats',
+                        isRequired: true,
+                        prefixIcon: Icons.file_present_outlined,
+                        value: _acceptedFileTypes,
                         items: const [
                           DropdownMenuItem(value: 'pdf', child: Text('PDF only')),
                           DropdownMenuItem(
@@ -1824,22 +1924,19 @@ class _RequirementFormModalState extends ConsumerState<RequirementFormModal> {
                             child: Text('All Formats'),
                           ),
                         ],
-                        onChanged: (v) => setState(() => _acceptedFileTypes = v!),
+                        onChanged: (v) {
+                          if (v != null) {
+                            setState(() => _acceptedFileTypes = v);
+                          }
+                        },
                       ),
                       const SizedBox(height: 12),
-                      DropdownButtonFormField<int>(
-                        initialValue: _maxFiles,
-                        decoration: InputDecoration(
-                          labelText: 'Maximum Files Allowed',
-                          helperText: 'Max files per student for this requirement',
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 12,
-                          ),
-                        ),
+                      AppDropdownField<int>(
+                        label: 'Maximum Files Allowed',
+                        isRequired: true,
+                        helperText: 'Max files per student for this requirement',
+                        prefixIcon: Icons.format_list_numbered_rounded,
+                        value: _maxFiles,
                         items: [1, 2, 3, 4, 5, 10, 15, 20].map((n) {
                           return DropdownMenuItem<int>(
                             value: n,
