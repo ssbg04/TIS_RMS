@@ -1209,11 +1209,19 @@ class _AddStudentModalState extends ConsumerState<AddStudentModal> {
       );
     }
 
-    final years = yearsAsync.value ?? [];
-    final allGrades =
-        List<GradeLevelModel>.from(gradeLevelsAsync.value ?? [])
-          ..sort((a, b) => a.level.compareTo(b.level));
-    final allSections = sectionsAsync.value ?? [];
+    final seenYearIds = <int>{};
+    final years = (yearsAsync.value ?? [])
+        .where((y) => seenYearIds.add(y.id))
+        .toList();
+    final seenGradeLevels = <int>{};
+    final allGrades = List<GradeLevelModel>.from(gradeLevelsAsync.value ?? [])
+        .where((g) => seenGradeLevels.add(g.level))
+        .toList()
+      ..sort((a, b) => a.level.compareTo(b.level));
+    final seenSectionIds = <int>{};
+    final allSections = (sectionsAsync.value ?? [])
+        .where((s) => seenSectionIds.add(s.id))
+        .toList();
 
     // 1. Determine active/effective Academic Year
     final activeYears =
@@ -1483,7 +1491,7 @@ class _AddStudentModalState extends ConsumerState<AddStudentModal> {
             isRequired: true,
             child: DropdownButtonFormField<int>(
               key: ValueKey(
-                  'section_dropdown_${effectiveYearId}_${effectiveGradeLevel}_$effectiveSectionId'),
+                  'section_dropdown_${effectiveYearId}_$effectiveGradeLevel'),
               initialValue: effectiveSectionId,
               isExpanded: true,
               dropdownColor: isDark ? AppColors.darkSurfaceCard : Colors.white,
