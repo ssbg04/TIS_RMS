@@ -619,15 +619,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             children: [
               SizedBox(
                 width: 280,
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(vertical: AppSizes.p24),
-                  child: _buildDesktopSidebar(user, isDark),
+                child: ScrollConfiguration(
+                  behavior: ScrollConfiguration.of(
+                    context,
+                  ).copyWith(scrollbars: false),
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(vertical: AppSizes.p24),
+                    child: _buildDesktopSidebar(user, isDark),
+                  ),
                 ),
               ),
               const SizedBox(width: 24),
               Expanded(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(0, AppSizes.p24, 0, AppSizes.p48),
+                  padding: const EdgeInsets.fromLTRB(
+                    0,
+                    AppSizes.p24,
+                    8,
+                    AppSizes.p48,
+                  ),
                   child: _buildActiveDetail(user, isDark),
                 ),
               ),
