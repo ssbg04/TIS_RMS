@@ -15,9 +15,26 @@ class ServerDiscoveryService {
   static const int _port = 18484;
   static const int _discoveryPort = 18485;
   static const String _prefsKey = 'server_url';
+  static const String _knownLanIpsKey = 'known_lan_ips';
+  static const String _knownSubnetsKey = 'known_lan_subnets';
   static const Duration _socketTimeout = Duration(milliseconds: 300);
   static const Duration _pingTimeout = Duration(seconds: 2);
   static const Duration _udpTimeout = Duration(milliseconds: 350);
+
+  /// Common upstream / school / PH router subnets (PLDT, Globe, Converge, TP-Link, Tenda, MikroTik)
+  static const List<String> _commonSchoolSubnets = [
+    '192.168.1.',
+    '192.168.0.',
+    '192.168.254.',
+    '192.168.100.',
+    '192.168.2.',
+    '10.0.0.',
+  ];
+
+  /// Common static server host octets probed first on secondary subnets for fast hits
+  static const List<int> _priorityHostOctets = [
+    100, 2, 10, 50, 200, 250, 1, 101, 102, 20, 30, 5, 150,
+  ];
 
   // ─── Saved URL ────────────────────────────────────────────────────────────
 
@@ -34,7 +51,81 @@ class ServerDiscoveryService {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_prefsKey, url);
+      final uri = Uri.tryParse(url);
+      if (uri != null && _isPrivateLanIp(uri.host)) {
+        await recordLanIps([uri.host]);
+      }
     } catch (_) {}
+  }
+
+  static bool _isPrivateLanIp(String host) {
+    final parts = host.split('.');
+    if (parts.length != 4) return false;
+    final nums = parts.map(int.tryParse).toList();
+    if (nums.any((n) => n == null || n < 0 || n > 255)) return false;
+    final a = nums[0]!;
+    final b = nums[1]!;
+    if (a == 10) return true;
+    if (a == 192 && b == 168 && nums[2] != 56) return true;
+    if (a == 172 && b >= 16 && b <= 31) return true;
+    return false;
+  }
+
+  /// Stores server LAN IPs and their /24 subnets learned from LAN connections or
+  /// Cloudflare Tunnel `/api` responses so cross-VLAN/offline discovery works instantly.
+  static Future<void> recordLanIps(Iterable<String> ips) async {
+    final validIps = ips.where(_isPrivateLanIp).toList();
+    if (validIps.isEmpty) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final existingIps = prefs.getStringList(_knownLanIpsKey) ?? <String>[];
+      final mergedIps = <String>[
+        ...validIps,
+        ...existingIps.where((ip) => !validIps.contains(ip)),
+      ].take(12).toList();
+      await prefs.setStringList(_knownLanIpsKey, mergedIps);
+
+      final newSubnets = validIps.map((ip) {
+        final p = ip.split('.');
+        return '${p[0]}.${p[1]}.${p[2]}.';
+      }).toSet();
+      final existingSubnets = prefs.getStringList(_knownSubnetsKey) ?? <String>[];
+      final mergedSubnets = <String>[
+        ...newSubnets,
+        ...existingSubnets.where((s) => !newSubnets.contains(s)),
+      ].take(8).toList();
+      await prefs.setStringList(_knownSubnetsKey, mergedSubnets);
+    } catch (_) {}
+  }
+
+  static Future<List<String>> getKnownLanIps() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getStringList(_knownLanIpsKey) ?? <String>[];
+    } catch (_) {
+      return <String>[];
+    }
+  }
+
+  static Future<List<String>> getKnownSubnets() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getStringList(_knownSubnetsKey) ?? <String>[];
+    } catch (_) {
+      return <String>[];
+    }
+  }
+
+  static Future<void> _learnLanIpsFromResponse(dynamic data) async {
+    if (data is Map && data['lanIps'] is List) {
+      final ips = (data['lanIps'] as List)
+          .map((e) => e?.toString().trim() ?? '')
+          .where((s) => s.isNotEmpty)
+          .toList();
+      if (ips.isNotEmpty) {
+        await recordLanIps(ips);
+      }
+    }
   }
 
   static Future<void> clear() async {
@@ -62,6 +153,7 @@ class ServerDiscoveryService {
           (response.statusCode == 200 &&
               response.data is Map &&
               response.data['message']?.toString().contains('TIS RMS') == true)) {
+        await _learnLanIpsFromResponse(response.data);
         return true;
       }
 
@@ -72,10 +164,14 @@ class ServerDiscoveryService {
 
       if (alternateUrl.isNotEmpty && alternateUrl != clean) {
         final altResponse = await dio.get(alternateUrl);
-        return altResponse.headers.value('x-tis-rms') == 'true' ||
+        final ok = altResponse.headers.value('x-tis-rms') == 'true' ||
             (altResponse.statusCode == 200 &&
                 altResponse.data is Map &&
                 altResponse.data['message']?.toString().contains('TIS RMS') == true);
+        if (ok) {
+          await _learnLanIpsFromResponse(altResponse.data);
+        }
+        return ok;
       }
       return false;
     } catch (_) {
@@ -190,22 +286,123 @@ class ServerDiscoveryService {
     return found;
   }
 
+  /// Fast parallel probe of all previously learned/cached server LAN IPs.
+  /// Works across routed VLANs & double-NAT subnets in <300ms without full scanning.
+  static Future<String?> _probeCachedLanIps({
+    Duration timeout = _socketTimeout,
+  }) async {
+    final ips = await getKnownLanIps();
+    if (ips.isEmpty) return null;
+
+    String? found;
+    await Future.wait(
+      ips.map((ip) async {
+        if (found != null) return;
+        try {
+          final socket = await Socket.connect(ip, _port, timeout: timeout);
+          socket.destroy();
+          final url = 'http://$ip:$_port';
+          if (await ping(url, timeout: const Duration(milliseconds: 600))) {
+            found = url;
+          }
+        } catch (_) {}
+      }),
+    );
+    return found;
+  }
+
+  /// Probes priority static server IPs across secondary / cross-VLAN subnets
+  /// before doing full sweeps so common PH/school router subnets resolve quickly.
+  static Future<String?> _probePriorityHostsAcrossSubnets(
+    List<String> subnets,
+  ) async {
+    if (subnets.isEmpty) return null;
+    final candidates = <String>[];
+    for (final prefix in subnets) {
+      for (final octet in _priorityHostOctets) {
+        candidates.add('$prefix$octet');
+      }
+    }
+
+    String? found;
+    const chunkSize = 25;
+    for (int i = 0; i < candidates.length && found == null; i += chunkSize) {
+      final chunk = candidates.sublist(
+        i,
+        (i + chunkSize > candidates.length) ? candidates.length : i + chunkSize,
+      );
+      await Future.wait(
+        chunk.map((ip) async {
+          if (found != null) return;
+          try {
+            final socket = await Socket.connect(
+              ip,
+              _port,
+              timeout: const Duration(milliseconds: 250),
+            );
+            socket.destroy();
+            final url = 'http://$ip:$_port';
+            if (await ping(url, timeout: const Duration(milliseconds: 600))) {
+              found = url;
+            }
+          } catch (_) {}
+        }),
+      );
+    }
+    return found;
+  }
+
   // ─── Main discovery entry point ───────────────────────────────────────────
 
-  /// Scans physical subnets. Returns discovered server base URL or null.
+  /// Scans cached LAN IPs, local physical subnets, previously known subnets,
+  /// and common school/PH router subnets. Returns discovered server URL or null.
   static Future<String?> discover({
     void Function(String subnet, int scanned, int total)? onProgress,
+    bool includeSecondarySubnets = true,
   }) async {
-    final prefixes = await getSubnetPrefixes();
-    if (prefixes.isEmpty) return null;
+    // 1. Instant cross-subnet check against previously learned LAN IPs
+    final cachedHit = await _probeCachedLanIps();
+    if (cachedHit != null) return cachedHit;
 
-    for (final prefix in prefixes) {
+    // 2. Scan device's own physical /24 subnet(s)
+    final ownPrefixes = await getSubnetPrefixes();
+    final scannedSet = <String>{};
+    for (final prefix in ownPrefixes) {
+      scannedSet.add(prefix);
       final result = await _scanSubnet(
         prefix,
         onProgress: (s, t) => onProgress?.call(prefix, s, t),
       );
       if (result != null) return result;
     }
+
+    if (!includeSecondarySubnets) return null;
+
+    // 3. Build deduplicated secondary subnets: previously known subnets first, then common school/PH subnets
+    final knownSubnets = await getKnownSubnets();
+    final secondarySubnets = <String>[
+      ...knownSubnets.where((s) => !scannedSet.contains(s)),
+      ..._commonSchoolSubnets.where(
+        (s) => !scannedSet.contains(s) && !knownSubnets.contains(s),
+      ),
+    ];
+
+    if (secondarySubnets.isEmpty) return null;
+
+    // 3a. Fast priority-host probe across all secondary subnets (<400ms)
+    final priorityHit = await _probePriorityHostsAcrossSubnets(secondarySubnets);
+    if (priorityHit != null) return priorityHit;
+
+    // 3b. Full sweep of previously-known cross-VLAN subnets (where server was seen before)
+    for (final prefix in knownSubnets.where((s) => !scannedSet.contains(s))) {
+      scannedSet.add(prefix);
+      final result = await _scanSubnet(
+        prefix,
+        onProgress: (s, t) => onProgress?.call(prefix, s, t),
+      );
+      if (result != null) return result;
+    }
+
     return null;
   }
 
@@ -367,6 +564,9 @@ class ServerDiscoveryService {
         return alive ? saved : null;
       }());
     }
+
+    // 1d. Tunnel-learned / previously known cross-subnet LAN IPs (<300ms)
+    localFutures.add(_probeCachedLanIps(timeout: const Duration(milliseconds: 300)));
 
     // Wait for the fast local checks
     final localResults = await Future.wait(localFutures);

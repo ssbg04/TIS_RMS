@@ -5,6 +5,7 @@ const cors = require('cors');
 const morgan = require('morgan');
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 const { initSocket } = require('./src/services/socketService');
 require('dotenv').config({ path: path.join(__dirname, '.env'), override: true });
 require('dotenv').config({ path: path.join(__dirname, '..', '.env'), override: true });
@@ -69,6 +70,37 @@ app.use('/api/server', serverRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/templates', templateRoutes);
 
+function getServerLanIps() {
+    const ips = new Set();
+    try {
+        const nets = os.networkInterfaces();
+        for (const [name, addrs] of Object.entries(nets)) {
+            const lower = name.toLowerCase();
+            if (
+                lower.includes('virtualbox') ||
+                lower.includes('vbox') ||
+                lower.includes('vmware') ||
+                lower.includes('wsl') ||
+                lower.includes('bluetooth') ||
+                lower.includes('vethernet') ||
+                lower.includes('teredo') ||
+                lower.includes('pseudo') ||
+                lower.includes('tap') ||
+                lower.includes('tun')
+            ) {
+                continue;
+            }
+            for (const addr of addrs || []) {
+                if (addr.family !== 'IPv4' || addr.internal) continue;
+                const ip = addr.address;
+                if (ip.startsWith('127.') || ip.startsWith('169.254.') || ip.startsWith('192.168.56.')) continue;
+                ips.add(ip);
+            }
+        }
+    } catch (_) {}
+    return Array.from(ips);
+}
+
 // ─── 1. API Domain Routes (/api/*) ─────────────────────────────────────────
 // Base API endpoint for client applications and health probes
 app.get('/api', (req, res) => {
@@ -79,6 +111,8 @@ app.get('/api', (req, res) => {
         message: 'TIS RMS API Server is operational',
         version: '1.0.0',
         endpoint: '/api',
+        port: Number(PORT),
+        lanIps: getServerLanIps(),
         timestamp: new Date().toISOString()
     });
 });
