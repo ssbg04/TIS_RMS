@@ -31,6 +31,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.release_info.outputs.tag }}
+      release_tag: ${{ steps.dev_target.outputs.release_tag }}
+      merge_into_dev: ${{ steps.dev_target.outputs.merge_into_dev }}
       version_name: ${{ steps.release_info.outputs.version_name }}
       apple_build_name: ${{ steps.release_info.outputs.apple_build_name }}
       build_number: ${{ steps.release_info.outputs.build_number }}
@@ -119,32 +121,40 @@ jobs:
           "is_prerelease=$($isPrerelease.ToString().ToLower())" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
           "release_title=$releaseTitle" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
 
-      - name: Create Git Tag if Needed
-        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+      # No git tag is created for branch builds. Artifacts are merged into the
+      # latest existing dev release. Explicit tag pushes / manual tag input
+      # still publish to their own release.
+      - name: Resolve Target Release (latest dev tag)
+        id: dev_target
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ steps.release_info.outputs.tag }}
+          GH_REPO: ${{ github.repository }}
+          BUILD_TAG: ${{ steps.release_info.outputs.tag }}
+          IS_TAG_PUSH: ${{ startsWith(github.ref, 'refs/tags/') }}
+          INPUT_TAG: ${{ github.event.inputs.tag_name }}
         run: |
           $ErrorActionPreference = 'Stop'
 
-          Write-Host "Checking whether tag $env:RELEASE_TAG exists..."
-          gh api "repos/${{ github.repository }}/git/ref/tags/$env:RELEASE_TAG" --silent 2>$null
-
-          if ($LASTEXITCODE -eq 0) {
-            Write-Host "Tag $env:RELEASE_TAG already exists."
+          if ($env:IS_TAG_PUSH -eq 'true' -or $env:INPUT_TAG.Trim()) {
+            "release_tag=$env:BUILD_TAG" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+            "merge_into_dev=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+            exit 0
           }
-          else {
-            Write-Host "Creating tag $env:RELEASE_TAG..."
-            gh api --method POST "repos/${{ github.repository }}/git/refs" `
-              -f "ref=refs/tags/$env:RELEASE_TAG" `
-              -f "sha=${{ github.sha }}"
 
-            if ($LASTEXITCODE -ne 0) {
-              throw "Failed to create tag $env:RELEASE_TAG"
-            }
-            Write-Host "Tag $env:RELEASE_TAG created successfully."
+          $releases = gh release list --limit 50 --json tagName,isDraft,createdAt | ConvertFrom-Json
+          $devTag = $releases |
+            Where-Object { -not $_.isDraft -and $_.tagName -match '-dev$' } |
+            Sort-Object createdAt -Descending |
+            Select-Object -First 1 -ExpandProperty tagName
+
+          if (-not $devTag) {
+            throw "No existing '*-dev' release found. Run the dev release workflow first."
           }
+
+          Write-Host "Merging Apple artifacts into latest dev release: $devTag"
+          "release_tag=$devTag" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "merge_into_dev=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
 
   # ============================================================
   # 2. Parallel Job: macOS Release (.dmg & .zip)
@@ -547,7 +557,8 @@ jobs:
           $buildNum = "${{ needs.prepare.outputs.build_number }}"
           $ipaPath = "installers/TIS_RMS_iOS_unsigned_$tag.ipa"
           $ipaSize = if (Test-Path $ipaPath) { (Get-Item $ipaPath).Length } else { 0 }
-          $downloadUrl = "https://github.com/${{ github.repository }}/releases/download/$tag/TIS_RMS_iOS_unsigned_$tag.ipa"
+          $releaseTag = "${{ needs.prepare.outputs.release_tag }}"
+          $downloadUrl = "https://github.com/${{ github.repository }}/releases/download/$releaseTag/TIS_RMS_iOS_unsigned_$tag.ipa"
           $nowIso = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
 
           $source = Get-Content "source.json" -Raw | ConvertFrom-Json
@@ -566,10 +577,35 @@ jobs:
           [System.IO.File]::WriteAllText("source.json", $jsonText, [System.Text.UTF8Encoding]::new($false))
           Copy-Item "source.json" "installers/source.json" -Force
 
+      - name: Merge Artifacts into Latest Dev Release
+        if: ${{ needs.prepare.outputs.merge_into_dev == 'true' }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $relTag = "${{ needs.prepare.outputs.release_tag }}"
+
+          # Remove previous Apple assets so the dev release does not accumulate duplicates
+          $assets = gh release view $relTag --json assets | ConvertFrom-Json
+          foreach ($a in $assets.assets) {
+            if ($a.name -match '^(TIS_RMS_macOS|TIS_RMS_iOS_)' -or $a.name -eq 'source.json') {
+              Write-Host "Deleting old asset $($a.name)"
+              gh release delete-asset $relTag $a.name --yes
+            }
+          }
+
+          $files = Get-ChildItem installers -File | Where-Object {
+            $_.Name -match '^TIS_RMS_(macOS|iOS_)' -or $_.Name -eq 'source.json'
+          } | ForEach-Object { $_.FullName }
+          gh release upload $relTag @files --clobber
+
       - name: Create GitHub Release and Upload Artifacts
+        if: ${{ needs.prepare.outputs.merge_into_dev != 'true' }}
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ needs.prepare.outputs.tag }}
+          tag_name: ${{ needs.prepare.outputs.release_tag }}
           target_commitish: ${{ github.sha }}
           name: ${{ needs.prepare.outputs.release_title }}
           body_path: release_changelog.md
