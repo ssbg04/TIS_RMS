@@ -115,9 +115,9 @@ exports.reportIssue = async (req, res) => {
         }
 
         let reporter = {
-            name: 'Unknown User',
-            email: 'N/A',
-            role: req.user?.role || 'N/A',
+            name: (req.body.reporterName || '').trim() || 'TIS RMS Server Manager',
+            email: (req.body.reporterEmail || '').trim() || 'N/A',
+            role: req.user?.role || 'admin',
         };
         if (req.user?.id) {
             const userRow = db

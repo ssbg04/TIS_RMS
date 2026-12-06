@@ -411,7 +411,11 @@ exports.updateProfile = (req, res) => {
 };
 
 // ── Profile Picture & Preset Avatar Helper ───────────────────────────────────
-const AVATARS_DIR = path.join(__dirname, '..', '..', 'uploads', 'avatars');
+const isBundled = path.basename(__dirname) === 'dist';
+const UPLOADS_BASE = process.env.UPLOAD_PATH
+    ? path.resolve(process.env.UPLOAD_PATH)
+    : path.resolve(__dirname, isBundled ? '../uploads' : '../../uploads');
+const AVATARS_DIR = path.join(UPLOADS_BASE, 'avatars');
 const ALLOWED_AVATAR_MIMETYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const PRESET_AVATAR_REGEX = /^preset:[a-z0-9_-]{1,32}$/i;
 
