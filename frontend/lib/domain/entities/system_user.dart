@@ -12,6 +12,10 @@ class SystemUser {
   final String? createdAt;
   final String? addedByUsername;
   final String? addedByName;
+  final bool twoFactorEnabled;
+  final String? twoFactorMethod;
+  final String? lastLoginAt;
+  final String? avatarUrl;
 
   SystemUser({
     required this.id,
@@ -27,6 +31,10 @@ class SystemUser {
     this.createdAt,
     this.addedByUsername,
     this.addedByName,
+    this.twoFactorEnabled = false,
+    this.twoFactorMethod,
+    this.lastLoginAt,
+    this.avatarUrl,
   });
 
   String get fullName {
@@ -58,6 +66,11 @@ class SystemUser {
       createdAt: json['created_at'] as String?,
       addedByUsername: json['added_by_username'] as String?,
       addedByName: json['added_by_name'] as String?,
+      twoFactorEnabled: json['two_factor_enabled'] == 1 ||
+          json['two_factor_enabled'] == true,
+      twoFactorMethod: json['two_factor_method'] as String?,
+      lastLoginAt: json['last_login_at'] as String?,
+      avatarUrl: (json['avatar_url'] ?? json['avatarUrl']) as String?,
     );
   }
 
@@ -75,6 +88,11 @@ class SystemUser {
     String? createdAt,
     String? addedByUsername,
     String? addedByName,
+    bool? twoFactorEnabled,
+    String? twoFactorMethod,
+    String? lastLoginAt,
+    String? avatarUrl,
+    bool clearAvatar = false,
   }) {
     return SystemUser(
       id: id ?? this.id,
@@ -90,6 +108,10 @@ class SystemUser {
       createdAt: createdAt ?? this.createdAt,
       addedByUsername: addedByUsername ?? this.addedByUsername,
       addedByName: addedByName ?? this.addedByName,
+      twoFactorEnabled: twoFactorEnabled ?? this.twoFactorEnabled,
+      twoFactorMethod: twoFactorMethod ?? this.twoFactorMethod,
+      lastLoginAt: lastLoginAt ?? this.lastLoginAt,
+      avatarUrl: clearAvatar ? null : (avatarUrl ?? this.avatarUrl),
     );
   }
 }

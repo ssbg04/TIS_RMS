@@ -1,13 +1,16 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
-import '../../shared/inputs/custom_text_field.dart';
+import '../../shared/inputs/app_text_field.dart';
 import '../../shared/buttons/primary_button.dart';
 import '../../shared/widgets/app_button_loader.dart';
 import '../../shared/dialogs/success_dialog.dart';
 import '../../shared/dialogs/error_dialog.dart';
 import '../../shared/widgets/app_error_state.dart';
+import '../../shared/widgets/app_guided_tour.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/document_provider.dart';
 import '../../../domain/entities/document_requirement_model.dart';
 import '../templates/templates_screen.dart';
@@ -40,7 +43,13 @@ class _RequirementsModalState extends ConsumerState<RequirementsModal>
   final Set<int> _selectedIds = {};
 
   final _searchCtrl = TextEditingController();
+  Timer? _searchDebounce;
   String _searchQuery = '';
+
+  final GlobalKey _tourLevelTabsKey = GlobalKey();
+  final GlobalKey _tourFiltersKey = GlobalKey();
+  final GlobalKey _tourAddReqKey = GlobalKey();
+  final GlobalKey _tourListKey = GlobalKey();
 
   @override
   void initState() {
@@ -51,12 +60,72 @@ class _RequirementsModalState extends ConsumerState<RequirementsModal>
       if (mounted) {
         ref.invalidate(requirementsSettingsProvider);
       }
+      Future.delayed(const Duration(milliseconds: 700), () async {
+        if (!mounted || GuidedTourService.isRunning) return;
+        final user = ref.read(authProvider).valueOrNull;
+        if (user != null &&
+            await GuidedTourService.shouldAutoStart(
+              user.id,
+              scope: 'requirements',
+            ) &&
+            mounted &&
+            !GuidedTourService.isRunning) {
+          _startRequirementsTour(markUserId: user.id);
+        }
+      });
     });
+  }
+
+  void _startRequirementsTour({int? markUserId}) {
+    if (!mounted) return;
+    GuidedTourService.start(
+      context,
+      steps: [
+        TourStep(
+          id: 'req_level_tabs',
+          title: 'JHS & SHS Checklists',
+          description:
+              'Switch between Junior High School and Senior High School document requirements.',
+          icon: Icons.school_outlined,
+          targetKey: _tourLevelTabsKey,
+        ),
+        TourStep(
+          id: 'req_filters',
+          title: 'Search & Filter',
+          description:
+              'Search by name or filter Mandatory, Optional, and Inactive requirements with live counts.',
+          icon: Icons.filter_list_rounded,
+          targetKey: _tourFiltersKey,
+        ),
+        TourStep(
+          id: 'req_add',
+          title: 'Add Requirement & Templates',
+          description:
+              'Add custom school requirements (accepted formats, max files, due dates) or open Document Templates.',
+          icon: Icons.add_circle_outline_rounded,
+          targetKey: _tourAddReqKey,
+        ),
+        TourStep(
+          id: 'req_list',
+          title: 'Manage Requirements',
+          description:
+              'Toggle any requirement active/inactive without deleting student files, or edit/delete it from the card.',
+          icon: Icons.fact_check_outlined,
+          targetKey: _tourListKey,
+        ),
+      ],
+      onComplete: () {
+        if (markUserId != null) {
+          GuidedTourService.markCompleted(markUserId, scope: 'requirements');
+        }
+      },
+    );
   }
 
   void _handleTabChange() {
     if (_tabController.index != _lastTabIndex) {
       _lastTabIndex = _tabController.index;
+      _searchDebounce?.cancel();
       setState(() {
         _multiSelectMode = false;
         _selectedIds.clear();
@@ -70,6 +139,8 @@ class _RequirementsModalState extends ConsumerState<RequirementsModal>
 
   @override
   void dispose() {
+    GuidedTourService.dismiss();
+    _searchDebounce?.cancel();
     _tabController.removeListener(_handleTabChange);
     _tabController.dispose();
     _searchCtrl.dispose();
@@ -272,6 +343,7 @@ class _RequirementsModalState extends ConsumerState<RequirementsModal>
               ),
             ),
             child: Container(
+              key: _tourLevelTabsKey,
               height: 44,
               padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(
@@ -327,7 +399,7 @@ class _RequirementsModalState extends ConsumerState<RequirementsModal>
           ),
 
           // ── Focused Filter & Search Bar ──
-          _buildControlBar(isWide, isDark, () {
+          _buildControlBar(isWide, isDark, currentList, () {
             final activeCategory = _tabController.index == 0 ? 'JHS' : 'SHS';
             _showFormModal(defaultCategory: activeCategory);
           }),
@@ -343,22 +415,25 @@ class _RequirementsModalState extends ConsumerState<RequirementsModal>
 
           // ── Focused Requirements List ──
           Expanded(
-            child: settingsAsync.when(
-              loading: () => const Center(
-                child: CircularProgressIndicator(color: AppColors.primaryGreen),
-              ),
-              error: (e, _) => Center(
-                child: AppErrorState.fromError(
-                  error: e,
-                  onRetry: () => ref.invalidate(requirementsSettingsProvider),
+            child: SizedBox.expand(
+              key: _tourListKey,
+              child: settingsAsync.when(
+                loading: () => const Center(
+                  child: CircularProgressIndicator(color: AppColors.primaryGreen),
                 ),
-              ),
-              data: (_) => TabBarView(
-                controller: _tabController,
-                children: [
-                  _buildRequirementsList(jhsList, isWide, isDark, 'JHS'),
-                  _buildRequirementsList(shsList, isWide, isDark, 'SHS'),
-                ],
+                error: (e, _) => Center(
+                  child: AppErrorState.fromError(
+                    error: e,
+                    onRetry: () => ref.invalidate(requirementsSettingsProvider),
+                  ),
+                ),
+                data: (_) => TabBarView(
+                  controller: _tabController,
+                  children: [
+                    _buildRequirementsList(jhsList, isWide, isDark, 'JHS'),
+                    _buildRequirementsList(shsList, isWide, isDark, 'SHS'),
+                  ],
+                ),
               ),
             ),
           ),
@@ -450,6 +525,11 @@ class _RequirementsModalState extends ConsumerState<RequirementsModal>
                 ],
               ),
               actions: [
+                GuidedTourHelpButton(
+                  onPressed: () => _startRequirementsTour(),
+                  color: Colors.white,
+                  tooltip: 'Requirements Guide',
+                ),
                 IconButton(
                   icon: const Icon(Icons.refresh_rounded, color: Colors.white),
                   tooltip: 'Refresh',
@@ -475,6 +555,7 @@ class _RequirementsModalState extends ConsumerState<RequirementsModal>
       ),
       floatingActionButton: (!isWide && !_multiSelectMode)
           ? FloatingActionButton(
+              key: _tourAddReqKey,
               backgroundColor: AppColors.primaryGreen,
               foregroundColor: Colors.white,
               elevation: 3,
@@ -540,11 +621,23 @@ class _RequirementsModalState extends ConsumerState<RequirementsModal>
   // ─────────────────────────────────────────────────────────
   // Control Bar (Search, Direct Filter Chips, Sort & Add)
   // ─────────────────────────────────────────────────────────
-  Widget _buildControlBar(bool isWide, bool isDark, VoidCallback onAdd) {
+  Widget _buildControlBar(
+    bool isWide,
+    bool isDark,
+    List<DocumentRequirementModel> currentList,
+    VoidCallback onAdd,
+  ) {
+    final allCount = currentList.length;
+    final mandatoryCount = currentList.where((r) => r.isMandatory).length;
+    final optionalCount = currentList.where((r) => !r.isMandatory).length;
+    final inactiveCount = currentList.where((r) => !r.isEnabled).length;
+
     return Container(
+      key: _tourFiltersKey,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       color: isDark ? AppColors.darkSurfaceCard : Colors.white,
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
@@ -552,41 +645,49 @@ class _RequirementsModalState extends ConsumerState<RequirementsModal>
               Expanded(
                 child: SizedBox(
                   height: 38,
-                  child: TextField(
+                  child: AppTextField(
                     controller: _searchCtrl,
                     focusNode: _searchFocusNode,
+                    hintText: 'Search requirements...',
+                    prefixIcon: Icons.search,
                     textInputAction: TextInputAction.search,
-                    onSubmitted: (_) => _searchFocusNode.unfocus(),
-                    onChanged: (v) => setState(() => _searchQuery = v),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    onFieldSubmitted: (v) {
+                      _searchDebounce?.cancel();
+                      _searchFocusNode.unfocus();
+                      setState(() => _searchQuery = v);
+                    },
+                    onChanged: (v) {
+                      _searchDebounce?.cancel();
+                      if (v.isEmpty) {
+                        setState(() => _searchQuery = '');
+                      } else {
+                        _searchDebounce = Timer(
+                          const Duration(milliseconds: 200),
+                          () {
+                            if (mounted) setState(() => _searchQuery = v);
+                          },
+                        );
+                      }
+                    },
                     style: TextStyle(
                       fontSize: 13,
                       color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
                     ),
-                    decoration: InputDecoration(
-                      hintText: 'Search requirements...',
-                      hintStyle: TextStyle(
-                        fontSize: 13,
-                        color: isDark ? AppColors.darkTextMuted : AppColors.textMuted,
-                      ),
-                      prefixIcon: const Icon(Icons.search, size: 18),
-                      suffixIcon: _searchQuery.isNotEmpty
-                          ? IconButton(
-                              icon: const Icon(Icons.clear, size: 16),
-                              onPressed: () {
-                                _searchCtrl.clear();
-                                _searchFocusNode.unfocus();
-                                setState(() => _searchQuery = '');
-                              },
-                            )
-                          : null,
-                      contentPadding: EdgeInsets.zero,
-                      filled: true,
-                      fillColor: isDark ? AppColors.darkSurface2 : const Color(0xFFF1F3F5),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                        borderSide: BorderSide.none,
-                      ),
-                    ),
+                    suffixIcon: _searchQuery.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.clear, size: 16),
+                            onPressed: () {
+                              _searchDebounce?.cancel();
+                              _searchCtrl.clear();
+                              _searchFocusNode.unfocus();
+                              setState(() => _searchQuery = '');
+                            },
+                          )
+                        : null,
                   ),
                 ),
               ),
@@ -621,59 +722,65 @@ class _RequirementsModalState extends ConsumerState<RequirementsModal>
 
               if (isWide) ...[
                 const SizedBox(width: 8),
-                // Templates button
-                OutlinedButton.icon(
-                  onPressed: () => TemplatesModal.open(context),
-                  icon: const Icon(Icons.file_present_rounded, size: 16),
-                  label: const Text('Templates'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
-                    side: BorderSide(
-                      color: isDark ? AppColors.darkBorder : const Color(0xFFCED4DA),
+                Row(
+                  key: _tourAddReqKey,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Templates button
+                    OutlinedButton.icon(
+                      onPressed: () => TemplatesModal.open(context),
+                      icon: const Icon(Icons.file_present_rounded, size: 16),
+                      label: const Text('Templates'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+                        side: BorderSide(
+                          color: isDark ? AppColors.darkBorder : const Color(0xFFCED4DA),
+                        ),
+                        minimumSize: const Size(0, 38),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      ),
                     ),
-                    minimumSize: const Size(0, 38),
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                // Select button
-                OutlinedButton.icon(
-                  onPressed: _toggleMultiSelect,
-                  icon: Icon(
-                    _multiSelectMode ? Icons.check_box : Icons.checklist_rounded,
-                    size: 16,
-                  ),
-                  label: Text(_multiSelectMode ? 'Cancel' : 'Select'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: _multiSelectMode
-                        ? AppColors.primaryGreen
-                        : (isDark ? AppColors.darkTextPrimary : AppColors.textPrimary),
-                    side: BorderSide(
-                      color: _multiSelectMode
-                          ? AppColors.primaryGreen
-                          : (isDark ? AppColors.darkBorder : const Color(0xFFCED4DA)),
+                    const SizedBox(width: 8),
+                    // Select button
+                    OutlinedButton.icon(
+                      onPressed: _toggleMultiSelect,
+                      icon: Icon(
+                        _multiSelectMode ? Icons.check_box : Icons.checklist_rounded,
+                        size: 16,
+                      ),
+                      label: Text(_multiSelectMode ? 'Cancel' : 'Select'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: _multiSelectMode
+                            ? AppColors.primaryGreen
+                            : (isDark ? AppColors.darkTextPrimary : AppColors.textPrimary),
+                        side: BorderSide(
+                          color: _multiSelectMode
+                              ? AppColors.primaryGreen
+                              : (isDark ? AppColors.darkBorder : const Color(0xFFCED4DA)),
+                        ),
+                        minimumSize: const Size(0, 38),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      ),
                     ),
-                    minimumSize: const Size(0, 38),
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  ),
-                ),
-                const SizedBox(width: 8),
+                    const SizedBox(width: 8),
 
-                // Add button
-                ElevatedButton.icon(
-                  onPressed: onAdd,
-                  icon: const Icon(Icons.add, size: 18),
-                  label: const Text('Add Requirement', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primaryGreen,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    minimumSize: const Size(0, 38),
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  ),
+                    // Add button
+                    ElevatedButton.icon(
+                      onPressed: onAdd,
+                      icon: const Icon(Icons.add, size: 18),
+                      label: const Text('Add Requirement', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primaryGreen,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        minimumSize: const Size(0, 38),
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ],
@@ -682,18 +789,21 @@ class _RequirementsModalState extends ConsumerState<RequirementsModal>
           const SizedBox(height: 8),
 
           // Quick Filter Segmented Chips (All / Mandatory / Optional / Inactive)
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                _filterChip(0, 'All', isDark),
-                const SizedBox(width: 6),
-                _filterChip(1, 'Mandatory', isDark),
-                const SizedBox(width: 6),
-                _filterChip(2, 'Optional', isDark),
-                const SizedBox(width: 6),
-                _filterChip(3, 'Inactive', isDark),
-              ],
+          Align(
+            alignment: Alignment.centerLeft,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  _filterChip(0, 'All ($allCount)', isDark),
+                  const SizedBox(width: 6),
+                  _filterChip(1, 'Mandatory ($mandatoryCount)', isDark),
+                  const SizedBox(width: 6),
+                  _filterChip(2, 'Optional ($optionalCount)', isDark),
+                  const SizedBox(width: 6),
+                  _filterChip(3, 'Inactive ($inactiveCount)', isDark),
+                ],
+              ),
             ),
           ),
         ],
@@ -827,58 +937,144 @@ class _RequirementsModalState extends ConsumerState<RequirementsModal>
     final items = _applyFiltersAndSort(rawList);
 
     if (items.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.inventory_2_outlined, size: 48, color: Colors.grey.shade400),
-              const SizedBox(height: 12),
-              Text(
-                'No requirements found',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
-                  color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+      return RefreshIndicator(
+        color: AppColors.primaryGreen,
+        onRefresh: () => ref.refresh(requirementsSettingsProvider.future),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            return SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.inventory_2_outlined, size: 48, color: Colors.grey.shade400),
+                        const SizedBox(height: 12),
+                        Text(
+                          'No requirements found',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                            color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          _searchQuery.isNotEmpty || _selectedFilterIndex != 0
+                              ? 'Try adjusting your search or filter.'
+                              : 'Get started by creating your first document requirement.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: isDark ? AppColors.darkTextMuted : AppColors.textMuted,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 16),
+                        ElevatedButton.icon(
+                          onPressed: () => _showFormModal(defaultCategory: defaultCategory),
+                          icon: const Icon(Icons.add, size: 16),
+                          label: const Text('Add Requirement'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.primaryGreen,
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
-              const SizedBox(height: 6),
-              Text(
-                _searchQuery.isNotEmpty || _selectedFilterIndex != 0
-                    ? 'Try adjusting your search or filter.'
-                    : 'Get started by creating your first document requirement.',
-                style: TextStyle(fontSize: 12, color: isDark ? AppColors.darkTextMuted : AppColors.textMuted),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 16),
-              ElevatedButton.icon(
-                onPressed: () => _showFormModal(defaultCategory: defaultCategory),
-                icon: const Icon(Icons.add, size: 16),
-                label: const Text('Add Requirement'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primaryGreen,
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                ),
-              ),
-            ],
-          ),
+            );
+          },
         ),
       );
     }
 
-    return ListView.separated(
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: EdgeInsets.fromLTRB(16, 12, 16, isWide ? 16 : 84),
-      itemCount: items.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 8),
-      itemBuilder: (context, index) {
-        final req = items[index];
-        final isSelected = _selectedIds.contains(req.id);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final useTwoColumns = constraints.maxWidth >= 860;
+        if (!useTwoColumns) {
+          return RefreshIndicator(
+            color: AppColors.primaryGreen,
+            onRefresh: () => ref.refresh(requirementsSettingsProvider.future),
+            child: ListView.separated(
+              physics: const AlwaysScrollableScrollPhysics(),
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: EdgeInsets.fromLTRB(16, 12, 16, isWide ? 16 : 84),
+              itemCount: items.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 8),
+              itemBuilder: (context, index) => _buildRequirementCard(
+                items[index],
+                isWide,
+                isDark,
+                defaultCategory,
+              ),
+            ),
+          );
+        }
 
-        return Container(
+        final rowCount = (items.length + 1) ~/ 2;
+        return RefreshIndicator(
+          color: AppColors.primaryGreen,
+          onRefresh: () => ref.refresh(requirementsSettingsProvider.future),
+          child: ListView.separated(
+            physics: const AlwaysScrollableScrollPhysics(),
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+            itemCount: rowCount,
+            separatorBuilder: (_, _) => const SizedBox(height: 12),
+            itemBuilder: (context, rowIndex) {
+              final leftIndex = rowIndex * 2;
+              final rightIndex = leftIndex + 1;
+              final hasRight = rightIndex < items.length;
+              return IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: _buildRequirementCard(
+                        items[leftIndex],
+                        isWide,
+                        isDark,
+                        defaultCategory,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: hasRight
+                          ? _buildRequirementCard(
+                              items[rightIndex],
+                              isWide,
+                              isDark,
+                              defaultCategory,
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildRequirementCard(
+    DocumentRequirementModel req,
+    bool isWide,
+    bool isDark,
+    String defaultCategory,
+  ) {
+    final isSelected = _selectedIds.contains(req.id);
+
+    return Container(
           decoration: BoxDecoration(
             color: isSelected
                 ? AppColors.primaryGreen.withValues(alpha: isDark ? 0.15 : 0.08)
@@ -983,7 +1179,7 @@ class _RequirementsModalState extends ConsumerState<RequirementsModal>
                                                 req.copyWith(isMandatory: !req.isMandatory),
                                               );
                                         } catch (e) {
-                                          if (!context.mounted) return;
+                                          if (!mounted) return;
                                           showErrorDialog(
                                             context,
                                             'Update Failed',
@@ -1227,7 +1423,7 @@ class _RequirementsModalState extends ConsumerState<RequirementsModal>
                                           .read(requirementMutationProvider.notifier)
                                           .updateRequirement(req.copyWith(isEnabled: val));
                                     } catch (e) {
-                                      if (!context.mounted) return;
+                                      if (!mounted) return;
                                       showErrorDialog(context, 'Update Failed', e.toString());
                                     }
                                   },
@@ -1235,15 +1431,24 @@ class _RequirementsModalState extends ConsumerState<RequirementsModal>
                               ),
                             ),
                             if (isWide) ...[
-                              const SizedBox(width: 4),
+                              Container(
+                                width: 1,
+                                height: 22,
+                                margin: const EdgeInsets.symmetric(horizontal: 4),
+                                color: isDark ? AppColors.darkBorder : const Color(0xFFE2E6EA),
+                              ),
                               IconButton(
                                 icon: const Icon(Icons.edit_outlined, size: 18),
                                 tooltip: 'Edit',
+                                padding: const EdgeInsets.all(6),
+                                constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
                                 onPressed: () => _showFormModal(requirement: req, defaultCategory: defaultCategory),
                               ),
                               IconButton(
                                 icon: const Icon(Icons.delete_outline, size: 18, color: AppColors.error),
                                 tooltip: 'Delete',
+                                padding: const EdgeInsets.all(6),
+                                constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
                                 onPressed: () => _confirmDelete([req]),
                               ),
                             ] else ...[
@@ -1312,8 +1517,6 @@ class _RequirementsModalState extends ConsumerState<RequirementsModal>
             ),
           ),
         );
-      },
-    );
   }
 }
 
@@ -1596,7 +1799,7 @@ class _RequirementFormModalState extends ConsumerState<RequirementFormModal> {
                         Icons.description_outlined,
                         isDark,
                       ),
-                      CustomTextField(
+                      AppTextField(
                         hintText: 'Requirement Name *',
                         prefixIcon: Icons.badge_outlined,
                         controller: _nameController,
@@ -1604,7 +1807,7 @@ class _RequirementFormModalState extends ConsumerState<RequirementFormModal> {
                             v?.trim().isEmpty == true ? 'Name is required' : null,
                       ),
                       const SizedBox(height: 10),
-                      CustomTextField(
+                      AppTextField(
                         hintText: 'Description (optional)',
                         prefixIcon: Icons.notes_rounded,
                         controller: _descController,
@@ -1618,7 +1821,7 @@ class _RequirementFormModalState extends ConsumerState<RequirementFormModal> {
                               onTap: _pickDueDate,
                               borderRadius: BorderRadius.circular(10),
                               child: IgnorePointer(
-                                child: CustomTextField(
+                                child: AppTextField(
                                   hintText: 'Due Date (MM/DD/YYYY) - optional',
                                   controller: _dueDateController,
                                   prefixIcon: Icons.calendar_today_outlined,
@@ -1781,18 +1984,11 @@ class _RequirementFormModalState extends ConsumerState<RequirementFormModal> {
                           ),
                       ],
                       const SizedBox(height: 12),
-                      DropdownButtonFormField<String>(
-                        initialValue: _acceptedFileTypes,
-                        decoration: InputDecoration(
-                          labelText: 'Accepted Formats',
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 12,
-                          ),
-                        ),
+                      AppDropdownField<String>(
+                        label: 'Accepted Formats',
+                        isRequired: true,
+                        prefixIcon: Icons.file_present_outlined,
+                        value: _acceptedFileTypes,
                         items: const [
                           DropdownMenuItem(value: 'pdf', child: Text('PDF only')),
                           DropdownMenuItem(
@@ -1812,22 +2008,19 @@ class _RequirementFormModalState extends ConsumerState<RequirementFormModal> {
                             child: Text('All Formats'),
                           ),
                         ],
-                        onChanged: (v) => setState(() => _acceptedFileTypes = v!),
+                        onChanged: (v) {
+                          if (v != null) {
+                            setState(() => _acceptedFileTypes = v);
+                          }
+                        },
                       ),
                       const SizedBox(height: 12),
-                      DropdownButtonFormField<int>(
-                        initialValue: _maxFiles,
-                        decoration: InputDecoration(
-                          labelText: 'Maximum Files Allowed',
-                          helperText: 'Max files per student for this requirement',
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 12,
-                          ),
-                        ),
+                      AppDropdownField<int>(
+                        label: 'Maximum Files Allowed',
+                        isRequired: true,
+                        helperText: 'Max files per student for this requirement',
+                        prefixIcon: Icons.format_list_numbered_rounded,
+                        value: _maxFiles,
                         items: [1, 2, 3, 4, 5, 10, 15, 20].map((n) {
                           return DropdownMenuItem<int>(
                             value: n,

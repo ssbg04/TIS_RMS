@@ -1,9 +1,12 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../providers/document_provider.dart';
+import '../../../shared/inputs/app_text_field.dart';
+import '../../../shared/widgets/adaptive_side_sheet.dart';
 
 class DocumentTypeFilterResult {
   final String selectedType;
@@ -31,16 +34,20 @@ class DocumentTypeFilterDialog extends ConsumerStatefulWidget {
     BuildContext context, {
     required String selectedDocumentType,
   }) {
-    final screenWidth = MediaQuery.of(context).size.width;
     final screenHeight = MediaQuery.of(context).size.height;
 
-    if (screenWidth < 600) {
-      return showModalBottomSheet<DocumentTypeFilterResult>(
-        context: context,
-        isScrollControlled: true,
-        useSafeArea: true,
-        backgroundColor: Colors.transparent,
-        builder: (ctx) => Padding(
+    return showAdaptiveSideSheet<DocumentTypeFilterResult>(
+      context: context,
+      width: 420,
+      fallbackAsDialog: false,
+      builder: (ctx) {
+        if (isInsideAdaptiveSideSheet(ctx)) {
+          return DocumentTypeFilterDialog(
+            selectedDocumentType: selectedDocumentType,
+            isBottomSheet: false,
+          );
+        }
+        return Padding(
           padding: EdgeInsets.only(
             bottom: MediaQuery.of(ctx).viewInsets.bottom,
           ),
@@ -51,30 +58,8 @@ class DocumentTypeFilterDialog extends ConsumerStatefulWidget {
               isBottomSheet: true,
             ),
           ),
-        ),
-      );
-    }
-
-    return showDialog<DocumentTypeFilterResult>(
-      context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.35),
-      builder: (ctx) => Dialog(
-        backgroundColor: Colors.transparent,
-        insetPadding: EdgeInsets.symmetric(
-          horizontal: 20,
-          vertical: screenHeight < 600 ? 16 : 36,
-        ),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: 480,
-            maxHeight: screenHeight * 0.85,
-          ),
-          child: DocumentTypeFilterDialog(
-            selectedDocumentType: selectedDocumentType,
-            isBottomSheet: false,
-          ),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -86,6 +71,7 @@ class DocumentTypeFilterDialog extends ConsumerStatefulWidget {
 class _DocumentTypeFilterDialogState
     extends ConsumerState<DocumentTypeFilterDialog> {
   final _searchController = TextEditingController();
+  Timer? _searchDebounce;
   late String _selectedType;
   String _activeCategory = 'All';
   String _searchText = '';
@@ -103,6 +89,7 @@ class _DocumentTypeFilterDialogState
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchController.dispose();
     super.dispose();
   }
@@ -203,45 +190,23 @@ class _DocumentTypeFilterDialogState
     final totalCount =
         lists.jhs.length + lists.shs.length + lists.general.length;
 
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.escape): () =>
-            Navigator.of(context).pop(),
-      },
-      child: Focus(
-        autofocus: true,
-        child: Container(
-          decoration: BoxDecoration(
-            color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-            borderRadius: widget.isBottomSheet
-                ? const BorderRadius.vertical(top: Radius.circular(20))
-                : BorderRadius.circular(16),
-            border: !widget.isBottomSheet && isDark
-                ? Border.all(color: AppColors.darkBorder)
-                : null,
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.12),
-                blurRadius: 18,
-                offset: const Offset(0, 4),
+    final isSideSheet = isInsideAdaptiveSideSheet(context);
+
+    final column = Column(
+      mainAxisSize: isSideSheet ? MainAxisSize.max : MainAxisSize.min,
+      children: [
+        if (widget.isBottomSheet && !isSideSheet)
+          Padding(
+            padding: const EdgeInsets.only(top: 10, bottom: 2),
+            child: Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: isDark ? Colors.white24 : Colors.grey.shade300,
+                borderRadius: BorderRadius.circular(2),
               ),
-            ],
+            ),
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (widget.isBottomSheet)
-                Padding(
-                  padding: const EdgeInsets.only(top: 10, bottom: 2),
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: isDark ? Colors.white24 : Colors.grey.shade300,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
 
               // Header
               Padding(
@@ -289,45 +254,29 @@ class _DocumentTypeFilterDialogState
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    TextField(
+                    AppTextField(
                       controller: _searchController,
-                      onChanged: (v) => setState(() => _searchText = v),
-                      style: TextStyle(fontSize: 13.5, color: textPrimary),
-                      decoration: InputDecoration(
-                        hintText: 'Search document type...',
-                        hintStyle: TextStyle(
-                          fontSize: 13,
-                          color: textSecondary.withValues(alpha: 0.75),
-                        ),
-                        prefixIcon: Icon(
-                          Icons.search_rounded,
-                          size: 19,
-                          color: textSecondary,
-                        ),
-                        suffixIcon: _searchText.isNotEmpty
-                            ? IconButton(
-                                icon: const Icon(Icons.clear_rounded, size: 18),
-                                color: textSecondary,
-                                onPressed: () {
-                                  _searchController.clear();
-                                  setState(() => _searchText = '');
-                                },
-                              )
-                            : null,
-                        isDense: true,
-                        filled: true,
-                        fillColor: isDark
-                            ? AppColors.darkSurface2
-                            : Colors.grey.shade100,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                          borderSide: BorderSide.none,
-                        ),
-                      ),
+                      hintText: 'Search document type...',
+                      prefixIcon: Icons.search_rounded,
+                      showClearButton: true,
+                      textInputAction: TextInputAction.search,
+                      onFieldSubmitted: (v) {
+                        _searchDebounce?.cancel();
+                        setState(() => _searchText = v);
+                      },
+                      onChanged: (v) {
+                        _searchDebounce?.cancel();
+                        if (v.isEmpty) {
+                          setState(() => _searchText = '');
+                        } else {
+                          _searchDebounce = Timer(
+                            const Duration(milliseconds: 200),
+                            () {
+                              if (mounted) setState(() => _searchText = v);
+                            },
+                          );
+                        }
+                      },
                     ),
                     const SizedBox(height: 10),
                     SingleChildScrollView(
@@ -356,6 +305,7 @@ class _DocumentTypeFilterDialogState
 
               // Scrollable Chips List
               Flexible(
+                fit: isSideSheet ? FlexFit.tight : FlexFit.loose,
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.fromLTRB(20, 6, 20, 18),
                   child: Column(
@@ -471,7 +421,7 @@ class _DocumentTypeFilterDialogState
                 ),
                 decoration: BoxDecoration(
                   color: isDark ? AppColors.darkSurface2 : Colors.grey.shade50,
-                  borderRadius: widget.isBottomSheet
+                  borderRadius: widget.isBottomSheet || isSideSheet
                       ? BorderRadius.zero
                       : const BorderRadius.vertical(
                           bottom: Radius.circular(16),
@@ -516,8 +466,36 @@ class _DocumentTypeFilterDialogState
                 ),
               ),
             ],
-          ),
-        ),
+          );
+
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): () =>
+            Navigator.of(context).pop(),
+      },
+      child: Focus(
+        autofocus: true,
+        child: isSideSheet
+            ? column
+            : Container(
+                decoration: BoxDecoration(
+                  color: isDark ? AppColors.darkSurfaceCard : Colors.white,
+                  borderRadius: widget.isBottomSheet
+                      ? const BorderRadius.vertical(top: Radius.circular(20))
+                      : BorderRadius.circular(16),
+                  border: !widget.isBottomSheet && isDark
+                      ? Border.all(color: AppColors.darkBorder)
+                      : null,
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.12),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: column,
+              ),
       ),
     );
   }

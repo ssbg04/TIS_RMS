@@ -16,6 +16,7 @@ import '../../../shared/dialogs/error_dialog.dart';
 import '../../../shared/dialogs/success_dialog.dart';
 import '../../../shared/inputs/app_search_bar.dart';
 import '../../../shared/modals/custom_modal.dart';
+import '../../../shared/widgets/adaptive_side_sheet.dart';
 import 'document_preview_modal.dart';
 
 class StudentArchivesModal extends ConsumerStatefulWidget {
@@ -36,8 +37,10 @@ class StudentArchivesModal extends ConsumerStatefulWidget {
     required String studentName,
     required String userRole,
   }) {
-    return showDialog(
+    return showAdaptiveSideSheet(
       context: context,
+      width: 480,
+      fallbackAsDialog: true,
       builder: (_) => StudentArchivesModal(
         studentId: studentId,
         studentName: studentName,
@@ -336,21 +339,15 @@ class _StudentArchivesModalState extends ConsumerState<StudentArchivesModal> {
     final isDark = context.isDark;
     final screenW = MediaQuery.of(context).size.width;
     final isMobile = screenW < 700;
+    final isSideSheet = isInsideAdaptiveSideSheet(context);
     final archivesAsync =
         ref.watch(studentArchivedDocumentsProvider(widget.studentId));
+    final titleText = widget.studentName.isNotEmpty
+        ? '${widget.studentName} - Archives'
+        : 'Archived Documents';
 
-    return CustomModal(
-      title: widget.studentName.isNotEmpty
-          ? '${widget.studentName} - Archives'
-          : 'Archived Documents',
-      icon: Icons.inventory_2_outlined,
-      maxWidth: 800,
-      content: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: isMobile ? MediaQuery.of(context).size.height * 0.88 : 700,
-        ),
-        child: Column(
-          children: [
+    final bodyColumn = Column(
+      children: [
             // Controls header or Multi-select header
             archivesAsync.maybeWhen(
               data: (items) {
@@ -700,7 +697,64 @@ class _StudentArchivesModalState extends ConsumerState<StudentArchivesModal> {
               ),
             ),
           ],
+        );
+
+    if (isSideSheet) {
+      return ColoredBox(
+        color: isDark ? AppColors.darkSurfaceCard : AppColors.pageBackground,
+        child: Column(
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+              color: AppColors.primaryGreen,
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.inventory_2_outlined,
+                    color: Colors.white,
+                    size: 22,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      titleText,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(
+                      Icons.close,
+                      color: Colors.white,
+                      size: 20,
+                    ),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(),
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(child: bodyColumn),
+          ],
         ),
+      );
+    }
+
+    return CustomModal(
+      title: titleText,
+      icon: Icons.inventory_2_outlined,
+      maxWidth: 800,
+      content: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: isMobile ? MediaQuery.of(context).size.height * 0.88 : 700,
+        ),
+        child: bodyColumn,
       ),
     );
   }
@@ -721,6 +775,7 @@ class _StudentArchivesModalState extends ConsumerState<StudentArchivesModal> {
               focusNode: _searchFocusNode,
               collapsible: false,
               maxWidth: 400,
+              debounceDuration: const Duration(milliseconds: 280),
               onChanged: (val) => setState(() => _searchQuery = val),
               onSubmitted: (val) => setState(() => _searchQuery = val),
             ),

@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/network/api_constants.dart';
 import '../../../../core/utils/download_service.dart';
+import '../../../../core/services/external_document_service.dart';
 import '../../../../domain/entities/document_model.dart';
 import '../../../../domain/repositories/document_repository.dart';
 import '../../../providers/document_provider.dart';
@@ -47,6 +48,49 @@ void showDocumentPreview({
   );
 }
 
+/// Embeddable document preview pane for side-by-side desktop inspection
+/// (e.g. inside the Student Profile split side sheet).
+class DocumentPreviewPane extends StatelessWidget {
+  final DocumentModel? document;
+  final File? localFile;
+  final String? localFileName;
+  final String? subtitle;
+  final bool isArchive;
+  final VoidCallback? onClose;
+  final VoidCallback? onExpandFullscreen;
+  final VoidCallback? onDocumentMutated;
+
+  const DocumentPreviewPane({
+    super.key,
+    this.document,
+    this.localFile,
+    this.localFileName,
+    this.subtitle,
+    this.isArchive = false,
+    this.onClose,
+    this.onExpandFullscreen,
+    this.onDocumentMutated,
+  }) : assert(
+         document != null || (localFile != null && localFileName != null),
+       );
+
+  @override
+  Widget build(BuildContext context) {
+    return _DocumentPreviewDialog(
+      document: document,
+      localFile: localFile,
+      localFileName: localFileName,
+      subtitle: subtitle,
+      isArchive: isArchive,
+      embedded: true,
+      hideViewStudentAction: true,
+      onClose: onClose,
+      onExpandFullscreen: onExpandFullscreen,
+      onDocumentMutated: onDocumentMutated,
+    );
+  }
+}
+
 // ──────────────────────────────────────────────────────────────
 // Internal dialog widget
 // ──────────────────────────────────────────────────────────────
@@ -54,13 +98,25 @@ class _DocumentPreviewDialog extends ConsumerStatefulWidget {
   final DocumentModel? document;
   final File? localFile;
   final String? localFileName;
+  final String? subtitle;
   final bool isArchive;
+  final bool embedded;
+  final bool hideViewStudentAction;
+  final VoidCallback? onClose;
+  final VoidCallback? onExpandFullscreen;
+  final VoidCallback? onDocumentMutated;
 
   const _DocumentPreviewDialog({
     this.document,
     this.localFile,
     this.localFileName,
+    this.subtitle,
     this.isArchive = false,
+    this.embedded = false,
+    this.hideViewStudentAction = false,
+    this.onClose,
+    this.onExpandFullscreen,
+    this.onDocumentMutated,
   });
 
   @override
@@ -100,6 +156,21 @@ class _DocumentPreviewDialogState
     _loadToken();
     if (widget.localFile != null && (_isPdf || _isExcel)) {
       _previewPdfFuture = _loadInlinePdfBytes();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _DocumentPreviewDialog oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.document?.id != widget.document?.id ||
+        oldWidget.localFile?.path != widget.localFile?.path) {
+      _imageError = false;
+      _imageTransformationController.value = Matrix4.identity();
+      if ((_isPdf || _isExcel) && (widget.localFile != null || _token != null)) {
+        _previewPdfFuture = _loadInlinePdfBytes();
+      } else {
+        _previewPdfFuture = null;
+      }
     }
   }
 
@@ -296,7 +367,12 @@ class _DocumentPreviewDialogState
     try {
       await ref.read(documentMutationProvider.notifier).deleteDocument(widget.document!.id);
       if (!mounted) return;
-      Navigator.of(context).pop();
+      widget.onDocumentMutated?.call();
+      if (widget.embedded && widget.onClose != null) {
+        widget.onClose!();
+      } else {
+        Navigator.of(context).pop();
+      }
       showSuccessDialog(context, message: 'Document moved to Recycle Bin.');
     } catch (e) {
       if (!mounted) return;
@@ -320,50 +396,16 @@ class _DocumentPreviewDialogState
       } else {
         if (_token == null || widget.document == null) return;
         final tempDir = await DownloadService.getDocumentTempDirectory();
-        filePath = '${tempDir.path}${Platform.pathSeparator}$_fileName';
+        final safeName = _fileName.replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1F]'), '_');
+        filePath = '${tempDir.path}${Platform.pathSeparator}$safeName';
         final file = File(filePath);
         if (!await file.exists()) {
-          final dio = Dio();
+          final dio = ApiConstants.createDio();
           await dio.download(_downloadUrl, filePath);
         }
       }
 
-      if (Platform.isWindows) {
-        if (openWith) {
-          // Use openwith.exe (built-in since Windows 8) for the native "Open With" dialog
-          final result = await Process.run(
-            'openwith.exe',
-            [filePath],
-            runInShell: false,
-          );
-          if (result.exitCode != 0) {
-            // Fallback: use rundll32 shell verb
-            await Process.run(
-              'cmd',
-              ['/c', 'rundll32.exe', 'shell32.dll,OpenAs_RunDLL', filePath],
-              runInShell: true,
-            );
-          }
-        } else {
-          await Process.run(
-            'cmd',
-            ['/c', 'start', '""', filePath],
-            runInShell: true,
-          );
-        }
-      } else {
-        // Android / iOS — OpenFilex opens the OS native app chooser / default viewer with FileProvider
-        final result = await OpenFilex.open(filePath);
-        if (result.type == ResultType.noAppToOpen) {
-          throw Exception('No application installed on your device to open this file.');
-        } else if (result.type == ResultType.fileNotFound) {
-          throw Exception('File not found: $filePath');
-        } else if (result.type == ResultType.permissionDenied) {
-          throw Exception('Permission denied to open file.');
-        } else if (result.type == ResultType.error) {
-          throw Exception(result.message);
-        }
-      }
+      await ExternalDocumentService.launchFilePath(filePath, openWith: openWith);
     } catch (e) {
       if (mounted) {
         showErrorDialog(context, 'Launch Failed', 'Could not open external viewer: $e');
@@ -379,26 +421,23 @@ class _DocumentPreviewDialogState
     setState(() => _isOpeningExternal = true);
     try {
       final tempDir = await DownloadService.getDocumentTempDirectory();
-      final tempPath = '${tempDir.path}${Platform.pathSeparator}$_fileName';
+      final safeName = _fileName.replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1F]'), '_');
+      final tempPath = '${tempDir.path}${Platform.pathSeparator}$safeName';
       _editTempFile = File(tempPath);
       if (!await _editTempFile!.exists()) {
         final dio = Dio();
         await dio.download(_downloadUrl, tempPath);
       }
 
-      if (Platform.isWindows) {
-        await Process.run('cmd', ['/c', 'start', '""', tempPath], runInShell: true);
-      } else {
-        final result = await OpenFilex.open(tempPath);
-        if (result.type == ResultType.noAppToOpen) {
-          throw Exception('No application installed on your device to edit this file.');
-        } else if (result.type == ResultType.fileNotFound) {
-          throw Exception('File not found: $tempPath');
-        } else if (result.type == ResultType.permissionDenied) {
-          throw Exception('Permission denied to open file.');
-        } else if (result.type == ResultType.error) {
-          throw Exception(result.message);
-        }
+      final result = await OpenFilex.open(tempPath);
+      if (result.type == ResultType.noAppToOpen) {
+        throw Exception('No application installed on your device to edit this file.');
+      } else if (result.type == ResultType.fileNotFound) {
+        throw Exception('File not found: $tempPath');
+      } else if (result.type == ResultType.permissionDenied) {
+        throw Exception('Permission denied to open file.');
+      } else if (result.type == ResultType.error) {
+        throw Exception(result.message);
       }
 
       // Prompt user to upload the edited file as a new version
@@ -457,7 +496,12 @@ class _DocumentPreviewDialogState
     if (prePickedPath == null) {
       final uploaded = await UploadVersionModal.show(context, document: doc);
       if (uploaded == true && mounted) {
-        Navigator.of(context).pop();
+        widget.onDocumentMutated?.call();
+        if (widget.embedded && widget.onClose != null) {
+          widget.onClose!();
+        } else {
+          Navigator.of(context).pop();
+        }
       }
       return;
     }
@@ -594,7 +638,7 @@ class _DocumentPreviewDialogState
         iconData: Icons.info_outline_rounded,
         onTap: _showProperties,
       ));
-      if (widget.document!.studentId != null) {
+      if (widget.document!.studentId != null && !widget.hideViewStudentAction) {
         directActions.add(_PreviewActionItem(
           id: 'view_student',
           label: 'View Student Profile',
@@ -637,8 +681,192 @@ class _DocumentPreviewDialogState
     }
 
     if (widget.document != null && _token == null) {
+      if (widget.embedded) {
+        return const Center(
+          child: CircularProgressIndicator(color: AppColors.primaryGreen),
+        );
+      }
       return const Dialog.fullscreen(
         child: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    if (widget.embedded) {
+      final effectiveSubtitle = widget.subtitle ?? widget.document?.documentType;
+      final embeddedDirect = directActions.take(3).toList();
+      final embeddedMenu = [
+        ...directActions.skip(3),
+        ...menuActions,
+      ];
+      return Container(
+        color: isDark ? AppColors.darkPageBackground : AppColors.pageBackground,
+        child: Column(
+          children: [
+            Container(
+              height: 44,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                color: isDark
+                    ? AppColors.darkSurfaceCard
+                    : AppColors.surfaceWhite,
+                border: Border(
+                  bottom: BorderSide(
+                    color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+                  ),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(_typeIcon, color: AppColors.primaryGreen, size: 18),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _fileName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: isDark
+                                ? AppColors.darkTextPrimary
+                                : AppColors.textPrimary,
+                          ),
+                        ),
+                        if (effectiveSubtitle != null &&
+                            effectiveSubtitle.isNotEmpty)
+                          Text(
+                            effectiveSubtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              color: isDark
+                                  ? AppColors.darkTextSecondary
+                                  : AppColors.textSecondary,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  ...embeddedDirect.map(
+                    (action) => IconButton(
+                      icon: action.isLoading
+                          ? const SizedBox(
+                              width: 15,
+                              height: 15,
+                              child: CircularProgressIndicator(
+                                color: AppColors.primaryGreen,
+                                strokeWidth: 2,
+                              ),
+                            )
+                          : Icon(
+                              action.iconData,
+                              size: 18,
+                              color: action.color ??
+                                  (isDark
+                                      ? AppColors.darkTextSecondary
+                                      : AppColors.textSecondary),
+                            ),
+                      tooltip: action.label,
+                      visualDensity: VisualDensity.compact,
+                      constraints:
+                          const BoxConstraints(minWidth: 30, minHeight: 30),
+                      padding: EdgeInsets.zero,
+                      onPressed: action.onTap,
+                    ),
+                  ),
+                  if (embeddedMenu.isNotEmpty)
+                    PopupMenuButton<String>(
+                      icon: Icon(
+                        Icons.more_vert_rounded,
+                        size: 18,
+                        color: isDark
+                            ? AppColors.darkTextSecondary
+                            : AppColors.textSecondary,
+                      ),
+                      tooltip: 'More Actions',
+                      padding: EdgeInsets.zero,
+                      onSelected: (id) {
+                        final action =
+                            embeddedMenu.firstWhere((a) => a.id == id);
+                        action.onTap?.call();
+                      },
+                      itemBuilder: (context) => embeddedMenu.map((action) {
+                        return PopupMenuItem<String>(
+                          value: action.id,
+                          child: Row(
+                            children: [
+                              if (action.isLoading)
+                                const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                      strokeWidth: 2),
+                                )
+                              else
+                                Icon(
+                                  action.iconData,
+                                  size: 18,
+                                  color: action.color ??
+                                      (isDark
+                                          ? Colors.white70
+                                          : Colors.black87),
+                                ),
+                              const SizedBox(width: 10),
+                              Text(
+                                action.label,
+                                style: TextStyle(
+                                  color: action.color,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  if (widget.onExpandFullscreen != null)
+                    IconButton(
+                      icon: Icon(
+                        Icons.open_in_full_rounded,
+                        size: 17,
+                        color: isDark
+                            ? AppColors.darkTextSecondary
+                            : AppColors.textSecondary,
+                      ),
+                      tooltip: 'Open Fullscreen',
+                      visualDensity: VisualDensity.compact,
+                      constraints:
+                          const BoxConstraints(minWidth: 30, minHeight: 30),
+                      padding: EdgeInsets.zero,
+                      onPressed: widget.onExpandFullscreen,
+                    ),
+                  if (widget.onClose != null)
+                    IconButton(
+                      icon: Icon(
+                        Icons.close_rounded,
+                        size: 18,
+                        color: isDark
+                            ? AppColors.darkTextSecondary
+                            : AppColors.textSecondary,
+                      ),
+                      tooltip: 'Close Preview',
+                      visualDensity: VisualDensity.compact,
+                      constraints:
+                          const BoxConstraints(minWidth: 30, minHeight: 30),
+                      padding: EdgeInsets.zero,
+                      onPressed: widget.onClose,
+                    ),
+                ],
+              ),
+            ),
+            Expanded(child: _buildContent(false)),
+          ],
+        ),
       );
     }
 
@@ -843,11 +1071,23 @@ class _DocumentPreviewDialogState
           return _isPdf ? _buildPdfInfo(isMobile) : _buildExcelInfo(isMobile);
         }
         final pdfBytes = snapshot.data!;
-        return MinimalPdfPreviewView(
+        final preview = MinimalPdfPreviewView(
           buildPdf: (_) async => pdfBytes,
           isDark: isDark,
           errorFallback: _isPdf ? _buildPdfInfo(isMobile) : _buildExcelInfo(isMobile),
         );
+        if (_isExcel) {
+          return Column(
+            children: [
+              ExcelPreviewNoticeBanner(
+                isDark: isDark,
+                onOpenExternal: _isOpeningExternal ? null : _openExternalExcel,
+              ),
+              Expanded(child: preview),
+            ],
+          );
+        }
+        return preview;
       },
     );
   }
@@ -902,10 +1142,15 @@ class _DocumentPreviewDialogState
                     child: Padding(
                       padding: const EdgeInsets.all(16),
                       child: widget.localFile != null
-                          ? Image.file(widget.localFile!, fit: BoxFit.contain)
+                          ? Image.file(
+                              widget.localFile!,
+                              fit: BoxFit.contain,
+                              cacheWidth: 1600,
+                            )
                           : Image.network(
                               _fileUrl,
                               fit: BoxFit.contain,
+                              cacheWidth: 1600,
                               loadingBuilder: (ctx, child, progress) {
                                 if (progress == null) return child;
                                 return Center(

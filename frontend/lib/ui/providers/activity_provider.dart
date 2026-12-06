@@ -6,6 +6,10 @@ final activityRepositoryProvider = Provider<ActivityRepository>((ref) {
   return ActivityRepository();
 });
 
+/// Tracks the currently selected sub-tab in AuditTrailScreen (0 = Activities,
+/// 1 = Users, 2 = Sessions) so the mobile AppBar search button targets it.
+final auditTrailActiveTabProvider = StateProvider<int>((ref) => 0);
+
 // ── User History query state ───────────────────────────────────────────────
 class UserHistoryQueryParams {
   final int page;

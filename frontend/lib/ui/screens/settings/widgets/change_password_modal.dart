@@ -7,7 +7,7 @@ import '../../../providers/auth_provider.dart';
 import '../../../shared/buttons/primary_button.dart';
 import '../../../shared/dialogs/error_dialog.dart';
 import '../../../shared/dialogs/success_dialog.dart';
-import '../../../shared/inputs/custom_text_field.dart';
+import '../../../shared/inputs/app_text_field.dart';
 import '../../../shared/modals/custom_modal.dart';
 
 class ChangePasswordModal extends ConsumerStatefulWidget {
@@ -150,7 +150,7 @@ class _ChangePasswordModalState extends ConsumerState<ChangePasswordModal> {
             const SizedBox(height: AppSizes.p16),
 
             // 1. Current Password
-            CustomTextField(
+            AppTextField(
               hintText: 'Current Password',
               prefixIcon: Icons.key_outlined,
               controller: _currentPassCtrl,
@@ -164,7 +164,7 @@ class _ChangePasswordModalState extends ConsumerState<ChangePasswordModal> {
             const SizedBox(height: AppSizes.p16),
 
             // 2. New Password
-            CustomTextField(
+            AppTextField(
               hintText: 'New Password',
               prefixIcon: Icons.lock_outline,
               controller: _newPassCtrl,
@@ -214,7 +214,7 @@ class _ChangePasswordModalState extends ConsumerState<ChangePasswordModal> {
             const SizedBox(height: AppSizes.p16),
 
             // 3. Confirm New Password
-            CustomTextField(
+            AppTextField(
               hintText: 'Confirm New Password',
               prefixIcon: Icons.lock_outline,
               controller: _confirmPassCtrl,

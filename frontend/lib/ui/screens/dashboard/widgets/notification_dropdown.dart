@@ -70,7 +70,6 @@ class _NotificationDropdownWidgetState
         (displayList.length * 80.0) + (hasMore ? 50.0 : 0.0) + 16.0,
       ), // fixed max height
       child: ListView.builder(
-        shrinkWrap: true,
         itemCount: displayList.length + (hasMore ? 1 : 0),
         itemBuilder: (context, index) {
           if (index == displayList.length) {

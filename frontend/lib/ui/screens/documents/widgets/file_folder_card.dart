@@ -16,12 +16,14 @@ class FileFolderCard extends StatefulWidget {
   final String? token;
   final void Function(String)? onActionSelected;
   final void Function(int studentId)? onViewProfile;
+  final VoidCallback? onOpenFolder;
 
   // Multi-select features
   final bool isMultiSelectMode;
   final bool isSelected;
   final ValueChanged<bool?>? onSelectedChanged;
   final bool isArchiveScreen;
+  final bool showStudentName;
 
   const FileFolderCard({
     super.key,
@@ -33,10 +35,12 @@ class FileFolderCard extends StatefulWidget {
     this.token,
     this.onActionSelected,
     this.onViewProfile,
+    this.onOpenFolder,
     this.isMultiSelectMode = false,
     this.isSelected = false,
     this.onSelectedChanged,
     this.isArchiveScreen = false,
+    this.showStudentName = true,
   });
 
   @override
@@ -88,128 +92,167 @@ class _FileFolderCardState extends State<FileFolderCard> {
     final items = <PopupMenuEntry<String>>[
       const PopupMenuItem(
         value: 'select',
+        height: 36,
+        padding: EdgeInsets.symmetric(horizontal: 12),
         child: Row(
           children: [
-            Icon(Icons.check_box_outlined, size: 18),
-            SizedBox(width: 12),
-            Text('Select', style: TextStyle(fontSize: 14)),
+            Icon(Icons.check_box_outlined, size: 16),
+            SizedBox(width: 10),
+            Text('Select', style: TextStyle(fontSize: 13)),
           ],
         ),
       ),
       const PopupMenuItem(
         value: 'queue',
+        height: 36,
+        padding: EdgeInsets.symmetric(horizontal: 12),
         child: Row(
           children: [
-            Icon(Icons.print, size: 18),
-            SizedBox(width: 12),
-            Text('Add to Print List', style: TextStyle(fontSize: 14)),
+            Icon(Icons.print, size: 16),
+            SizedBox(width: 10),
+            Text('Add to Print List', style: TextStyle(fontSize: 13)),
           ],
         ),
       ),
       if (!widget.isArchiveScreen)
         const PopupMenuItem(
           value: 'copy',
+          height: 36,
+          padding: EdgeInsets.symmetric(horizontal: 12),
           child: Row(
             children: [
-              Icon(Icons.copy, size: 18),
-              SizedBox(width: 12),
-              Text('Copy', style: TextStyle(fontSize: 14)),
+              Icon(Icons.copy, size: 16),
+              SizedBox(width: 10),
+              Text('Copy', style: TextStyle(fontSize: 13)),
             ],
           ),
         ),
       const PopupMenuItem(
         value: 'download',
+        height: 36,
+        padding: EdgeInsets.symmetric(horizontal: 12),
         child: Row(
           children: [
-            Icon(Icons.download, size: 18),
-            SizedBox(width: 12),
-            Text('Download', style: TextStyle(fontSize: 14)),
+            Icon(Icons.download, size: 16),
+            SizedBox(width: 10),
+            Text('Download', style: TextStyle(fontSize: 13)),
           ],
         ),
       ),
       const PopupMenuItem(
         value: 'open_with',
+        height: 36,
+        padding: EdgeInsets.symmetric(horizontal: 12),
         child: Row(
           children: [
-            Icon(Icons.apps_rounded, size: 18),
-            SizedBox(width: 12),
-            Text('Open With', style: TextStyle(fontSize: 14)),
+            Icon(Icons.apps_rounded, size: 16),
+            SizedBox(width: 10),
+            Text('Open With', style: TextStyle(fontSize: 13)),
           ],
         ),
       ),
       if (_isExcel && !widget.isArchiveScreen)
         const PopupMenuItem(
           value: 'edit',
+          height: 36,
+          padding: EdgeInsets.symmetric(horizontal: 12),
           child: Row(
             children: [
-              Icon(Icons.edit_document, size: 18, color: Colors.orange),
-              SizedBox(width: 12),
-              Text('Edit', style: TextStyle(fontSize: 14, color: Colors.orange)),
+              Icon(Icons.edit_document, size: 16, color: Colors.orange),
+              SizedBox(width: 10),
+              Text('Edit', style: TextStyle(fontSize: 13, color: Colors.orange)),
             ],
           ),
         ),
       if (!widget.isArchiveScreen)
         const PopupMenuItem(
           value: 'upload_version',
+          height: 36,
+          padding: EdgeInsets.symmetric(horizontal: 12),
           child: Row(
             children: [
-              Icon(Icons.upload_file_rounded, size: 18, color: AppColors.primaryGreen),
-              SizedBox(width: 12),
-              Text('Upload New Version', style: TextStyle(fontSize: 14)),
+              Icon(Icons.upload_file_rounded, size: 16, color: AppColors.primaryGreen),
+              SizedBox(width: 10),
+              Text('Upload New Version', style: TextStyle(fontSize: 13)),
             ],
           ),
         ),
       const PopupMenuItem(
         value: 'version_history',
+        height: 36,
+        padding: EdgeInsets.symmetric(horizontal: 12),
         child: Row(
           children: [
-            Icon(Icons.history_rounded, size: 18),
-            SizedBox(width: 12),
-            Text('Version History', style: TextStyle(fontSize: 14)),
+            Icon(Icons.history_rounded, size: 16),
+            SizedBox(width: 10),
+            Text('Version History', style: TextStyle(fontSize: 13)),
           ],
         ),
       ),
-      const PopupMenuDivider(),
+      const PopupMenuDivider(height: 6),
       const PopupMenuItem(
         value: 'properties',
+        height: 36,
+        padding: EdgeInsets.symmetric(horizontal: 12),
         child: Row(
           children: [
             Icon(
               Icons.info_outline_rounded,
-              size: 18,
+              size: 16,
               color: AppColors.primaryGreen,
             ),
-            SizedBox(width: 12),
-            Text('Properties', style: TextStyle(fontSize: 14)),
+            SizedBox(width: 10),
+            Text('Properties', style: TextStyle(fontSize: 13)),
           ],
         ),
       ),
+      if (widget.onOpenFolder != null && widget.document.studentId != null)
+        const PopupMenuItem(
+          value: 'open_folder',
+          height: 36,
+          padding: EdgeInsets.symmetric(horizontal: 12),
+          child: Row(
+            children: [
+              Icon(
+                Icons.folder_open_rounded,
+                size: 16,
+                color: AppColors.primaryGreen,
+              ),
+              SizedBox(width: 10),
+              Text('Open Folder', style: TextStyle(fontSize: 13)),
+            ],
+          ),
+        ),
       const PopupMenuItem(
         value: 'view_profile',
+        height: 36,
+        padding: EdgeInsets.symmetric(horizontal: 12),
         child: Row(
           children: [
-            Icon(Icons.person, size: 18, color: AppColors.primaryGreen),
-            SizedBox(width: 12),
-            Text('View Student Profile', style: TextStyle(fontSize: 14)),
+            Icon(Icons.person, size: 16, color: AppColors.primaryGreen),
+            SizedBox(width: 10),
+            Text('View Student Profile', style: TextStyle(fontSize: 13)),
           ],
         ),
       ),
     ];
 
     if (widget.userRole != 'teacher' && !widget.isArchiveScreen) {
-      items.add(const PopupMenuDivider());
+      items.add(const PopupMenuDivider(height: 6));
       items.add(
         const PopupMenuItem(
           value: 'archive',
+          height: 36,
+          padding: EdgeInsets.symmetric(horizontal: 12),
           child: Row(
             children: [
               Icon(
                 Icons.archive_outlined,
-                size: 18,
+                size: 16,
                 color: AppColors.primaryGreen,
               ),
-              SizedBox(width: 12),
-              Text('Archive', style: TextStyle(fontSize: 14)),
+              SizedBox(width: 10),
+              Text('Archive', style: TextStyle(fontSize: 13)),
             ],
           ),
         ),
@@ -217,13 +260,15 @@ class _FileFolderCardState extends State<FileFolderCard> {
       items.add(
         const PopupMenuItem(
           value: 'delete',
+          height: 36,
+          padding: EdgeInsets.symmetric(horizontal: 12),
           child: Row(
             children: [
-              Icon(Icons.delete, size: 18, color: AppColors.error),
-              SizedBox(width: 12),
+              Icon(Icons.delete, size: 16, color: AppColors.error),
+              SizedBox(width: 10),
               Text(
                 'Delete',
-                style: TextStyle(fontSize: 14, color: AppColors.error),
+                style: TextStyle(fontSize: 13, color: AppColors.error),
               ),
             ],
           ),
@@ -231,6 +276,14 @@ class _FileFolderCardState extends State<FileFolderCard> {
       );
     }
     return items;
+  }
+
+  void _handleMenuSelection(String value) {
+    if (value == 'open_folder') {
+      widget.onOpenFolder?.call();
+    } else {
+      widget.onActionSelected?.call(value);
+    }
   }
 
   void _showContextMenu(BuildContext context, Offset position) {
@@ -244,10 +297,12 @@ class _FileFolderCardState extends State<FileFolderCard> {
         position & const Size(40, 40),
         Offset.zero & overlay.size,
       ),
+      constraints: const BoxConstraints(minWidth: 185, maxWidth: 220),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       items: _buildMenuItems(),
     ).then((value) {
-      if (value != null && widget.onActionSelected != null) {
-        widget.onActionSelected!(value);
+      if (value != null) {
+        _handleMenuSelection(value);
       }
     });
   }
@@ -438,6 +493,8 @@ class _FileFolderCardState extends State<FileFolderCard> {
                                   height: 26,
                                   child: PopupMenuButton<String>(
                                     padding: EdgeInsets.zero,
+                                    constraints: const BoxConstraints(minWidth: 185, maxWidth: 220),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                                     icon: Icon(
                                       Icons.more_vert,
                                       size: 16,
@@ -445,7 +502,7 @@ class _FileFolderCardState extends State<FileFolderCard> {
                                           ? AppColors.darkTextSecondary
                                           : AppColors.textSecondary,
                                     ),
-                                    onSelected: widget.onActionSelected,
+                                    onSelected: _handleMenuSelection,
                                     itemBuilder: (_) => _buildMenuItems(),
                                   ),
                                 ),
@@ -577,10 +634,19 @@ class _FileFolderCardState extends State<FileFolderCard> {
                               width: 40,
                               height: 40,
                               decoration: BoxDecoration(
-                                color: _fileColor.withValues(
-                                  alpha: isDark ? 0.16 : 0.10,
-                                ),
+                                color: isDark
+                                    ? Colors.white.withValues(alpha: 0.04)
+                                    : Colors.grey.shade50,
                                 borderRadius: BorderRadius.circular(10),
+                              ),
+                              foregroundDecoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: isDark
+                                      ? Colors.white.withValues(alpha: 0.08)
+                                      : Colors.grey.shade200,
+                                  width: 1,
+                                ),
                               ),
                               child: ClipRRect(
                                 borderRadius: BorderRadius.circular(10),
@@ -607,7 +673,7 @@ class _FileFolderCardState extends State<FileFolderCard> {
                   ),
                   const SizedBox(width: 12),
 
-                  // File name & Combined metadata subtitle
+                  // File name, metadata & status/type pills
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -626,59 +692,74 @@ class _FileFolderCardState extends State<FileFolderCard> {
                           ),
                         ),
                         const SizedBox(height: 3),
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                '${FileIconHelper.formatFileSize(widget.document.fileSize ?? widget.document.size)} • ${formatShortDate(widget.document.createdAt)}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: isDark
-                                      ? AppColors.darkTextSecondary
-                                      : AppColors.textSecondary,
-                                ),
+                        Builder(
+                          builder: (context) {
+                            final studentName = widget.showStudentName
+                                ? widget.document.studentName?.trim()
+                                : null;
+                            final sizeText = FileIconHelper.formatFileSize(
+                              widget.document.fileSize ?? widget.document.size,
+                            );
+                            final dateText =
+                                formatShortDate(widget.document.createdAt);
+                            final metaParts = <String>[
+                              if (studentName != null && studentName.isNotEmpty)
+                                studentName,
+                              sizeText,
+                              dateText,
+                            ];
+                            return Text(
+                              metaParts.join(' • '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: isDark
+                                    ? AppColors.darkTextSecondary
+                                    : AppColors.textSecondary,
                               ),
-                            ),
-                            const SizedBox(width: 6),
+                            );
+                          },
+                        ),
+                        const SizedBox(height: 5),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
                             _buildStatusBadge(widget.document.status, isDark),
                             if (widget.document.documentType != null &&
-                                widget.document.documentType!.isNotEmpty) ...[
-                              const SizedBox(width: 6),
-                              Flexible(
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 5,
-                                    vertical: 1,
-                                  ),
-                                  decoration: BoxDecoration(
+                                widget.document.documentType!.isNotEmpty)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 5,
+                                  vertical: 1,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: isDark
+                                      ? Colors.white10
+                                      : Colors.grey.shade100,
+                                  borderRadius: BorderRadius.circular(4),
+                                  border: Border.all(
                                     color: isDark
-                                        ? Colors.white10
-                                        : Colors.grey.shade100,
-                                    borderRadius: BorderRadius.circular(4),
-                                    border: Border.all(
-                                      color: isDark
-                                          ? AppColors.darkBorder
-                                          : Colors.grey.shade300,
-                                      width: 0.5,
-                                    ),
+                                        ? AppColors.darkBorder
+                                        : Colors.grey.shade300,
+                                    width: 0.5,
                                   ),
-                                  child: Text(
-                                    widget.document.documentType!,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 9.5,
-                                      fontWeight: FontWeight.w500,
-                                      color: isDark
-                                          ? AppColors.darkTextMuted
-                                          : AppColors.textMuted,
-                                    ),
+                                ),
+                                child: Text(
+                                  widget.document.documentType!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w500,
+                                    color: isDark
+                                        ? AppColors.darkTextMuted
+                                        : AppColors.textMuted,
                                   ),
                                 ),
                               ),
-                            ],
                           ],
                         ),
                       ],
@@ -692,6 +773,8 @@ class _FileFolderCardState extends State<FileFolderCard> {
                       height: 32,
                       child: PopupMenuButton<String>(
                         padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(minWidth: 185, maxWidth: 220),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                         icon: Icon(
                           Icons.more_vert,
                           size: 18,
@@ -699,7 +782,7 @@ class _FileFolderCardState extends State<FileFolderCard> {
                               ? AppColors.darkTextSecondary
                               : AppColors.textSecondary,
                         ),
-                        onSelected: widget.onActionSelected,
+                        onSelected: _handleMenuSelection,
                         itemBuilder: (_) => _buildMenuItems(),
                       ),
                     ),

@@ -1,16 +1,13 @@
 import 'dart:io';
 import 'package:dio/dio.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../../core/network/api_constants.dart';
 import '../entities/template_model.dart';
 
 class TemplateRepository {
   final Dio _dio = ApiConstants.createDio();
-  final FlutterSecureStorage _storage = const FlutterSecureStorage();
-
   Future<Options> _authOptions() async {
     _dio.options.baseUrl = ApiConstants.baseUrl;
-    final token = await _storage.read(key: 'jwt_token');
+    final token = await ApiConstants.getAuthToken();
     return Options(headers: {'Authorization': 'Bearer $token'});
   }
 

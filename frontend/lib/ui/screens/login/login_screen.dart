@@ -8,7 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_sizes.dart';
-import '../../shared/inputs/custom_text_field.dart';
+import '../../shared/inputs/app_text_field.dart';
 import '../../shared/buttons/primary_button.dart';
 import '../../layouts/windows_sidebar_layout.dart';
 import '../../layouts/android_bottom_nav_layout.dart';
@@ -17,13 +17,16 @@ import 'package:frontend/ui/providers/navigation_provider.dart';
 import 'package:dio/dio.dart';
 import '../../shared/dialogs/disconnected_dialog.dart';
 import '../../shared/dialogs/error_dialog.dart';
+import '../../shared/dialogs/privacy_compliance_dialog.dart';
 import '../../shared/dialogs/success_dialog.dart';
 import '../../shared/widgets/abstract_background.dart';
+import '../../shared/widgets/app_logo.dart';
+import '../../shared/widgets/holiday_greeting_banner.dart';
 import '../../../core/utils/validators.dart';
 import '../../../core/network/api_constants.dart';
-import '../../../core/network/server_discovery.dart';
 import '../../../core/services/biometric_auth_service.dart';
 import '../../shared/inputs/password_strength_indicator.dart';
+import '../../shared/widgets/adaptive_side_sheet.dart';
 import 'widgets/two_factor_verify_modal.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -39,28 +42,47 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
   final TextEditingController _passwordController = TextEditingController();
   bool _obscurePassword = true;
   bool _rememberMe = false;
-  int _logoTapCount = 0;
   bool _biometricSupported = false;
+  DeviceAuthType _deviceAuthType = DeviceAuthType.none;
+  IconData _deviceAuthIcon = Icons.fingerprint_rounded;
   bool _hasBiometricCredentials = false;
+  List<String> _enrolledBiometricUsers = [];
   String? _biometricUsername;
   bool _isBiometricAuthenticating = false;
+  String? _inlineError;
+  bool _capsLockOn = false;
+  bool _needsAdminSetup = false;
+  int _setupCheckSeq = 0;
+
+  final GlobalKey<FormState> _setupFormKey = GlobalKey<FormState>();
+  final TextEditingController _setupFirstNameController =
+      TextEditingController();
+  final TextEditingController _setupLastNameController =
+      TextEditingController();
+  final TextEditingController _setupUsernameController =
+      TextEditingController();
+  final TextEditingController _setupEmailController = TextEditingController();
+  final TextEditingController _setupPasswordController =
+      TextEditingController();
+  final TextEditingController _setupConfirmPasswordController =
+      TextEditingController();
+  bool _obscureSetupPassword = true;
+  bool _obscureSetupConfirmPassword = true;
 
   final FocusNode _usernameFocus = FocusNode();
   final FocusNode _passwordFocus = FocusNode();
+  final FocusNode _setupFirstNameFocus = FocusNode();
+  final FocusNode _setupLastNameFocus = FocusNode();
+  final FocusNode _setupUsernameFocus = FocusNode();
+  final FocusNode _setupEmailFocus = FocusNode();
+  final FocusNode _setupPasswordFocus = FocusNode();
+  final FocusNode _setupConfirmPasswordFocus = FocusNode();
 
   late AnimationController _animController;
   late Animation<double> _headerFade;
   late Animation<Offset> _headerSlide;
   late Animation<double> _cardFade;
   late Animation<Offset> _cardSlide;
-
-  void _handleLogoTap() {
-    _logoTapCount++;
-    if (_logoTapCount >= 3) {
-      _logoTapCount = 0;
-      _showServerConfigDialog();
-    }
-  }
 
   @override
   void initState() {
@@ -95,6 +117,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
 
     _loadRememberMe(); // Load saved credentials on startup
     _loadBiometricStatus();
+    _checkSetupStatus();
+    _usernameController.addListener(_clearInlineError);
+    _passwordController.addListener(_clearInlineError);
+    _setupFirstNameController.addListener(_clearInlineError);
+    _setupLastNameController.addListener(_clearInlineError);
+    _setupUsernameController.addListener(_clearInlineError);
+    _setupEmailController.addListener(_clearInlineError);
+    _setupPasswordController.addListener(_clearInlineError);
+    _setupConfirmPasswordController.addListener(_clearInlineError);
+    _passwordFocus.addListener(_checkCapsLock);
     if (widget.sessionExpired) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         showDialog(
@@ -123,41 +155,141 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
     }
   }
 
-  // --- Added: Load saved credentials for Remember Me ---
+  void _clearInlineError() {
+    if (_inlineError != null && mounted) {
+      setState(() => _inlineError = null);
+    }
+    _checkCapsLock();
+  }
+
+  void _checkCapsLock() {
+    if (kIsWeb || !(Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
+      return;
+    }
+    final isOn = HardwareKeyboard.instance.lockModesEnabled
+        .contains(KeyboardLockMode.capsLock);
+    if (isOn != _capsLockOn && mounted) {
+      setState(() => _capsLockOn = isOn);
+    }
+  }
+
+  // --- Added: Load saved username for Remember Me ---
   Future<void> _loadRememberMe() async {
     final prefs = await SharedPreferences.getInstance();
+    if (prefs.containsKey('saved_password')) {
+      await prefs.remove('saved_password');
+    }
     final isRemembered = prefs.getBool('rememberMe') ?? false;
 
-    if (isRemembered) {
+    if (isRemembered && mounted) {
       setState(() {
         _rememberMe = true;
         _usernameController.text = prefs.getString('saved_username') ?? '';
-        // Note: For a production app, use 'flutter_secure_storage' to save passwords securely.
-        _passwordController.text = prefs.getString('saved_password') ?? '';
       });
     }
   }
 
   @override
   void dispose() {
+    _usernameController.removeListener(_clearInlineError);
+    _passwordController.removeListener(_clearInlineError);
+    _setupFirstNameController.removeListener(_clearInlineError);
+    _setupLastNameController.removeListener(_clearInlineError);
+    _setupUsernameController.removeListener(_clearInlineError);
+    _setupEmailController.removeListener(_clearInlineError);
+    _setupPasswordController.removeListener(_clearInlineError);
+    _setupConfirmPasswordController.removeListener(_clearInlineError);
+    _passwordFocus.removeListener(_checkCapsLock);
     _usernameFocus.dispose();
     _passwordFocus.dispose();
+    _setupFirstNameFocus.dispose();
+    _setupLastNameFocus.dispose();
+    _setupUsernameFocus.dispose();
+    _setupEmailFocus.dispose();
+    _setupPasswordFocus.dispose();
+    _setupConfirmPasswordFocus.dispose();
     _animController.dispose();
     _usernameController.dispose();
     _passwordController.dispose();
+    _setupFirstNameController.dispose();
+    _setupLastNameController.dispose();
+    _setupUsernameController.dispose();
+    _setupEmailController.dispose();
+    _setupPasswordController.dispose();
+    _setupConfirmPasswordController.dispose();
     super.dispose();
   }
 
+  Future<void> _checkSetupStatus() async {
+    final seq = ++_setupCheckSeq;
+    final needsSetup =
+        await ref.read(authRepositoryProvider).checkNeedsAdminSetup();
+    if (!mounted || seq != _setupCheckSeq) return;
+    if (needsSetup != _needsAdminSetup) {
+      setState(() {
+        _needsAdminSetup = needsSetup;
+        _inlineError = null;
+      });
+    }
+  }
+
+  Future<void> _handleCreateInitialAdmin() async {
+    if (ref.read(authProvider).isLoading) return;
+    if (!(_setupFormKey.currentState?.validate() ?? false)) return;
+
+    if (_inlineError != null) {
+      setState(() => _inlineError = null);
+    }
+
+    final firstName = _setupFirstNameController.text.trim();
+    final lastName = _setupLastNameController.text.trim();
+    final username = _setupUsernameController.text.trim();
+    final email = _setupEmailController.text.trim();
+    final password = _setupPasswordController.text;
+
+    try {
+      await ref.read(authProvider.notifier).createInitialAdmin(
+            firstName: firstName,
+            lastName: lastName,
+            username: username,
+            email: email.isEmpty ? null : email,
+            password: password,
+          );
+
+      if (!mounted) return;
+      TextInput.finishAutofillContext(shouldSave: true);
+      FocusScope.of(context).unfocus();
+
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('rememberMe', true);
+      await prefs.setString('saved_username', username);
+
+      ref.read(pendingBiometricPromptUsernameProvider.notifier).state =
+          username;
+      if (mounted) _navigateToHome();
+    } catch (_) {
+      if (!mounted) return;
+      FocusScope.of(context).unfocus();
+      _showLoginError();
+    }
+  }
+
   Future<void> _loadBiometricStatus() async {
-    final supported = await BiometricAuthService.isSupported();
-    if (!supported || !mounted) return;
-    final hasCreds = await BiometricAuthService.hasSavedCredentials();
-    final savedUser = hasCreds ? await BiometricAuthService.getSavedUsername() : null;
+    final authType = await BiometricAuthService.getAuthType();
+    if (authType == DeviceAuthType.none || !mounted) return;
+    final authIcon = await BiometricAuthService.getAuthIcon();
+    final enrolled = await BiometricAuthService.getEnrolledUsernames();
+    final lastUser = await BiometricAuthService.getLastUsername();
     if (!mounted) return;
     setState(() {
-      _biometricSupported = supported;
-      _hasBiometricCredentials = hasCreds;
-      _biometricUsername = savedUser;
+      _biometricSupported = true;
+      _deviceAuthType = authType;
+      _deviceAuthIcon = authIcon;
+      _enrolledBiometricUsers = enrolled;
+      _hasBiometricCredentials = enrolled.isNotEmpty;
+      _biometricUsername = (lastUser != null && enrolled.contains(lastUser))
+          ? lastUser
+          : (enrolled.isNotEmpty ? enrolled.first : null);
     });
   }
 
@@ -198,71 +330,45 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
       rawError,
       'Failed to log in. Please check your credentials.',
     );
-    showErrorDialog(
-      context,
-      'Login Failed',
-      cleanMessage,
-    );
-  }
-
-  Future<void> _promptEnableBiometric(String username) async {
-    if (!_biometricSupported || !mounted) return;
-    if (_hasBiometricCredentials) return;
-    if (await BiometricAuthService.wasPromptDeclined() || !mounted) return;
-
-    final result = await showDialog<String>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => AlertDialog(
-        title: const Row(
-          children: [
-            Icon(Icons.fingerprint_rounded, color: AppColors.primaryGreen),
-            SizedBox(width: 10),
-            Expanded(child: Text('Enable Biometric Login?')),
-          ],
-        ),
-        content: const Text(
-          'Use your fingerprint or device biometrics to sign in faster next time on this device.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop('never'),
-            child: const Text('Don\'t Ask'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop('later'),
-            child: const Text('Not Now'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(ctx).pop('enable'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primaryGreen,
-              foregroundColor: Colors.white,
-            ),
-            child: const Text('Enable'),
-          ),
-        ],
-      ),
-    );
-
-    if (result == 'enable') {
-      try {
-        final token = await ref.read(authProvider.notifier).registerBiometrics();
-        await BiometricAuthService.saveBiometricToken(username, token);
-      } catch (e) {
-        debugPrint('Failed to register biometrics: $e');
-      }
-    } else if (result == 'never') {
-      await BiometricAuthService.setPromptDeclined(true);
+    if (mounted) {
+      setState(() => _inlineError = cleanMessage);
     }
   }
 
   Future<void> _handleBiometricLogin() async {
     if (_isBiometricAuthenticating) return;
+
+    final typedUser = _usernameController.text.trim();
+    String? targetUser;
+
+    if (typedUser.isNotEmpty) {
+      final hasCreds =
+          await BiometricAuthService.hasSavedCredentialsFor(typedUser);
+      if (!hasCreds) {
+        final isBio = _deviceAuthType == DeviceAuthType.biometric;
+        setState(() {
+          _inlineError = isBio
+              ? '@$typedUser has not enabled biometric sign-in on this device. Please enter your password.'
+              : '@$typedUser has not enabled Device Lock sign-in on this device. Please enter your password.';
+        });
+        return;
+      }
+      targetUser = typedUser;
+    } else if (_enrolledBiometricUsers.length > 1) {
+      targetUser = await _showAccountPickerModal(_enrolledBiometricUsers);
+      if (targetUser == null || !mounted) return;
+    } else if (_enrolledBiometricUsers.isNotEmpty) {
+      targetUser = _enrolledBiometricUsers.first;
+    } else {
+      return;
+    }
+
     setState(() => _isBiometricAuthenticating = true);
 
     try {
-      final bioData = await BiometricAuthService.authenticateAndGetToken();
+      final bioData = await BiometricAuthService.authenticateAndGetToken(
+        requestedUsername: targetUser,
+      );
       if (!mounted || bioData == null) {
         if (mounted) setState(() => _isBiometricAuthenticating = false);
         return;
@@ -278,19 +384,88 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
       if (success) {
         _navigateToHome();
       } else {
-        await BiometricAuthService.clearCredentials();
+        await BiometricAuthService.clearCredentialsFor(bioData.username);
         _loadBiometricStatus();
         if (mounted) {
+          final isBio = _deviceAuthType == DeviceAuthType.biometric;
           showErrorDialog(
             context,
-            'Biometric Sign-In Expired',
-            'Your biometric session has expired or was revoked. Please log in with your password to re-enable biometrics.',
+            isBio ? 'Biometric Sign-In Expired' : 'Device Lock Sign-In Expired',
+            isBio
+                ? 'Your biometric session has expired or was revoked. Please log in with your password to re-enable biometrics.'
+                : 'Your Device Lock session has expired or was revoked. Please log in with your password to re-enable Device Lock sign-in.',
           );
         }
       }
     } catch (_) {
       if (mounted) setState(() => _isBiometricAuthenticating = false);
     }
+  }
+
+  Future<String?> _showAccountPickerModal(List<String> users) async {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isSideSheet = useWindowsRightSideSheet(context);
+    return showAdaptiveSideSheet<String>(
+      context: context,
+      width: 400,
+      builder: (ctx) => Container(
+        decoration: isSideSheet
+            ? null
+            : BoxDecoration(
+                color: isDark ? AppColors.darkSurfaceCard : Colors.white,
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(20)),
+              ),
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+            child: Column(
+              mainAxisSize: isSideSheet ? MainAxisSize.max : MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+              Row(
+                children: [
+                  Icon(_deviceAuthIcon, color: AppColors.primaryGreen),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Select Account to Unlock',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: isDark ? Colors.white : AppColors.textPrimary,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              ...users.map(
+                (u) => ListTile(
+                  leading: CircleAvatar(
+                    backgroundColor:
+                        AppColors.primaryGreen.withValues(alpha: 0.12),
+                    child: Text(
+                      u.isNotEmpty ? u[0].toUpperCase() : '?',
+                      style: const TextStyle(
+                        color: AppColors.primaryGreen,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  title: Text(u,
+                      style: const TextStyle(fontWeight: FontWeight.w600)),
+                  trailing:
+                      const Icon(Icons.arrow_forward_ios_rounded, size: 14),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10)),
+                  onTap: () => Navigator.of(ctx).pop(u),
+                ),
+              ),
+            ],
+          ),
+        ),
+        ),
+      ),
+    );
   }
 
   Future<void> _finalizePasswordLogin(String username) async {
@@ -309,19 +484,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
       await prefs.remove('saved_password');
     }
 
-    await _promptEnableBiometric(username);
+    ref.read(pendingBiometricPromptUsernameProvider.notifier).state = username;
     if (mounted) _navigateToHome();
   }
 
   void _handleLogin() async {
     if (_usernameController.text.trim().isEmpty ||
         _passwordController.text.isEmpty) {
-      showErrorDialog(
-        context,
-        'Missing Credentials',
-        'Please enter both your username and password to continue.',
-      );
+      setState(() {
+        _inlineError = 'Please enter both your username and password.';
+      });
       return;
+    }
+    if (_inlineError != null) {
+      setState(() => _inlineError = null);
     }
 
     final username = _usernameController.text.trim();
@@ -443,6 +619,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
           FocusScope.of(context).unfocus();
         },
         child: Scaffold(
+        resizeToAvoidBottomInset: false,
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: Column(
         children: [
@@ -465,13 +642,40 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
             ),
           Expanded(
             child: AbstractBackground(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final cardColor =
-                      isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite;
-                  final cardBorder = isDark
-                      ? AppColors.darkBorder
-                      : AppColors.borderLight;
+              blurSigma: 6.0,
+              withOverlay: true,
+              overlayOpacity: isDark ? 0.36 : 0.22,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: RadialGradient(
+                          center: const Alignment(-0.25, -0.25),
+                          radius: 1.15,
+                          colors: [
+                            AppColors.primaryGreen.withValues(
+                              alpha: isDark ? 0.14 : 0.10,
+                            ),
+                            Colors.transparent,
+                            Colors.black.withValues(
+                              alpha: isDark ? 0.30 : 0.08,
+                            ),
+                          ],
+                          stops: const [0.0, 0.55, 1.0],
+                        ),
+                      ),
+                    ),
+                  ),
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final cardColor = isDark
+                          ? AppColors.darkSurfaceCard.withValues(alpha: 0.80)
+                          : AppColors.surfaceWhite.withValues(alpha: 0.86);
+                      final cardBorder = isDark
+                          ? Colors.white.withValues(alpha: 0.10)
+                          : Colors.white.withValues(alpha: 0.75);
 
                   if (constraints.maxWidth >= 800) {
                     // Desktop: Clean Minimalist Split Layout
@@ -494,13 +698,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
                                       mainAxisAlignment: MainAxisAlignment.center,
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
-                                        GestureDetector(
-                                          onTap: _handleLogoTap,
-                                          child: Image.asset(
-                                            'assets/images/logo.webp',
-                                            width: 112,
-                                            height: 112,
-                                          ),
+                                        const AppLogo(
+                                          width: 112,
+                                          height: 112,
                                         ),
                                         const SizedBox(height: AppSizes.p24),
                                         Text(
@@ -544,6 +744,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
                                             ),
                                           ),
                                         ),
+                                        const HolidayGreetingPill(),
                                       ],
                                     ),
                                   ),
@@ -551,29 +752,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
                               ),
                               const SizedBox(width: AppSizes.p48),
                               SizedBox(
-                                width: 410,
+                                width: _needsAdminSetup ? 460 : 410,
                                 child: FadeTransition(
                                   opacity: _cardFade,
                                   child: SlideTransition(
                                     position: _cardSlide,
-                                    child: Container(
+                                    child: _buildGlassCard(
+                                      isDark: isDark,
+                                      cardColor: cardColor,
+                                      cardBorder: cardBorder,
                                       padding: const EdgeInsets.all(32),
-                                      decoration: BoxDecoration(
-                                        color: cardColor,
-                                        borderRadius: BorderRadius.circular(20),
-                                        border: Border.all(color: cardBorder),
-                                        boxShadow: [
-                                          BoxShadow(
-                                            color: Colors.black.withValues(
-                                              alpha: isDark ? 0.25 : 0.06,
-                                            ),
-                                            blurRadius: 24,
-                                            offset: const Offset(0, 10),
-                                          ),
-                                        ],
-                                      ),
                                       child: SingleChildScrollView(
-                                        child: _buildLoginForm(),
+                                        child: _needsAdminSetup
+                                            ? _buildInitialAdminSetupForm()
+                                            : _buildLoginForm(),
                                       ),
                                     ),
                                   ),
@@ -587,16 +779,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
                   }
 
                   // Mobile: Centered Minimalist Layout
-                  return SafeArea(
-                    child: Center(
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 20,
-                          vertical: 24,
-                        ),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 400),
-                          child: Column(
+                  return Padding(
+                    padding: EdgeInsets.only(
+                      bottom: MediaQuery.viewInsetsOf(context).bottom,
+                    ),
+                    child: SafeArea(
+                      child: Center(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 24,
+                          ),
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: _needsAdminSetup ? 440 : 400,
+                            ),
+                            child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               FadeTransition(
@@ -605,13 +803,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
                                   position: _headerSlide,
                                   child: Column(
                                     children: [
-                                      GestureDetector(
-                                        onTap: _handleLogoTap,
-                                        child: Image.asset(
-                                          'assets/images/logo.webp',
-                                          width: 72,
-                                          height: 72,
-                                        ),
+                                      const AppLogo(
+                                        width: 72,
+                                        height: 72,
                                       ),
                                       const SizedBox(height: 12),
                                       Text(
@@ -636,6 +830,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
                                               : AppColors.textSecondary,
                                         ),
                                       ),
+                                      const HolidayGreetingPill(compact: true),
                                     ],
                                   ),
                                 ),
@@ -645,24 +840,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
                                 opacity: _cardFade,
                                 child: SlideTransition(
                                   position: _cardSlide,
-                                  child: Container(
-                                    padding: const EdgeInsets.all(24),
-                                    decoration: BoxDecoration(
-                                      color: cardColor,
-                                      borderRadius: BorderRadius.circular(20),
-                                      border: Border.all(color: cardBorder),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: Colors.black.withValues(
-                                            alpha: isDark ? 0.25 : 0.05,
-                                          ),
-                                          blurRadius: 20,
-                                          offset: const Offset(0, 8),
-                                        ),
-                                      ],
+                                    child: _buildGlassCard(
+                                      isDark: isDark,
+                                      cardColor: cardColor,
+                                      cardBorder: cardBorder,
+                                      padding: const EdgeInsets.all(24),
+                                      child: _needsAdminSetup
+                                          ? _buildInitialAdminSetupForm()
+                                          : _buildLoginForm(),
                                     ),
-                                    child: _buildLoginForm(),
-                                  ),
                                 ),
                               ),
                             ],
@@ -670,8 +856,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
                         ),
                       ),
                     ),
+                    ),
                   );
                 },
+              ),
+                ],
               ),
             ),
           ),
@@ -680,73 +869,289 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
     )));
   }
 
-  Future<void> _showServerConfigDialog() async {
-    final controller = TextEditingController(text: ApiConstants.baseUrl);
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text(
-          'Server Configuration',
-          style: TextStyle(fontWeight: FontWeight.bold),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: controller,
-              decoration: InputDecoration(
-                labelText: 'Server URL',
-                hintText: 'https://tis-rms.cc.cd/api',
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () async {
-              ApiConstants.setBaseUrl(ApiConstants.tunnelUrl);
-              await ServerDiscoveryService.save(ApiConstants.baseUrl);
-              if (mounted) setState(() {});
-              if (ctx.mounted) Navigator.pop(ctx);
-            },
-            child: const Text('Use Tunnel'),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.pop(ctx);
-              showDialog(
-                context: context,
-                barrierDismissible: false,
-                builder: (scanCtx) => const _NetworkScanDialog(),
-              );
-            },
-            child: const Text('Scan LAN'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColors.primaryGreen,
-            ),
-            onPressed: () async {
-              final newUrl = controller.text.trim();
-              if (newUrl.isNotEmpty) {
-                ApiConstants.setBaseUrl(newUrl);
-                await ServerDiscoveryService.save(ApiConstants.baseUrl);
-                if (mounted) setState(() {});
-              }
-              if (ctx.mounted) Navigator.pop(ctx);
-            },
-            child: const Text('Save'),
+  Widget _buildGlassCard({
+    required bool isDark,
+    required Color cardColor,
+    required Color cardBorder,
+    required EdgeInsets padding,
+    required Widget child,
+  }) {
+    final surfaceColor = isDark
+        ? AppColors.darkSurfaceCard.withValues(alpha: 0.93)
+        : AppColors.surfaceWhite.withValues(alpha: 0.94);
+
+    return Container(
+      padding: padding,
+      decoration: BoxDecoration(
+        color: surfaceColor,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: cardBorder),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.08),
+            blurRadius: 10,
+            offset: const Offset(0, 6),
           ),
         ],
+      ),
+      child: child,
+    );
+  }
+
+  Widget _buildInitialAdminSetupForm() {
+    final authState = ref.watch(authProvider);
+    final isLoading = authState.isLoading;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.enter):
+            _handleCreateInitialAdmin,
+        const SingleActivator(LogicalKeyboardKey.numpadEnter):
+            _handleCreateInitialAdmin,
+      },
+      child: AutofillGroup(
+        child: Form(
+          key: _setupFormKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryGreen.withValues(
+                      alpha: isDark ? 0.18 : 0.10,
+                    ),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.admin_panel_settings_outlined,
+                        size: 14,
+                        color: AppColors.primaryGreen,
+                      ),
+                      SizedBox(width: 6),
+                      Text(
+                        'First-Run Setup',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.primaryGreen,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Create Administrator Account',
+                style: TextStyle(
+                  fontSize: 21,
+                  fontWeight: FontWeight.w700,
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Set up the initial administrator to start using TIS RMS.',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: isDark
+                      ? AppColors.darkTextSecondary
+                      : AppColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: AppSizes.p20),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: AppTextField(
+                      label: 'First Name',
+                      isRequired: true,
+                      hintText: 'e.g. Juan',
+                      controller: _setupFirstNameController,
+                      focusNode: _setupFirstNameFocus,
+                      textCapitalization: TextCapitalization.words,
+                      autofillHints: const [AutofillHints.givenName],
+                      textInputAction: TextInputAction.next,
+                      onFieldSubmitted: (_) => FocusScope.of(context)
+                          .requestFocus(_setupLastNameFocus),
+                      validator: (v) =>
+                          AppValidators.validateRequired(v, 'First Name'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: AppTextField(
+                      label: 'Last Name',
+                      isRequired: true,
+                      hintText: 'e.g. Dela Cruz',
+                      controller: _setupLastNameController,
+                      focusNode: _setupLastNameFocus,
+                      textCapitalization: TextCapitalization.words,
+                      autofillHints: const [AutofillHints.familyName],
+                      textInputAction: TextInputAction.next,
+                      onFieldSubmitted: (_) => FocusScope.of(context)
+                          .requestFocus(_setupUsernameFocus),
+                      validator: (v) =>
+                          AppValidators.validateRequired(v, 'Last Name'),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              AppTextField(
+                label: 'Username',
+                isRequired: true,
+                hintText: 'e.g. admin',
+                prefixIcon: Icons.person_outline,
+                controller: _setupUsernameController,
+                focusNode: _setupUsernameFocus,
+                autofillHints: const [AutofillHints.newUsername],
+                textInputAction: TextInputAction.next,
+                onFieldSubmitted: (_) =>
+                    FocusScope.of(context).requestFocus(_setupEmailFocus),
+                validator: (v) => AppValidators.validateRequired(v, 'Username'),
+              ),
+              const SizedBox(height: 14),
+              AppTextField(
+                label: 'Email Address',
+                hintText: 'Optional (for account recovery)',
+                prefixIcon: Icons.email_outlined,
+                controller: _setupEmailController,
+                focusNode: _setupEmailFocus,
+                keyboardType: TextInputType.emailAddress,
+                autofillHints: const [AutofillHints.email],
+                textInputAction: TextInputAction.next,
+                onFieldSubmitted: (_) =>
+                    FocusScope.of(context).requestFocus(_setupPasswordFocus),
+                validator: (v) {
+                  if (v == null || v.trim().isEmpty) return null;
+                  return AppValidators.validateEmail(v.trim());
+                },
+              ),
+              const SizedBox(height: 14),
+              AppTextField(
+                label: 'Password',
+                isRequired: true,
+                hintText: 'Create a strong password',
+                prefixIcon: Icons.lock_outline,
+                controller: _setupPasswordController,
+                focusNode: _setupPasswordFocus,
+                autofillHints: const [AutofillHints.newPassword],
+                isPassword: true,
+                obscureText: _obscureSetupPassword,
+                onToggleVisibility: () => setState(
+                  () => _obscureSetupPassword = !_obscureSetupPassword,
+                ),
+                textInputAction: TextInputAction.next,
+                onFieldSubmitted: (_) => FocusScope.of(context)
+                    .requestFocus(_setupConfirmPasswordFocus),
+                validator: AppValidators.validatePasswordComplexity,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
+                onChanged: (_) => setState(() {}),
+              ),
+              if (_setupPasswordController.text.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                PasswordStrengthIndicator(
+                  password: _setupPasswordController.text,
+                ),
+              ],
+              const SizedBox(height: 14),
+              AppTextField(
+                label: 'Confirm Password',
+                isRequired: true,
+                hintText: 'Re-enter your password',
+                prefixIcon: Icons.lock_outline,
+                controller: _setupConfirmPasswordController,
+                focusNode: _setupConfirmPasswordFocus,
+                autofillHints: const [AutofillHints.newPassword],
+                isPassword: true,
+                obscureText: _obscureSetupConfirmPassword,
+                onToggleVisibility: () => setState(
+                  () => _obscureSetupConfirmPassword =
+                      !_obscureSetupConfirmPassword,
+                ),
+                textInputAction: TextInputAction.done,
+                onFieldSubmitted: (_) => _handleCreateInitialAdmin(),
+                autovalidateMode: AutovalidateMode.onUserInteraction,
+                validator: (v) {
+                  if (v == null || v.isEmpty) {
+                    return 'Confirm Password is required';
+                  }
+                  if (v != _setupPasswordController.text) {
+                    return 'Passwords do not match';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: AppSizes.p20),
+              if (_inlineError != null) ...[
+                Container(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.red.withValues(alpha: isDark ? 0.16 : 0.08),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: Colors.red.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(
+                        Icons.error_outline_rounded,
+                        size: 17,
+                        color: Colors.red,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _inlineError!,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            color: Colors.red,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      InkWell(
+                        onTap: () => setState(() => _inlineError = null),
+                        child: const Icon(
+                          Icons.close,
+                          size: 16,
+                          color: Colors.red,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              SizedBox(
+                height: 48,
+                child: PrimaryButton(
+                  label: 'Create Admin & Sign In',
+                  isLoading: isLoading,
+                  onPressed: _handleCreateInitialAdmin,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -785,17 +1190,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
             ),
           ),
           const SizedBox(height: AppSizes.p24),
-          CustomTextField(
+          AppTextField(
             hintText: 'Username',
             prefixIcon: Icons.person_outline,
             controller: _usernameController,
             focusNode: _usernameFocus,
             autofillHints: const [AutofillHints.username, AutofillHints.email],
             textInputAction: TextInputAction.next,
-            onSubmitted: (_) => FocusScope.of(context).requestFocus(_passwordFocus),
+            onFieldSubmitted: (_) => FocusScope.of(context).requestFocus(_passwordFocus),
           ),
           const SizedBox(height: AppSizes.p16),
-          CustomTextField(
+          AppTextField(
             hintText: 'Password',
             prefixIcon: Icons.lock_outline,
             controller: _passwordController,
@@ -806,7 +1211,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
             onToggleVisibility: () =>
                 setState(() => _obscurePassword = !_obscurePassword),
             textInputAction: TextInputAction.done,
-            onSubmitted: (_) => _handleLogin(),
+            onFieldSubmitted: (_) => _handleLogin(),
           ),
           const SizedBox(height: AppSizes.p8),
 
@@ -868,90 +1273,203 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
           ),
 
           const SizedBox(height: AppSizes.p20),
-          SizedBox(
-            height: 48,
-            child: PrimaryButton(
-              label: 'Sign In',
-              isLoading: isLoading,
-              onPressed: _handleLogin,
-            ),
-          ),
-          if (_biometricSupported && _hasBiometricCredentials) ...[
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: Divider(
-                    color: isDark ? AppColors.darkBorder : AppColors.borderLight,
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  child: Text(
-                    'or',
+          if (_capsLockOn) ...[
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Row(
+                children: [
+                  Icon(Icons.keyboard_capslock_rounded,
+                      size: 15, color: Colors.amber.shade700),
+                  const SizedBox(width: 6),
+                  Text(
+                    'Caps Lock is on',
                     style: TextStyle(
                       fontSize: 12,
-                      color: isDark
-                          ? AppColors.darkTextMuted
-                          : AppColors.textMuted,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.amber.shade700,
                     ),
                   ),
-                ),
-                Expanded(
-                  child: Divider(
-                    color: isDark ? AppColors.darkBorder : AppColors.borderLight,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            SizedBox(
-              height: 46,
-              child: OutlinedButton.icon(
-                onPressed: (isLoading || _isBiometricAuthenticating)
-                    ? null
-                    : _handleBiometricLogin,
-                icon: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 180),
-                  child: _isBiometricAuthenticating
-                      ? const SizedBox(
-                          key: ValueKey('bio-loading'),
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: AppColors.primaryGreen,
-                          ),
-                        )
-                      : const Icon(
-                          key: ValueKey('bio-icon'),
-                          Icons.fingerprint_rounded,
-                          color: AppColors.primaryGreen,
-                          size: 20,
-                        ),
-                ),
-                label: Text(
-                  _biometricUsername != null && _biometricUsername!.isNotEmpty
-                      ? 'Sign in with Biometrics ($_biometricUsername)'
-                      : 'Sign in with Biometrics',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.primaryGreen,
-                  ),
-                  overflow: TextOverflow.ellipsis,
-                ),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  side: BorderSide(
-                    color: AppColors.primaryGreen.withValues(alpha: 0.45),
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
+                ],
               ),
             ),
           ],
+          if (_inlineError != null) ...[
+            Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: Colors.red.withValues(alpha: isDark ? 0.16 : 0.08),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Colors.red.withValues(alpha: 0.35)),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(Icons.error_outline_rounded,
+                      size: 17, color: Colors.red),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _inlineError!,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: Colors.red,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  InkWell(
+                    onTap: () => setState(() => _inlineError = null),
+                    child: const Icon(Icons.close, size: 16, color: Colors.red),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          Row(
+            children: [
+              Expanded(
+                child: SizedBox(
+                  height: 48,
+                  child: PrimaryButton(
+                    label: 'Sign In',
+                    isLoading: isLoading,
+                    onPressed: _handleLogin,
+                  ),
+                ),
+              ),
+              if (_biometricSupported && _hasBiometricCredentials) ...[
+                const SizedBox(width: 10),
+                Tooltip(
+                  message: _biometricUsername != null &&
+                          _biometricUsername!.isNotEmpty
+                      ? 'Sign in with ${BiometricAuthService.shortLabelFor(_deviceAuthType)} ($_biometricUsername)'
+                      : 'Sign in with ${BiometricAuthService.shortLabelFor(_deviceAuthType)}',
+                  child: SizedBox(
+                    width: 48,
+                    height: 48,
+                    child: OutlinedButton(
+                      onPressed: (isLoading || _isBiometricAuthenticating)
+                          ? null
+                          : _handleBiometricLogin,
+                      style: OutlinedButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        backgroundColor: AppColors.primaryGreen
+                            .withValues(alpha: isDark ? 0.14 : 0.08),
+                        side: BorderSide(
+                          color: AppColors.primaryGreen.withValues(alpha: 0.45),
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 180),
+                        child: _isBiometricAuthenticating
+                            ? const SizedBox(
+                                key: ValueKey('bio-loading'),
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: AppColors.primaryGreen,
+                                ),
+                              )
+                            : Icon(
+                                _deviceAuthIcon,
+                                key: const ValueKey('bio-icon'),
+                                color: AppColors.primaryGreen,
+                                size: 24,
+                              ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          if (_biometricSupported && _hasBiometricCredentials) ...[
+            const SizedBox(height: 10),
+            Center(
+              child: Builder(builder: (context) {
+                final typed = _usernameController.text.trim();
+                final isBio = _deviceAuthType == DeviceAuthType.biometric;
+                final authShort =
+                    BiometricAuthService.shortLabelFor(_deviceAuthType);
+                final String caption;
+                final bool isWarning;
+
+                if (typed.isNotEmpty) {
+                  final hasCreds = _enrolledBiometricUsers
+                      .any((u) => u.toLowerCase() == typed.toLowerCase());
+                  if (hasCreds) {
+                    caption = '$authShort unlock ready for @$typed';
+                    isWarning = false;
+                  } else {
+                    caption = isBio
+                        ? '@$typed has not enabled biometrics'
+                        : '@$typed has not enabled Device Lock';
+                    isWarning = true;
+                  }
+                } else if (_enrolledBiometricUsers.length > 1) {
+                  caption = isBio
+                      ? 'Tap fingerprint to select account to unlock'
+                      : 'Tap Device Lock to select account to unlock';
+                  isWarning = false;
+                } else if (_enrolledBiometricUsers.isNotEmpty) {
+                  caption =
+                      '$authShort unlock ready for @${_enrolledBiometricUsers.first}';
+                  isWarning = false;
+                } else {
+                  caption = '';
+                  isWarning = false;
+                }
+
+                if (caption.isEmpty) return const SizedBox.shrink();
+                return Text(
+                  caption,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight:
+                        isWarning ? FontWeight.w600 : FontWeight.normal,
+                    color: isWarning
+                        ? Colors.orange.shade700
+                        : (isDark
+                            ? AppColors.darkTextSecondary
+                            : AppColors.textSecondary),
+                  ),
+                );
+              }),
+            ),
+          ],
+          const SizedBox(height: AppSizes.p12),
+          Center(
+            child: TextButton.icon(
+              onPressed: () => PrivacyComplianceDialog.show(context),
+              icon: Icon(
+                Icons.verified_user_outlined,
+                size: AppSizes.iconSmall,
+                color: Theme.of(context).colorScheme.primary,
+              ),
+              label: Text(
+                'Privacy Notice & Compliance (R.A. 10173 · ISO)',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSizes.p12,
+                  vertical: AppSizes.p8,
+                ),
+                minimumSize: const Size(0, 36),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+            ),
+          ),
         ],
       ),
       ),
@@ -1319,12 +1837,12 @@ class _ForgotPasswordDialogState extends ConsumerState<_ForgotPasswordDialog> {
                   const SizedBox(height: 16),
                   Form(
                     key: _usernameFormKey,
-                    child: CustomTextField(
+                    child: AppTextField(
                       hintText: 'Username',
                       prefixIcon: Icons.person_outline,
                       controller: _usernameCtrl,
                       textInputAction: TextInputAction.done,
-                      onSubmitted: (_) => _handleSendEmailOtp(),
+                      onFieldSubmitted: (_) => _handleSendEmailOtp(),
                       validator: (v) =>
                           AppValidators.validateRequired(v, 'Username'),
                     ),
@@ -1443,7 +1961,7 @@ class _ForgotPasswordDialogState extends ConsumerState<_ForgotPasswordDialog> {
                           ],
                         ),
                         const SizedBox(height: 6),
-                        CustomTextField(
+                        AppTextField(
                           hintText: '6-digit code',
                           prefixIcon: Icons.pin_outlined,
                           controller: _otpCtrl,
@@ -1464,7 +1982,7 @@ class _ForgotPasswordDialogState extends ConsumerState<_ForgotPasswordDialog> {
 
                         const SizedBox(height: 14),
 
-                        CustomTextField(
+                        AppTextField(
                           hintText: 'New Password',
                           prefixIcon: Icons.lock_outline,
                           controller: _newPassCtrl,
@@ -1487,14 +2005,14 @@ class _ForgotPasswordDialogState extends ConsumerState<_ForgotPasswordDialog> {
 
                         const SizedBox(height: 14),
 
-                        CustomTextField(
+                        AppTextField(
                           hintText: 'Confirm New Password',
                           prefixIcon: Icons.lock_outline,
                           controller: _confirmPassCtrl,
                           isPassword: true,
                           obscureText: _obscurePasswords,
                           textInputAction: TextInputAction.done,
-                          onSubmitted: (_) => _handleResetPassword(),
+                          onFieldSubmitted: (_) => _handleResetPassword(),
                           onToggleVisibility: () => setState(
                               () => _obscurePasswords = !_obscurePasswords),
                           autovalidateMode: AutovalidateMode.onUserInteraction,
@@ -1549,70 +2067,6 @@ class _ForgotPasswordDialogState extends ConsumerState<_ForgotPasswordDialog> {
               ],
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-
-class _NetworkScanDialog extends StatefulWidget {
-  const _NetworkScanDialog();
-
-  @override
-  State<_NetworkScanDialog> createState() => _NetworkScanDialogState();
-}
-
-class _NetworkScanDialogState extends State<_NetworkScanDialog> {
-  String _status = 'Scanning local network…';
-
-  @override
-  void initState() {
-    super.initState();
-    _scan();
-  }
-
-  Future<void> _scan() async {
-    final found = await ServerDiscoveryService.scanLanOnly(
-      onProgress: (msg) {
-        if (mounted) setState(() => _status = msg);
-      },
-    );
-    if (!mounted) return;
-    Navigator.pop(context);
-    if (found != null) {
-      showSuccessDialog(
-        context,
-        title: 'LAN Server Connected',
-        message: 'Successfully discovered and connected to local server: $found',
-      );
-    } else {
-      showErrorDialog(
-        context,
-        'LAN Server Not Found',
-        'No TIS RMS server was found on your local network (LAN).\n\n'
-        '• Ensure the TIS RMS Server Manager is running on the host computer.\n'
-        '• Ensure this device is connected to the same Wi-Fi / network.\n\n'
-        'Your connection remains active on Cloud Tunnel (${ApiConstants.tunnelUrl}).',
-      );
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return PopScope(
-      canPop: false,
-      child: AlertDialog(
-        title: const Text('Local Network Scan'),
-        content: Row(
-          children: [
-            const SizedBox.square(
-              dimension: 24,
-              child: CircularProgressIndicator(strokeWidth: 2.5),
-            ),
-            const SizedBox(width: 20),
-            Expanded(child: Text(_status)),
-          ],
         ),
       ),
     );

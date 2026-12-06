@@ -7,6 +7,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_sizes.dart';
 import '../../../../domain/entities/student_model.dart';
 import '../../../shared/buttons/primary_button.dart';
+import '../../../shared/inputs/app_text_field.dart';
 import '../../../shared/dialogs/success_dialog.dart';
 import '../../../shared/dialogs/error_dialog.dart';
 import '../../../providers/student_provider.dart';
@@ -17,6 +18,7 @@ import 'ocr_enrollment_validation_modal.dart';
 import 'student_form_helpers.dart';
 import '../../../shared/widgets/app_button_loader.dart';
 import '../../../shared/widgets/ocr_scanning_animation.dart';
+import '../../../shared/widgets/adaptive_side_sheet.dart';
 
 class EditStudentModal extends ConsumerStatefulWidget {
   final StudentModel student;
@@ -360,8 +362,58 @@ class _EditStudentModalState extends ConsumerState<EditStudentModal> {
     }
   }
 
+  Widget _buildLabeledField({
+    required String label,
+    bool isRequired = false,
+    required Widget child,
+  }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final labelColor = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 2, bottom: 5),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: labelColor,
+                ),
+              ),
+              if (isRequired)
+                const Text(
+                  ' *',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.error,
+                  ),
+                ),
+            ],
+          ),
+        ),
+        child,
+      ],
+    );
+  }
+
   Widget _buildStudentDetailsTab() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final labelColor = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
+    final textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.textPrimary;
     if (_isFetchingDetails) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -375,59 +427,119 @@ class _EditStudentModalState extends ConsumerState<EditStudentModal> {
             _initialStudent.status == 'Graduated';
         final currentGrade = _getLatestGradeLevel();
 
-        final sexDropdown = DropdownButtonFormField<String>(
-          key: const ValueKey('edit_sex_dropdown'),
-          initialValue: _selectedSex,
-          validator: (v) => v == null ? 'Please select sex.' : null,
-          isExpanded: true,
-          decoration: const InputDecoration(
-            labelText: 'SEX',
-            prefixIcon: Icon(Icons.wc),
-          ),
-          items: ['Male', 'Female']
-              .map((s) => DropdownMenuItem(value: s, child: Text(s)))
-              .toList(),
-          onChanged: (v) {
-            if (v != null) {
-              setState(() => _selectedSex = v);
-            }
-          },
+        final firstNameField = AppTextField(
+          controller: _firstNameController,
+          label: 'First Name',
+          isRequired: true,
+          hintText: 'Enter first name',
+          textCapitalization: TextCapitalization.characters,
+          inputFormatters: [
+            UpperCaseWordsFormatter(),
+            FilteringTextInputFormatter.deny(RegExp(r'[0-9]')),
+          ],
+          validator: (v) => _validateRequired(v, 'First name'),
         );
 
-        final statusDropdown = DropdownButtonFormField<String>(
-          key: ValueKey('edit_status_dropdown_${_selectedStatus}_$_statusDropdownKey'),
-          initialValue: _selectedStatus,
-          decoration: InputDecoration(
-            labelText: 'STATUS',
-            prefixIcon: Icon(_isTeacher ? Icons.lock_outline : Icons.info_outline),
-            helperText: _isTeacher
-                ? 'Status can only be modified by administrators'
-                : (!isEligibleForGraduation
-                    ? 'Graduation requires Grade 10 or 12 (${currentGrade != null ? 'Grade $currentGrade' : 'No Grade 10/12'})'
-                    : null),
-          ),
-          items: _availableStatuses
-              .map((s) => DropdownMenuItem(value: s, child: Text(s)))
-              .toList(),
-          onChanged: _isTeacher ? null : (v) {
-            if (v == null) return;
-            if (v == 'Graduated') {
-              if (!_hasGraduationEligibleGrade()) {
-                final grade = _getLatestGradeLevel();
-                _showValidationDialog(
-                  'Graduation status is only applicable for Grade 10 and Grade 12 students.\n\n'
-                  'This student is currently ${grade != null ? 'in Grade $grade' : 'not enrolled in Grade 10 or 12'}.',
-                );
-                setState(() {
-                  _statusDropdownKey++;
-                });
-                return;
+        final middleNameField = AppTextField(
+          controller: _middleNameController,
+          label: 'Middle Name (Optional)',
+          hintText: 'Enter middle name',
+          textCapitalization: TextCapitalization.characters,
+          inputFormatters: [
+            UpperCaseWordsFormatter(),
+            FilteringTextInputFormatter.deny(RegExp(r'[0-9]')),
+          ],
+        );
+
+        final lastNameField = AppTextField(
+          controller: _lastNameController,
+          label: 'Last Name',
+          isRequired: true,
+          hintText: 'Enter last name',
+          textCapitalization: TextCapitalization.characters,
+          inputFormatters: [
+            UpperCaseWordsFormatter(),
+            FilteringTextInputFormatter.deny(RegExp(r'[0-9]')),
+          ],
+          validator: (v) => _validateRequired(v, 'Last name'),
+        );
+
+        final sexDropdown = _buildLabeledField(
+          label: 'Sex',
+          isRequired: true,
+          child: DropdownButtonFormField<String>(
+            key: const ValueKey('edit_sex_dropdown'),
+            initialValue: _selectedSex,
+            validator: (v) => v == null ? 'Please select sex.' : null,
+            isExpanded: true,
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w500,
+              color: textPrimary,
+            ),
+            decoration: buildAppInputDecoration(
+              context,
+              prefixIcon: Icon(Icons.wc, size: 18, color: labelColor),
+            ),
+            items: ['Male', 'Female']
+                .map((s) => DropdownMenuItem(value: s, child: Text(s)))
+                .toList(),
+            onChanged: (v) {
+              if (v != null) {
+                setState(() => _selectedSex = v);
               }
-            }
-            setState(() {
-              _selectedStatus = v;
-            });
-          },
+            },
+          ),
+        );
+
+        final statusDropdown = _buildLabeledField(
+          label: 'Status',
+          child: DropdownButtonFormField<String>(
+            key: ValueKey('edit_status_dropdown_${_selectedStatus}_$_statusDropdownKey'),
+            initialValue: _selectedStatus,
+            isExpanded: true,
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w500,
+              color: _isTeacher ? labelColor : textPrimary,
+            ),
+            decoration: buildAppInputDecoration(
+              context,
+              enabled: !_isTeacher,
+              prefixIcon: Icon(
+                _isTeacher ? Icons.lock_outline : Icons.info_outline,
+                size: 18,
+                color: labelColor,
+              ),
+              helperText: _isTeacher
+                  ? 'Status can only be modified by administrators'
+                  : (!isEligibleForGraduation
+                      ? 'Graduation requires Grade 10 or 12 (${currentGrade != null ? 'Grade $currentGrade' : 'No Grade 10/12'})'
+                      : null),
+            ),
+            items: _availableStatuses
+                .map((s) => DropdownMenuItem(value: s, child: Text(s)))
+                .toList(),
+            onChanged: _isTeacher ? null : (v) {
+              if (v == null) return;
+              if (v == 'Graduated') {
+                if (!_hasGraduationEligibleGrade()) {
+                  final grade = _getLatestGradeLevel();
+                  _showValidationDialog(
+                    'Graduation status is only applicable for Grade 10 and Grade 12 students.\n\n'
+                    'This student is currently ${grade != null ? 'in Grade $grade' : 'not enrolled in Grade 10 or 12'}.',
+                  );
+                  setState(() {
+                    _statusDropdownKey++;
+                  });
+                  return;
+                }
+              }
+              setState(() {
+                _selectedStatus = v;
+              });
+            },
+          ),
         );
 
         return SingleChildScrollView(
@@ -439,20 +551,23 @@ class _EditStudentModalState extends ConsumerState<EditStudentModal> {
               children: [
                 const SectionLabel(label: 'LEARNER REFERENCE INFORMATION'),
                 const SizedBox(height: AppSizes.p8),
-                TextFormField(
+                AppTextField(
                   controller: _lrnController,
+                  label: 'LRN (Learner Reference Number)',
+                  isRequired: true,
+                  hintText: '12-digit number',
+                  helperText: _isTeacher
+                      ? 'LRN can only be modified by administrators'
+                      : null,
+                  prefixIcon: _isTeacher
+                      ? Icons.lock_outline
+                      : Icons.pin_outlined,
                   keyboardType: TextInputType.number,
                   maxLength: 12,
+                  counterText: '',
                   readOnly: _isTeacher,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                   validator: _validateLRN,
-                  decoration: InputDecoration(
-                    labelText: 'LRN (Learner Reference Number)',
-                    hintText: '12-digit number',
-                    prefixIcon: Icon(_isTeacher ? Icons.lock_outline : Icons.pin_outlined),
-                    helperText: _isTeacher ? 'LRN can only be modified by administrators' : null,
-                    counterText: '',
-                  ),
                 ),
                 const SizedBox(height: AppSizes.p16),
                 const SectionLabel(label: 'NAME'),
@@ -463,54 +578,16 @@ class _EditStudentModalState extends ConsumerState<EditStudentModal> {
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(
-                            child: TextFormField(
-                              controller: _firstNameController,
-                              textCapitalization: TextCapitalization.characters,
-                              inputFormatters: [
-                                UpperCaseWordsFormatter(),
-                                FilteringTextInputFormatter.deny(RegExp(r'[0-9]')),
-                              ],
-                              validator: (v) => _validateRequired(v, 'First name'),
-                              decoration: const InputDecoration(
-                                labelText: 'FIRST NAME',
-                              ),
-                            ),
-                          ),
+                          Expanded(child: firstNameField),
                           const SizedBox(width: AppSizes.p12),
-                          Expanded(
-                            child: TextFormField(
-                              controller: _middleNameController,
-                              textCapitalization: TextCapitalization.characters,
-                              inputFormatters: [
-                                UpperCaseWordsFormatter(),
-                                FilteringTextInputFormatter.deny(RegExp(r'[0-9]')),
-                              ],
-                              decoration: const InputDecoration(
-                                labelText: 'MIDDLE NAME (Optional)',
-                              ),
-                            ),
-                          ),
+                          Expanded(child: middleNameField),
                         ],
                       ),
                       const SizedBox(height: AppSizes.p12),
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(
-                            child: TextFormField(
-                              controller: _lastNameController,
-                              textCapitalization: TextCapitalization.characters,
-                              inputFormatters: [
-                                UpperCaseWordsFormatter(),
-                                FilteringTextInputFormatter.deny(RegExp(r'[0-9]')),
-                              ],
-                              validator: (v) => _validateRequired(v, 'Last name'),
-                              decoration: const InputDecoration(
-                                labelText: 'LAST NAME',
-                              ),
-                            ),
-                          ),
+                          Expanded(child: lastNameField),
                           const SizedBox(width: AppSizes.p12),
                           Expanded(
                             child: ExtensionNameField(
@@ -525,37 +602,11 @@ class _EditStudentModalState extends ConsumerState<EditStudentModal> {
                 else
                   Column(
                     children: [
-                      TextFormField(
-                        controller: _firstNameController,
-                        textCapitalization: TextCapitalization.characters,
-                        inputFormatters: [
-                          UpperCaseWordsFormatter(),
-                          FilteringTextInputFormatter.deny(RegExp(r'[0-9]')),
-                        ],
-                        validator: (v) => _validateRequired(v, 'First name'),
-                        decoration: const InputDecoration(labelText: 'FIRST NAME'),
-                      ),
+                      firstNameField,
                       const SizedBox(height: AppSizes.p12),
-                      TextFormField(
-                        controller: _middleNameController,
-                        textCapitalization: TextCapitalization.characters,
-                        inputFormatters: [
-                          UpperCaseWordsFormatter(),
-                          FilteringTextInputFormatter.deny(RegExp(r'[0-9]')),
-                        ],
-                        decoration: const InputDecoration(labelText: 'MIDDLE NAME (Optional)'),
-                      ),
+                      middleNameField,
                       const SizedBox(height: AppSizes.p12),
-                      TextFormField(
-                        controller: _lastNameController,
-                        textCapitalization: TextCapitalization.characters,
-                        inputFormatters: [
-                          UpperCaseWordsFormatter(),
-                          FilteringTextInputFormatter.deny(RegExp(r'[0-9]')),
-                        ],
-                        validator: (v) => _validateRequired(v, 'Last name'),
-                        decoration: const InputDecoration(labelText: 'LAST NAME'),
-                      ),
+                      lastNameField,
                       const SizedBox(height: AppSizes.p12),
                       ExtensionNameField(
                         controller: _extController,
@@ -568,6 +619,7 @@ class _EditStudentModalState extends ConsumerState<EditStudentModal> {
                 const SizedBox(height: AppSizes.p8),
                 if (wide)
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(child: sexDropdown),
                       const SizedBox(width: AppSizes.p12),
@@ -841,8 +893,10 @@ class _EditStudentModalState extends ConsumerState<EditStudentModal> {
 
           final addButton = ElevatedButton.icon(
             onPressed: () {
-              showDialog(
+              showAdaptiveSideSheet(
                 context: context,
+                width: 480,
+                fallbackAsDialog: true,
                 barrierColor: Colors.black.withValues(alpha: 0.45),
                 builder: (ctx) => EditEnrollmentModal(
                   studentId: widget.student.id,
@@ -1089,8 +1143,10 @@ class _EditStudentModalState extends ConsumerState<EditStudentModal> {
                                   size: 18, color: Colors.blue),
                               tooltip: 'Edit Enrollment',
                               onPressed: () {
-                                showDialog(
+                                showAdaptiveSideSheet(
                                   context: context,
+                                  width: 480,
+                                  fallbackAsDialog: true,
                                   barrierColor:
                                       Colors.black.withValues(alpha: 0.45),
                                   builder: (ctx) => EditEnrollmentModal(

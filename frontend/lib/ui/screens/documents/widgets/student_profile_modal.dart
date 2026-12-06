@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../shared/widgets/adaptive_side_sheet.dart';
 import '../../../shared/widgets/app_error_state.dart';
 import '../../../../core/services/haptic_service.dart';
 import '../../../../domain/entities/student_model.dart';
@@ -35,8 +36,12 @@ void showStudentProfileModal(
 }) {
   final screenW = MediaQuery.of(context).size.width;
   final isMobile = screenW < 700;
-  showDialog(
+  final initialDesktopWidth =
+      screenW >= 1020 ? (screenW * 0.66).clamp(780.0, 880.0) : 480.0;
+  showAdaptiveSideSheet(
     context: context,
+    width: initialDesktopWidth,
+    fallbackAsDialog: true,
     barrierColor: Colors.black.withValues(alpha: 0.45),
     builder: (ctx) => _StudentProfileDialogShell(
       initialStudentId: studentId,
@@ -86,11 +91,33 @@ class _StudentProfileDialogShell extends ConsumerStatefulWidget {
 class _StudentProfileDialogShellState
     extends ConsumerState<_StudentProfileDialogShell> {
   late int _currentStudentId;
+  DocumentModel? _previewDocument;
 
   @override
   void initState() {
     super.initState();
     _currentStudentId = widget.initialStudentId;
+  }
+
+  void _openSideBySidePreview(DocumentModel doc) {
+    final screenW = MediaQuery.sizeOf(context).width;
+    if (!isInsideAdaptiveSideSheet(context) || screenW < 960) {
+      showDocumentPreview(
+        context: context,
+        document: doc,
+        isArchive: doc.status.toLowerCase() == 'archived',
+      );
+      return;
+    }
+    setState(() => _previewDocument = doc);
+    final expandedWidth = (screenW - 72.0).clamp(920.0, 1280.0);
+    setAdaptiveSideSheetWidth(context, expandedWidth);
+  }
+
+  void _closeSideBySidePreview() {
+    if (_previewDocument == null) return;
+    setState(() => _previewDocument = null);
+    setAdaptiveSideSheetWidth(context, null);
   }
 
   @override
@@ -110,37 +137,27 @@ class _StudentProfileDialogShellState
         : EdgeInsets.zero;
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isSideSheet = isInsideAdaptiveSideSheet(context);
     final hasDelete =
         (widget.onDelete != null || widget.onDeleteById != null) &&
             widget.userRole.toLowerCase() != 'teacher';
 
-    return Dialog(
-      backgroundColor: Colors.transparent,
-      insetPadding: widget.isMobile
-          ? const EdgeInsets.all(12)
-          : const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          width: widget.isMobile ? double.infinity : 740,
-          height: widget.isMobile
-              ? MediaQuery.of(context).size.height * 0.92
-              : 720,
-          color: isDark ? AppColors.darkPageBackground : AppColors.pageBackground,
-          child: Stack(
-            children: [
-              Column(
-                children: [
-                  // ── Modal header ──
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 10,
-                    ),
-                    decoration: const BoxDecoration(
-                      color: AppColors.primaryGreen,
-                      borderRadius: BorderRadius.vertical(top: Radius.circular(12)),
-                    ),
+    final stackContent = Stack(
+      children: [
+        Column(
+          children: [
+            // ── Modal header ──
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 10,
+              ),
+              decoration: BoxDecoration(
+                color: AppColors.primaryGreen,
+                borderRadius: isSideSheet
+                    ? BorderRadius.zero
+                    : const BorderRadius.vertical(top: Radius.circular(12)),
+              ),
                     child: Row(
                       children: [
                         const Icon(
@@ -180,20 +197,78 @@ class _StudentProfileDialogShellState
                       ],
                     ),
                   ),
-                  // ── Scrollable profile body ──
+                  // ── Scrollable profile body (with optional side-by-side preview) ──
                   Expanded(
-                    child: StudentProfileModalBody(
-                      studentId: _currentStudentId,
-                      userRole: widget.userRole,
-                      hideEnrollmentActions: widget.hideEnrollmentActions,
-                      onEditDetails: widget.onEditDetailsById != null
-                          ? () => widget.onEditDetailsById!(_currentStudentId)
-                          : (widget.onEditById != null
-                              ? () => widget.onEditById!(_currentStudentId)
-                              : widget.onEdit),
-                      onEditEnrollment: widget.onEditEnrollmentById != null
-                          ? () => widget.onEditEnrollmentById!(_currentStudentId)
-                          : null,
+                    child: Builder(
+                      builder: (bodyCtx) {
+                        final canInlinePreview =
+                            isSideSheet && MediaQuery.sizeOf(bodyCtx).width >= 960;
+                        final showInlinePreview =
+                            canInlinePreview && _previewDocument != null;
+
+                        final profileBody = StudentProfileModalBody(
+                          studentId: _currentStudentId,
+                          userRole: widget.userRole,
+                          hideEnrollmentActions: widget.hideEnrollmentActions,
+                          activePreviewDocId: _previewDocument?.id,
+                          onPreviewDocument:
+                              canInlinePreview ? _openSideBySidePreview : null,
+                          forceCompactSingleColumn: showInlinePreview,
+                          onEditDetails: widget.onEditDetailsById != null
+                              ? () => widget.onEditDetailsById!(_currentStudentId)
+                              : (widget.onEditById != null
+                                  ? () => widget.onEditById!(_currentStudentId)
+                                  : widget.onEdit),
+                          onEditEnrollment: widget.onEditEnrollmentById != null
+                              ? () =>
+                                  widget.onEditEnrollmentById!(_currentStudentId)
+                              : null,
+                        );
+
+                        if (!showInlinePreview) {
+                          return profileBody;
+                        }
+
+                        final previewDoc = _previewDocument!;
+                        return Row(
+                          children: [
+                            Expanded(
+                              child: DocumentPreviewPane(
+                                key: ValueKey(previewDoc.id),
+                                document: previewDoc,
+                                isArchive:
+                                    previewDoc.status.toLowerCase() == 'archived',
+                                onClose: _closeSideBySidePreview,
+                                onExpandFullscreen: () => showDocumentPreview(
+                                  context: context,
+                                  document: previewDoc,
+                                  isArchive: previewDoc.status.toLowerCase() ==
+                                      'archived',
+                                ),
+                                onDocumentMutated: () {
+                                  ref.invalidate(
+                                    studentDocumentsProvider(_currentStudentId),
+                                  );
+                                  ref.invalidate(
+                                    missingRequirementsProvider(_currentStudentId),
+                                  );
+                                },
+                              ),
+                            ),
+                            VerticalDivider(
+                              width: 1,
+                              thickness: 1,
+                              color: isDark
+                                  ? AppColors.darkBorder
+                                  : Colors.grey.shade200,
+                            ),
+                            SizedBox(
+                              width: 440,
+                              child: profileBody,
+                            ),
+                          ],
+                        );
+                      },
                     ),
                   ),
                   // ── Fixed footer with navigation + action buttons ──
@@ -209,7 +284,9 @@ class _StudentProfileDialogShellState
                           color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
                         ),
                       ),
-                      borderRadius: const BorderRadius.vertical(bottom: Radius.circular(12)),
+                      borderRadius: isSideSheet
+                          ? BorderRadius.zero
+                          : const BorderRadius.vertical(bottom: Radius.circular(12)),
                     ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -240,10 +317,13 @@ class _StudentProfileDialogShellState
                                     ),
                                   ),
                                   onPressed: currentIndex > 0
-                                      ? () => setState(() {
+                                      ? () {
+                                          _closeSideBySidePreview();
+                                          setState(() {
                                             _currentStudentId =
                                                 students[currentIndex - 1].id;
-                                          })
+                                          });
+                                        }
                                       : null,
                                 ),
                               ),
@@ -279,10 +359,13 @@ class _StudentProfileDialogShellState
                                     ),
                                   ),
                                   onPressed: currentIndex < students.length - 1
-                                      ? () => setState(() {
+                                      ? () {
+                                          _closeSideBySidePreview();
+                                          setState(() {
                                             _currentStudentId =
                                                 students[currentIndex + 1].id;
-                                          })
+                                          });
+                                        }
                                       : null,
                                 ),
                               ),
@@ -335,7 +418,29 @@ class _StudentProfileDialogShellState
                 ],
               ),
             ],
-          ),
+          );
+
+    if (isSideSheet) {
+      return ColoredBox(
+        color: isDark ? AppColors.darkPageBackground : AppColors.pageBackground,
+        child: stackContent,
+      );
+    }
+
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: widget.isMobile
+          ? const EdgeInsets.all(12)
+          : const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          width: widget.isMobile ? double.infinity : 740,
+          height: widget.isMobile
+              ? MediaQuery.of(context).size.height * 0.92
+              : 720,
+          color: isDark ? AppColors.darkPageBackground : AppColors.pageBackground,
+          child: stackContent,
         ),
       ),
     );
@@ -353,6 +458,9 @@ class StudentProfileModalBody extends ConsumerStatefulWidget {
   final bool hideEnrollmentActions;
   final VoidCallback? onEditDetails;
   final VoidCallback? onEditEnrollment;
+  final int? activePreviewDocId;
+  final void Function(DocumentModel doc)? onPreviewDocument;
+  final bool forceCompactSingleColumn;
 
   const StudentProfileModalBody({
     super.key,
@@ -361,6 +469,9 @@ class StudentProfileModalBody extends ConsumerStatefulWidget {
     this.hideEnrollmentActions = false,
     this.onEditDetails,
     this.onEditEnrollment,
+    this.activePreviewDocId,
+    this.onPreviewDocument,
+    this.forceCompactSingleColumn = false,
   });
 
   @override
@@ -374,6 +485,17 @@ class _StudentProfileModalBodyState
   int _historyLimit = 10;
   bool _isDetailsMinimized = false;
   bool _showAllFilesOnRecord = false;
+  String? _selectedReqLevel;
+  final Set<String> _expandedOptionalLevels = {};
+
+  @override
+  void didUpdateWidget(covariant StudentProfileModalBody oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.studentId != widget.studentId) {
+      _selectedReqLevel = null;
+      _expandedOptionalLevels.clear();
+    }
+  }
 
   void _navigateToDocumentsFolder(BuildContext context, StudentModel student) {
     Navigator.of(context).pop();
@@ -475,15 +597,13 @@ class _StudentProfileModalBodyState
         final docsList = docsAsync.valueOrNull ?? [];
         final activitiesList = activitiesAsync.valueOrNull ?? [];
         final missingData = missingReqsAsync.valueOrNull;
+        final isSideSheet = isInsideAdaptiveSideSheet(context);
+        final useSplitIdentityRail = isSideSheet &&
+            !widget.forceCompactSingleColumn &&
+            MediaQuery.sizeOf(context).width >= 1020;
 
-        return Column(
+        final tabSection = Column(
           children: [
-            // ── Top Summary Header ──
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-              child: _buildInfoCard(context, student),
-            ),
-
             // ── Segmented Navigation Tabs ──
             _buildTabBar(
               context,
@@ -527,6 +647,43 @@ class _StudentProfileModalBodyState
                 ),
               ),
             ),
+          ],
+        );
+
+        if (useSplitIdentityRail) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                width: 288,
+                child: _buildLeftIdentityRail(
+                  context,
+                  student,
+                  missingData,
+                  missingReqsAsync.isLoading,
+                  docsList.length,
+                  isDark,
+                ),
+              ),
+              VerticalDivider(
+                width: 1,
+                thickness: 1,
+                color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+              ),
+              Expanded(child: tabSection),
+            ],
+          );
+        }
+
+        return Column(
+          children: [
+            // ── Top Summary Header ──
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+              child: _buildInfoCard(context, student),
+            ),
+
+            Expanded(child: tabSection),
           ],
         );
       },
@@ -846,11 +1003,10 @@ class _StudentProfileModalBodyState
             ),
           )
         else if (missing != null)
-          _buildRequirementsStatus(
+          _buildOverviewRequirementsSummary(
             context,
             missing,
-            compact: true,
-            onUploadRequirement: null,
+            isDark,
           )
         else
           Container(
@@ -1055,7 +1211,10 @@ class _StudentProfileModalBodyState
                       prefilledStudentId: student.id,
                       prefilledLrn: student.lrn,
                       prefilledRequirementId: req.id,
-                      prefilledDocumentType: req.name,
+                      prefilledDocumentType: (req.category.isNotEmpty &&
+                              !req.name.toUpperCase().startsWith('${req.category.toUpperCase()} -'))
+                          ? '${req.category} - ${req.name}'
+                          : req.name,
                       onUploadSuccess: () {
                         ref.invalidate(missingRequirementsProvider(student.id));
                         ref.invalidate(studentDocumentsProvider(student.id));
@@ -1334,15 +1493,32 @@ class _StudentProfileModalBodyState
   ) {
     final bool isMobile = MediaQuery.of(context).size.width < 500;
     final isArchived = doc.status.toLowerCase() == 'archived';
+    final isPreviewing = widget.activePreviewDocId == doc.id;
+
+    void handlePreview() {
+      if (widget.onPreviewDocument != null) {
+        widget.onPreviewDocument!(doc);
+      } else {
+        showDocumentPreview(
+          context: context,
+          document: doc,
+          isArchive: isArchived,
+        );
+      }
+    }
 
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite,
+        color: isPreviewing
+            ? AppColors.primaryGreen.withValues(alpha: isDark ? 0.16 : 0.08)
+            : (isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+          color: isPreviewing
+              ? AppColors.primaryGreen
+              : (isDark ? AppColors.darkBorder : Colors.grey.shade200),
+          width: isPreviewing ? 1.5 : 1,
         ),
         boxShadow: [
           BoxShadow(
@@ -1352,155 +1528,165 @@ class _StudentProfileModalBodyState
           ),
         ],
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          _buildDocIcon(doc.fileName, isDark),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
+      child: InkWell(
+        onTap: handlePreview,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              _buildDocIcon(doc.fileName, isDark),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Expanded(
-                      child: Text(
-                        doc.fileName,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.bold,
-                          color: isDark
-                              ? AppColors.darkTextPrimary
-                              : AppColors.textPrimary,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    if (isArchived) ...[
-                      const SizedBox(width: 6),
-                      Container(
-                        padding:
-                            const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                        decoration: BoxDecoration(
-                          color: Colors.grey.withValues(alpha: isDark ? 0.2 : 0.1),
-                          borderRadius: BorderRadius.circular(4),
-                          border:
-                              Border.all(color: Colors.grey.withValues(alpha: 0.3)),
-                        ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.archive_outlined, size: 9, color: Colors.grey),
-                            SizedBox(width: 3),
-                            Text(
-                              'Archived',
-                              style: TextStyle(
-                                fontSize: 9.5,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.grey,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 3),
-                Row(
-                  children: [
-                    if (doc.documentType != null &&
-                        doc.documentType!.isNotEmpty) ...[
-                      Flexible(
-                        flex: 2,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 5, vertical: 1),
-                          decoration: BoxDecoration(
-                            color: isDark
-                                ? AppColors.darkSurface2
-                                : Colors.grey.shade100,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
+                    Row(
+                      children: [
+                        Expanded(
                           child: Text(
-                            doc.documentType!,
+                            doc.fileName,
                             style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w600,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.bold,
                               color: isDark
-                                  ? AppColors.darkTextSecondary
-                                  : AppColors.textSecondary,
+                                  ? AppColors.darkTextPrimary
+                                  : AppColors.textPrimary,
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 6),
-                    ],
-                    Flexible(
-                      flex: 3,
-                      child: Text(
-                        doc.size != null && doc.size!.isNotEmpty
-                            ? (isMobile
-                                ? doc.size!
-                                : '${doc.size!} • ${_formatDate(doc.createdAt)}')
-                            : _formatDate(doc.createdAt),
-                        style: TextStyle(
-                          fontSize: 10,
-                          color: isDark
-                              ? AppColors.darkTextSecondary
-                              : Colors.grey.shade600,
+                        if (isArchived) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 5, vertical: 1.5),
+                            decoration: BoxDecoration(
+                              color: Colors.grey
+                                  .withValues(alpha: isDark ? 0.2 : 0.1),
+                              borderRadius: BorderRadius.circular(4),
+                              border: Border.all(
+                                  color: Colors.grey.withValues(alpha: 0.3)),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.archive_outlined,
+                                    size: 9, color: Colors.grey),
+                                SizedBox(width: 3),
+                                Text(
+                                  'Archived',
+                                  style: TextStyle(
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.grey,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Row(
+                      children: [
+                        if (doc.documentType != null &&
+                            doc.documentType!.isNotEmpty) ...[
+                          Flexible(
+                            flex: 2,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 5, vertical: 1),
+                              decoration: BoxDecoration(
+                                color: isDark
+                                    ? AppColors.darkSurface2
+                                    : Colors.grey.shade100,
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Text(
+                                doc.documentType!,
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600,
+                                  color: isDark
+                                      ? AppColors.darkTextSecondary
+                                      : AppColors.textSecondary,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                        ],
+                        Flexible(
+                          flex: 3,
+                          child: Text(
+                            doc.size != null && doc.size!.isNotEmpty
+                                ? (isMobile
+                                    ? doc.size!
+                                    : '${doc.size!} • ${_formatDate(doc.createdAt)}')
+                                : _formatDate(doc.createdAt),
+                            style: TextStyle(
+                              fontSize: 10,
+                              color: isDark
+                                  ? AppColors.darkTextSecondary
+                                  : Colors.grey.shade600,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                      ],
                     ),
                   ],
                 ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 4),
-          // Actions: View, Verify (if pending only), Print
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Tooltip(
-                message: 'Preview',
-                child: IconButton(
-                  icon: const Icon(Icons.visibility_outlined, size: 17),
-                  color: AppColors.primaryGreen,
-                  visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.all(2),
-                  constraints:
-                      const BoxConstraints(minWidth: 26, minHeight: 26),
-                  onPressed: () => showDocumentPreview(
-                    context: context,
-                    document: doc,
-                  ),
-                ),
               ),
-
-              Tooltip(
-                message: 'Add to Print Queue',
-                child: IconButton(
-                  icon: const Icon(Icons.print_outlined, size: 17),
-                  color: isDark
-                      ? AppColors.darkTextSecondary
-                      : AppColors.textSecondary,
-                  visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.all(2),
-                  constraints:
-                      const BoxConstraints(minWidth: 26, minHeight: 26),
-                  onPressed: () => _handleAddToPrintQueue(doc),
-                ),
+              const SizedBox(width: 4),
+              // Actions: View, Print
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Tooltip(
+                    message: isPreviewing ? 'Previewing' : 'Preview',
+                    child: IconButton(
+                      icon: Icon(
+                        isPreviewing
+                            ? Icons.visibility_rounded
+                            : Icons.visibility_outlined,
+                        size: 17,
+                      ),
+                      color: AppColors.primaryGreen,
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.all(2),
+                      constraints:
+                          const BoxConstraints(minWidth: 26, minHeight: 26),
+                      onPressed: handlePreview,
+                    ),
+                  ),
+                  Tooltip(
+                    message: 'Add to Print Queue',
+                    child: IconButton(
+                      icon: const Icon(Icons.print_outlined, size: 17),
+                      color: isDark
+                          ? AppColors.darkTextSecondary
+                          : AppColors.textSecondary,
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.all(2),
+                      constraints:
+                          const BoxConstraints(minWidth: 26, minHeight: 26),
+                      onPressed: () => _handleAddToPrintQueue(doc),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -1833,6 +2019,437 @@ class _StudentProfileModalBodyState
         border: Border.all(color: color.withValues(alpha: 0.3)),
       ),
       child: Icon(icon, color: color, size: 18),
+    );
+  }
+
+  // ── Pinned Left Identity & Summary Rail (Windows split sheet) ──
+  Widget _buildLeftIdentityRail(
+    BuildContext context,
+    StudentModel student,
+    MissingRequirements? missingData,
+    bool isReqsLoading,
+    int docsCount,
+    bool isDark,
+  ) {
+    final initials =
+        '${student.firstName.isNotEmpty ? student.firstName[0] : ''}${student.lastName.isNotEmpty ? student.lastName[0] : ''}';
+    final mandatoryMissing =
+        missingData?.missing.where((r) => r.isMandatory).toList() ?? const [];
+    final mandatoryVerified =
+        missingData?.verified.where((r) => r.isMandatory).toList() ?? const [];
+    final mandatoryTotal = mandatoryMissing.length + mandatoryVerified.length;
+    final archivedCount = missingData?.verified
+            .where((r) => r.documentStatus == 'Archived')
+            .length ??
+        0;
+    final isEnrolled = student.status == 'Enrolled';
+
+    return ColoredBox(
+      color: isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Identity header
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                CircleAvatar(
+                  radius: 24,
+                  backgroundColor: AppColors.primaryGreen,
+                  child: Text(
+                    initials.isEmpty ? '?' : initials,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        student.profileDisplayName,
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.bold,
+                          height: 1.25,
+                          color: isDark
+                              ? AppColors.darkTextPrimary
+                              : AppColors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 5),
+                      _buildStatusBadge(student.status),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+
+            // LRN & Grade/Section
+            _CopyableLrnButton(
+              lrn: student.lrn.toString(),
+              isDark: isDark,
+            ),
+            if (student.latestGradeLevel != null) ...[
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Icon(
+                    Icons.school_outlined,
+                    size: 14,
+                    color: isDark
+                        ? AppColors.darkTextSecondary
+                        : AppColors.textSecondary,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Grade ${student.latestGradeLevel} (${student.latestSection ?? 'Unassigned'})',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: isDark
+                            ? AppColors.darkTextSecondary
+                            : AppColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+
+            const SizedBox(height: 14),
+
+            // Primary quick actions
+            if (widget.onEditDetails != null) ...[
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: widget.onEditDetails,
+                  icon: const Icon(Icons.edit_rounded, size: 14),
+                  label: const Text('Edit Details'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primaryGreen,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(vertical: 9),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    textStyle: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () => _navigateToDocumentsFolder(context, student),
+                icon: Icon(
+                  Icons.folder_open_rounded,
+                  size: 14,
+                  color: isDark
+                      ? AppColors.darkTextPrimary
+                      : AppColors.textPrimary,
+                ),
+                label: Text(
+                  isEnrolled ? 'View Folder' : 'View Archive',
+                  style: TextStyle(
+                    color: isDark
+                        ? AppColors.darkTextPrimary
+                        : AppColors.textPrimary,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                style: OutlinedButton.styleFrom(
+                  side: BorderSide(
+                    color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
+                  ),
+                  backgroundColor:
+                      isDark ? AppColors.darkSurface2 : const Color(0xFFF1F5F9),
+                  padding: const EdgeInsets.symmetric(vertical: 9),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+              ),
+            ),
+
+            Divider(
+              height: 24,
+              color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+            ),
+
+            // Demographics (always visible)
+            Text(
+              'DETAILS',
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.6,
+                color: isDark
+                    ? AppColors.darkTextSecondary
+                    : AppColors.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: _buildInfoItem(
+                    context,
+                    'Sex',
+                    student.sex.isNotEmpty ? student.sex : '-',
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _buildInfoItem(
+                    context,
+                    'Birth Date',
+                    student.birthDate != null
+                        ? _formatDate(student.birthDate!)
+                        : '-',
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            _build4psItem(context, student.is4ps),
+
+            Divider(
+              height: 24,
+              color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+            ),
+
+            // Compact Requirements Summary
+            Text(
+              'DOCUMENTS AT A GLANCE',
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.6,
+                color: isDark
+                    ? AppColors.darkTextSecondary
+                    : AppColors.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 8),
+            InkWell(
+              onTap: () =>
+                  setState(() => _selectedTab = _StudentProfileTab.documents),
+              borderRadius: BorderRadius.circular(10),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? AppColors.darkSurface2
+                      : const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+                  ),
+                ),
+                child: isReqsLoading
+                    ? const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 6),
+                        child: Center(
+                          child: SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: AppColors.primaryGreen,
+                            ),
+                          ),
+                        ),
+                      )
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
+                                !isEnrolled && archivedCount > 0
+                                    ? Icons.inventory_2_outlined
+                                    : (mandatoryMissing.isEmpty &&
+                                            mandatoryTotal > 0
+                                        ? Icons.check_circle_rounded
+                                        : Icons.assignment_outlined),
+                                size: 15,
+                                color: !isEnrolled && archivedCount > 0
+                                    ? Colors.blueGrey
+                                    : (mandatoryMissing.isEmpty &&
+                                            mandatoryTotal > 0
+                                        ? AppColors.primaryGreen
+                                        : Colors.orange.shade700),
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  mandatoryTotal == 0
+                                      ? '$docsCount file${docsCount == 1 ? '' : 's'} on record'
+                                      : '${mandatoryVerified.length} / $mandatoryTotal Mandatory',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: isDark
+                                        ? AppColors.darkTextPrimary
+                                        : AppColors.textPrimary,
+                                  ),
+                                ),
+                              ),
+                              Icon(
+                                Icons.chevron_right_rounded,
+                                size: 16,
+                                color: isDark
+                                    ? AppColors.darkTextSecondary
+                                    : AppColors.textSecondary,
+                              ),
+                            ],
+                          ),
+                          if (mandatoryMissing.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            ...(() {
+                              final currentCat = missingData?.category ?? 'SHS';
+                              final orderedLevels = currentCat == 'SHS'
+                                  ? const ['SHS', 'JHS']
+                                  : const ['JHS', 'SHS'];
+                              final groups = <Widget>[];
+                              for (final level in orderedLevels) {
+                                final items = mandatoryMissing
+                                    .where((r) => r.category == level)
+                                    .toList();
+                                if (items.isEmpty) continue;
+                                if (groups.isNotEmpty) {
+                                  groups.add(const SizedBox(height: 6));
+                                }
+                                groups.add(
+                                  InkWell(
+                                    onTap: () => setState(() {
+                                      _selectedReqLevel = level;
+                                      _selectedTab =
+                                          _StudentProfileTab.documents;
+                                    }),
+                                    borderRadius: BorderRadius.circular(6),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          level == currentCat
+                                              ? '$level (Current)'
+                                              : level,
+                                          style: TextStyle(
+                                            fontSize: 9.5,
+                                            fontWeight: FontWeight.w700,
+                                            letterSpacing: 0.4,
+                                            color: isDark
+                                                ? AppColors.darkTextSecondary
+                                                : AppColors.textSecondary,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Wrap(
+                                          spacing: 4,
+                                          runSpacing: 4,
+                                          children: [
+                                            ...items.take(3).map(
+                                                  (req) => Container(
+                                                    padding: const EdgeInsets
+                                                        .symmetric(
+                                                      horizontal: 6,
+                                                      vertical: 2,
+                                                    ),
+                                                    decoration: BoxDecoration(
+                                                      color: Colors.orange
+                                                          .withValues(
+                                                        alpha: isDark
+                                                            ? 0.18
+                                                            : 0.12,
+                                                      ),
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                              5),
+                                                      border: Border.all(
+                                                        color: Colors.orange
+                                                            .withValues(
+                                                                alpha: 0.35),
+                                                      ),
+                                                    ),
+                                                    child: Text(
+                                                      req.name,
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: TextStyle(
+                                                        fontSize: 10,
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                        color: isDark
+                                                            ? Colors
+                                                                .orange.shade300
+                                                            : Colors.orange
+                                                                .shade800,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                            if (items.length > 3)
+                                              Text(
+                                                '+${items.length - 3} more',
+                                                style: TextStyle(
+                                                  fontSize: 10,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: isDark
+                                                      ? AppColors
+                                                          .darkTextSecondary
+                                                      : AppColors.textSecondary,
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              }
+                              return groups;
+                            })(),
+                          ] else if (mandatoryTotal > 0) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              !isEnrolled && archivedCount > 0
+                                  ? '$archivedCount archived document${archivedCount == 1 ? '' : 's'} on file'
+                                  : 'All mandatory requirements submitted',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: isDark
+                                    ? AppColors.darkTextSecondary
+                                    : AppColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -2396,7 +3013,216 @@ class _StudentProfileModalBodyState
     );
   }
 
-  // ── Requirements status ──────────────────────────────────
+  // ── Overview Compact Compliance Summary ─────────────────
+  Widget _buildOverviewRequirementsSummary(
+    BuildContext context,
+    MissingRequirements data,
+    bool isDark,
+  ) {
+    final jhsMissing = data.missing.where((r) => r.category == 'JHS').toList();
+    final shsMissing = data.missing.where((r) => r.category == 'SHS').toList();
+    final jhsVerified =
+        data.verified.where((r) => r.category == 'JHS').toList();
+    final shsVerified =
+        data.verified.where((r) => r.category == 'SHS').toList();
+
+    final hasJhs = (jhsMissing.length + jhsVerified.length) > 0;
+    final hasShs = (shsMissing.length + shsVerified.length) > 0;
+
+    if (!hasJhs && !hasShs) {
+      return Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+          ),
+        ),
+        child: Center(
+          child: Text(
+            'No document requirements for this student.',
+            style: TextStyle(
+              fontSize: 12,
+              color: isDark
+                  ? AppColors.darkTextSecondary
+                  : AppColors.textSecondary,
+            ),
+          ),
+        ),
+      );
+    }
+
+    Widget summaryRow({
+      required String level,
+      required bool isCurrent,
+      required List<DocumentRequirementModel> missing,
+      required List<DocumentRequirementModel> verified,
+    }) {
+      final mandatoryMissing = missing.where((r) => r.isMandatory).toList();
+      final mandatoryVerified = verified.where((r) => r.isMandatory).toList();
+      final mandatoryTotal = mandatoryMissing.length + mandatoryVerified.length;
+      final mandatoryDone = mandatoryVerified.length;
+      final progress =
+          mandatoryTotal > 0 ? mandatoryDone / mandatoryTotal : 1.0;
+      final isDone = mandatoryMissing.isEmpty && mandatoryTotal > 0;
+      final archivedCount =
+          verified.where((r) => r.documentStatus == 'Archived').length;
+
+      return InkWell(
+        onTap: () => setState(() {
+          _selectedReqLevel = level;
+          _selectedTab = _StudentProfileTab.documents;
+        }),
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 8),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: isCurrent
+                  ? AppColors.primaryGreen.withValues(alpha: isDark ? 0.55 : 0.7)
+                  : (isDark ? AppColors.darkBorder : Colors.grey.shade200),
+              width: isCurrent ? 1.3 : 1,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Text(
+                    level,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                      color: isDark
+                          ? AppColors.darkTextPrimary
+                          : AppColors.textPrimary,
+                    ),
+                  ),
+                  if (isCurrent) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryGreen.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: const Text(
+                        'Current Level',
+                        style: TextStyle(
+                          fontSize: 10,
+                          color: AppColors.primaryGreen,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                  const Spacer(),
+                  Text(
+                    isDone
+                        ? (archivedCount == mandatoryTotal
+                            ? 'All Archived ($mandatoryTotal/$mandatoryTotal)'
+                            : 'Complete ($mandatoryDone/$mandatoryTotal)')
+                        : '$mandatoryDone / $mandatoryTotal Mandatory',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: isDone
+                          ? (archivedCount == mandatoryTotal
+                              ? Colors.blueGrey
+                              : AppColors.success)
+                          : (isDark
+                              ? Colors.orange.shade300
+                              : Colors.orange.shade800),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 16,
+                    color: isDark
+                        ? AppColors.darkTextSecondary
+                        : AppColors.textSecondary,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: progress,
+                  minHeight: 5,
+                  backgroundColor:
+                      isDark ? AppColors.darkSurface2 : Colors.grey.shade200,
+                  valueColor: AlwaysStoppedAnimation<Color>(
+                    isDone ? AppColors.primaryGreen : Colors.orange.shade600,
+                  ),
+                ),
+              ),
+              if (mandatoryMissing.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 5,
+                  children: mandatoryMissing
+                      .map(
+                        (r) => Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 7, vertical: 2.5),
+                          decoration: BoxDecoration(
+                            color: Colors.orange
+                                .withValues(alpha: isDark ? 0.18 : 0.10),
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(
+                              color: Colors.orange.withValues(alpha: 0.35),
+                            ),
+                          ),
+                          child: Text(
+                            'Missing: ${r.name}',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                              color: isDark
+                                  ? Colors.orange.shade300
+                                  : Colors.orange.shade800,
+                            ),
+                          ),
+                        ),
+                      )
+                      .toList(),
+                ),
+              ],
+            ],
+          ),
+        ),
+      );
+    }
+
+    final levels = <(String, bool, List<DocumentRequirementModel>, List<DocumentRequirementModel>)>[
+      if (hasShs) ('SHS', data.category == 'SHS', shsMissing, shsVerified),
+      if (hasJhs) ('JHS', data.category == 'JHS', jhsMissing, jhsVerified),
+    ];
+    levels.sort((a, b) => (b.$2 ? 1 : 0).compareTo(a.$2 ? 1 : 0));
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: levels
+          .map((e) => summaryRow(
+                level: e.$1,
+                isCurrent: e.$2,
+                missing: e.$3,
+                verified: e.$4,
+              ))
+          .toList(),
+    );
+  }
+
+  // ── Requirements status (Documents tab with level switcher) ──
   Widget _buildRequirementsStatus(
     BuildContext context,
     MissingRequirements data, {
@@ -2435,6 +3261,22 @@ class _StudentProfileModalBodyState
       );
     }
 
+    // Order Current Level first (e.g., SHS before JHS for Grade 11-12)
+    final availableLevels = <String>[
+      if (hasShs) 'SHS',
+      if (hasJhs) 'JHS',
+    ];
+    availableLevels.sort((a, b) {
+      final aCurr = a == data.category ? 1 : 0;
+      final bCurr = b == data.category ? 1 : 0;
+      return bCurr.compareTo(aCurr);
+    });
+
+    final activeLevel = (_selectedReqLevel != null &&
+            availableLevels.contains(_selectedReqLevel))
+        ? _selectedReqLevel!
+        : availableLevels.first;
+
     Widget levelSection({
       required String label,
       required Color color,
@@ -2449,12 +3291,14 @@ class _StudentProfileModalBodyState
 
       final mandatoryTotal = mandatoryMissing.length + mandatoryVerified.length;
       final mandatoryDone = mandatoryVerified.length;
+      final optionalTotal = optionalMissing.length + optionalVerified.length;
       final archivedCount =
           verified.where((r) => r.documentStatus == 'Archived').length;
       final activeCompletedCount =
           verified.where((r) => r.documentStatus != 'Archived').length;
 
       final isAllMandatoryDone = mandatoryMissing.isEmpty && mandatoryTotal > 0;
+      final isOptionalExpanded = _expandedOptionalLevels.contains(label);
 
       return Container(
         margin: EdgeInsets.only(bottom: compact ? 8 : 12),
@@ -2564,7 +3408,7 @@ class _StudentProfileModalBodyState
                     )
                   else
                     Text(
-                      '$mandatoryDone / $mandatoryTotal Required Done',
+                      '$mandatoryDone / $mandatoryTotal Mandatory Done',
                       style: TextStyle(
                         fontSize: 11,
                         color: isDark
@@ -2582,19 +3426,15 @@ class _StudentProfileModalBodyState
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Summary badge row
-                  if (!compact) ...[
+                  // Concise non-duplicate status chips
+                  if (!compact &&
+                      (activeCompletedCount > 0 ||
+                          archivedCount > 0 ||
+                          mandatoryMissing.isNotEmpty)) ...[
                     Wrap(
                       spacing: 8,
                       runSpacing: 6,
                       children: [
-                        _buildCountBadge(
-                          label: 'Required: $mandatoryDone / $mandatoryTotal',
-                          color: isAllMandatoryDone
-                              ? AppColors.success
-                              : Colors.orange,
-                          isDark: isDark,
-                        ),
                         if (activeCompletedCount > 0)
                           _buildCountBadge(
                             label: '$activeCompletedCount Active',
@@ -2615,7 +3455,7 @@ class _StudentProfileModalBodyState
                           ),
                       ],
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
                   ],
 
                   // ── Mandatory Requirements Group ──
@@ -2653,40 +3493,70 @@ class _StudentProfileModalBodyState
                         )),
                   ],
 
-                  // ── Optional Requirements Group ──
-                  if ((optionalMissing.length + optionalVerified.length) > 0) ...[
-                    SizedBox(height: compact ? 8 : 12),
-                    Text(
-                      'OPTIONAL REQUIREMENTS',
-                      style: TextStyle(
-                        fontSize: compact ? 9.5 : 10.5,
-                        letterSpacing: 0.5,
-                        fontWeight: FontWeight.bold,
-                        color: isDark
-                            ? AppColors.darkTextSecondary
-                            : Colors.grey.shade600,
+                  // ── Collapsible Optional Requirements Group ──
+                  if (optionalTotal > 0) ...[
+                    SizedBox(height: compact ? 6 : 8),
+                    InkWell(
+                      onTap: () => setState(() {
+                        if (isOptionalExpanded) {
+                          _expandedOptionalLevels.remove(label);
+                        } else {
+                          _expandedOptionalLevels.add(label);
+                        }
+                      }),
+                      borderRadius: BorderRadius.circular(8),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 4, vertical: 6),
+                        child: Row(
+                          children: [
+                            Text(
+                              'OPTIONAL REQUIREMENTS (${optionalVerified.length}/$optionalTotal)',
+                              style: TextStyle(
+                                fontSize: compact ? 9.5 : 10.5,
+                                letterSpacing: 0.5,
+                                fontWeight: FontWeight.bold,
+                                color: isDark
+                                    ? AppColors.darkTextSecondary
+                                    : Colors.grey.shade600,
+                              ),
+                            ),
+                            const Spacer(),
+                            Icon(
+                              isOptionalExpanded
+                                  ? Icons.keyboard_arrow_up_rounded
+                                  : Icons.keyboard_arrow_down_rounded,
+                              size: 18,
+                              color: isDark
+                                  ? AppColors.darkTextSecondary
+                                  : Colors.grey.shade600,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                    SizedBox(height: compact ? 4 : 6),
-                    ...optionalVerified.map((r) => _buildRequirementCard(
-                          context,
-                          r,
-                          r.documentStatus == 'Archived'
-                              ? 'archived'
-                              : 'completed',
-                          isDark,
-                          compact: compact,
-                        )),
-                    ...optionalMissing.map((r) => _buildRequirementCard(
-                          context,
-                          r,
-                          'missing_optional',
-                          isDark,
-                          compact: compact,
-                          onUpload: onUploadRequirement != null
-                              ? () => onUploadRequirement(r)
-                              : null,
-                        )),
+                    if (isOptionalExpanded) ...[
+                      const SizedBox(height: 4),
+                      ...optionalVerified.map((r) => _buildRequirementCard(
+                            context,
+                            r,
+                            r.documentStatus == 'Archived'
+                                ? 'archived'
+                                : 'completed',
+                            isDark,
+                            compact: compact,
+                          )),
+                      ...optionalMissing.map((r) => _buildRequirementCard(
+                            context,
+                            r,
+                            'missing_optional',
+                            isDark,
+                            compact: compact,
+                            onUpload: onUploadRequirement != null
+                                ? () => onUploadRequirement(r)
+                                : null,
+                          )),
+                    ],
                   ],
                 ],
               ),
@@ -2699,21 +3569,118 @@ class _StudentProfileModalBodyState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (hasJhs)
-          levelSection(
-            label: 'JHS',
-            color: Colors.teal,
-            isCurrent: data.category == 'JHS',
-            missing: jhsMissing,
-            verified: jhsVerified,
+        if (availableLevels.length > 1) ...[
+          Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: isDark ? AppColors.darkSurface2 : Colors.grey.shade100,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+              ),
+            ),
+            child: Row(
+              children: availableLevels.map((lvl) {
+                final isSelected = lvl == activeLevel;
+                final isCurr = lvl == data.category;
+                final lvlMissing =
+                    (lvl == 'SHS' ? shsMissing : jhsMissing)
+                        .where((r) => r.isMandatory)
+                        .length;
+                final lvlDone =
+                    (lvl == 'SHS' ? shsVerified : jhsVerified)
+                        .where((r) => r.isMandatory)
+                        .length;
+                final lvlTotal = lvlMissing + lvlDone;
+
+                return Expanded(
+                  child: InkWell(
+                    onTap: () => setState(() => _selectedReqLevel = lvl),
+                    borderRadius: BorderRadius.circular(7),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 7),
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? (isDark
+                                ? AppColors.darkSurfaceCard
+                                : AppColors.surfaceWhite)
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(7),
+                        border: isSelected
+                            ? Border.all(
+                                color: AppColors.primaryGreen
+                                    .withValues(alpha: 0.45),
+                              )
+                            : null,
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            isCurr ? '$lvl (Current)' : lvl,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: isSelected
+                                  ? FontWeight.bold
+                                  : FontWeight.w600,
+                              color: isSelected
+                                  ? AppColors.primaryGreen
+                                  : (isDark
+                                      ? AppColors.darkTextSecondary
+                                      : AppColors.textSecondary),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 6, vertical: 1),
+                            decoration: BoxDecoration(
+                              color: lvlMissing == 0
+                                  ? AppColors.primaryGreen
+                                      .withValues(alpha: 0.14)
+                                  : Colors.orange
+                                      .withValues(alpha: isDark ? 0.2 : 0.14),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              '$lvlDone/$lvlTotal',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                                color: lvlMissing == 0
+                                    ? AppColors.primaryGreen
+                                    : (isDark
+                                        ? Colors.orange.shade300
+                                        : Colors.orange.shade800),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
           ),
-        if (hasShs)
+        ],
+        if (activeLevel == 'SHS' && hasShs)
           levelSection(
             label: 'SHS',
             color: Colors.purple,
             isCurrent: data.category == 'SHS',
             missing: shsMissing,
             verified: shsVerified,
+          )
+        else if (activeLevel == 'JHS' && hasJhs)
+          levelSection(
+            label: 'JHS',
+            color: Colors.teal,
+            isCurrent: data.category == 'JHS',
+            missing: jhsMissing,
+            verified: jhsVerified,
           ),
       ],
     );
@@ -2797,35 +3764,6 @@ class _StudentProfileModalBodyState
     }
 
     final isMobile = MediaQuery.of(context).size.width < 500;
-
-    final typeBadge = Container(
-      padding: EdgeInsets.symmetric(
-          horizontal: compact ? 5 : 6, vertical: compact ? 1.5 : 2),
-      decoration: BoxDecoration(
-        color: r.isMandatory
-            ? (isDark
-                ? Colors.indigo.withValues(alpha: 0.25)
-                : Colors.indigo.shade50)
-            : (isDark ? Colors.grey.shade800 : Colors.grey.shade100),
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(
-          color: r.isMandatory
-              ? (isDark ? Colors.indigo.shade300 : Colors.indigo.shade200)
-              : (isDark ? Colors.grey.shade700 : Colors.grey.shade300),
-          width: 0.8,
-        ),
-      ),
-      child: Text(
-        r.isMandatory ? 'Mandatory' : 'Optional',
-        style: TextStyle(
-          fontSize: compact ? 8.5 : 9,
-          fontWeight: FontWeight.w600,
-          color: r.isMandatory
-              ? (isDark ? Colors.indigo.shade200 : Colors.indigo.shade800)
-              : (isDark ? Colors.grey.shade300 : Colors.grey.shade700),
-        ),
-      ),
-    );
 
     final statusBadge = Container(
       padding: EdgeInsets.symmetric(
@@ -2937,14 +3875,13 @@ class _StudentProfileModalBodyState
                 overflow: TextOverflow.ellipsis,
               ),
             ],
-            SizedBox(height: compact ? 4 : 6),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                typeBadge,
-                ?uploadBtn,
-              ],
-            ),
+            if (uploadBtn != null) ...[
+              SizedBox(height: compact ? 4 : 6),
+              Align(
+                alignment: Alignment.centerRight,
+                child: uploadBtn,
+              ),
+            ],
           ],
         ),
       );
@@ -2996,8 +3933,6 @@ class _StudentProfileModalBodyState
             ),
           ),
           const SizedBox(width: 8),
-          typeBadge,
-          const SizedBox(width: 6),
           statusBadge,
           if (uploadBtn != null) ...[
             const SizedBox(width: 6),

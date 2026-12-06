@@ -357,7 +357,6 @@ jobs:
             $apkUni = "build/app/outputs/flutter-apk/app-release.apk"
             if (-not (Test-Path $apkUni)) { throw "Missing $apkUni" }
             Copy-Item $apkUni "../installers/TIS_RMS_Universal_$tag.apk" -Force
-            Copy-Item $apkUni "../installers/TIS_RMS_Universal.apk" -Force
           }
           else {
             Write-Host "Production build: Building Split-per-ABI APKs (32-bit & 64-bit)..."
@@ -375,8 +374,6 @@ jobs:
             $apk64 = "build/app/outputs/flutter-apk/app-arm64-v8a-release.apk"
             Copy-Item $apk32 "../installers/TIS_RMS_32bit_$tag.apk" -Force
             Copy-Item $apk64 "../installers/TIS_RMS_64_$tag.apk" -Force
-            Copy-Item $apk32 "../installers/TIS_RMS_32bit.apk" -Force
-            Copy-Item $apk64 "../installers/TIS_RMS_64.apk" -Force
 
             Write-Host "Production build: Building Universal APK..."
             flutter build apk `
@@ -390,7 +387,6 @@ jobs:
 
             $apkUni = "build/app/outputs/flutter-apk/app-release.apk"
             Copy-Item $apkUni "../installers/TIS_RMS_Universal_$tag.apk" -Force
-            Copy-Item $apkUni "../installers/TIS_RMS_Universal.apk" -Force
           }
 
       - name: Upload Android APKs

@@ -1,10 +1,22 @@
+import 'dart:async' show FutureOr;
+import 'dart:convert' show jsonDecode;
 import 'dart:io' show Platform, HttpClient;
+import 'dart:isolate' show Isolate;
+import 'dart:math' show Random;
+import 'package:device_info_plus/device_info_plus.dart';
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, debugPrint;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../ui/shared/dialogs/session_expired_dialog.dart';
+
+FutureOr<dynamic> _decodeJsonInBackground(String text) {
+  if (kIsWeb || text.length < 16384) {
+    return jsonDecode(text);
+  }
+  return Isolate.run(() => jsonDecode(text));
+}
 
 class ApiConstants {
   static const int port = 18484;
@@ -15,8 +27,122 @@ class ApiConstants {
   // Runtime-mutable base URL — set by ServerDiscoveryService before first use.
   // Default: tunnel domain or discovered local server.
   static String _baseUrl = tunnelUrl;
+  static String _deviceId = '';
+  static String _deviceName = '';
+
+  static HttpClient? _sharedHttpClient;
+  static const FlutterSecureStorage _sharedStorage = FlutterSecureStorage();
+  static String? _cachedJwtToken;
+
+  static HttpClient _getSharedHttpClient() {
+    return _sharedHttpClient ??= HttpClient()
+      ..connectionTimeout = const Duration(seconds: 8)
+      ..idleTimeout = const Duration(seconds: 30)
+      ..maxConnectionsPerHost = 6
+      ..badCertificateCallback = (cert, host, port) {
+        // Allow tis-rms domain and private/local network ranges on desktop/LAN
+        if (host.contains('tis-rms') ||
+            host == '127.0.0.1' ||
+            host == 'localhost' ||
+            host.startsWith('192.168.') ||
+            host.startsWith('10.') ||
+            host.startsWith('172.')) {
+          return true;
+        }
+        return false;
+      };
+  }
+
+  /// Returns the cached JWT token from memory, reading from secure storage
+  /// / SharedPreferences only on the first call or after [clearCachedToken].
+  static Future<String?> getAuthToken() async {
+    if (_cachedJwtToken != null && _cachedJwtToken!.isNotEmpty) {
+      return _cachedJwtToken;
+    }
+    try {
+      final token = await _sharedStorage
+          .read(key: 'jwt_token')
+          .timeout(const Duration(seconds: 2), onTimeout: () => null);
+      if (token != null && token.isNotEmpty) {
+        _cachedJwtToken = token;
+        return token;
+      }
+    } catch (_) {}
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('jwt_token');
+      if (token != null && token.isNotEmpty) {
+        _cachedJwtToken = token;
+        return token;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  static void setCachedToken(String? token) {
+    _cachedJwtToken = (token != null && token.isNotEmpty) ? token : null;
+  }
+
+  static void clearCachedToken() {
+    _cachedJwtToken = null;
+  }
 
   static String get baseUrl => _baseUrl;
+  static String get clientDeviceId => _deviceId;
+
+  /// Initializes a persistent per-install device ID and a human-readable device
+  /// model name so multiple Android/Desktop devices under one user never collide.
+  static Future<void> initDeviceInfo() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      var savedId = prefs.getString('client_device_id');
+      if (savedId == null || savedId.isEmpty) {
+        final rng = Random.secure();
+        savedId = List.generate(
+          32,
+          (_) => rng.nextInt(16).toRadixString(16),
+        ).join();
+        await prefs.setString('client_device_id', savedId);
+      }
+      _deviceId = savedId;
+    } catch (_) {}
+
+    if (kIsWeb) {
+      _deviceName = 'Web Browser';
+      return;
+    }
+
+    try {
+      final deviceInfo = DeviceInfoPlugin();
+      if (Platform.isAndroid) {
+        final info = await deviceInfo.androidInfo;
+        final brand = info.manufacturer.trim();
+        final model = info.model.trim();
+        final combined = [brand, model]
+            .where((s) => s.isNotEmpty)
+            .join(' ')
+            .replaceAll(RegExp(r'[^\x20-\x7E]'), '')
+            .trim();
+        if (combined.isNotEmpty) {
+          _deviceName = combined;
+        }
+      } else if (Platform.isWindows) {
+        final info = await deviceInfo.windowsInfo;
+        final name = info.computerName
+            .replaceAll(RegExp(r'[^\x20-\x7E]'), '')
+            .trim();
+        if (name.isNotEmpty) {
+          _deviceName = name;
+        }
+      } else if (Platform.isIOS) {
+        final info = await deviceInfo.iosInfo;
+        final name = info.utsname.machine.trim();
+        if (name.isNotEmpty) {
+          _deviceName = name;
+        }
+      }
+    } catch (_) {}
+  }
 
   static String get clientPlatform {
     if (kIsWeb) return 'web';
@@ -31,6 +157,7 @@ class ApiConstants {
   }
 
   static String get clientDeviceName {
+    if (_deviceName.isNotEmpty) return _deviceName;
     if (kIsWeb) return 'Web Browser';
     try {
       if (Platform.isWindows) {
@@ -96,6 +223,30 @@ class ApiConstants {
     return raw.isNotEmpty ? raw : defaultMessage;
   }
 
+  /// Checks if a given URL is a local or private network address
+  static bool isLanUrl(String url) {
+    return url.contains('192.168.') ||
+        url.contains('10.') ||
+        url.contains('127.0.0.1') ||
+        url.contains('localhost') ||
+        url.contains('172.16.') ||
+        url.contains('172.17.') ||
+        url.contains('172.18.') ||
+        url.contains('172.19.') ||
+        url.contains('172.20.') ||
+        url.contains('172.21.') ||
+        url.contains('172.22.') ||
+        url.contains('172.23.') ||
+        url.contains('172.24.') ||
+        url.contains('172.25.') ||
+        url.contains('172.26.') ||
+        url.contains('172.27.') ||
+        url.contains('172.28.') ||
+        url.contains('172.29.') ||
+        url.contains('172.30.') ||
+        url.contains('172.31.');
+  }
+
   static void setBaseUrl(String url, {bool clearAuth = false}) {
     // Strip trailing slash then append /api
     final clean = url.replaceAll(RegExp(r'/+$'), '');
@@ -108,10 +259,17 @@ class ApiConstants {
 
       if (clearAuth) {
         // Clear stored JWT token whenever user explicitly switches to a different server
-        const FlutterSecureStorage().delete(key: 'jwt_token');
-        const FlutterSecureStorage().delete(key: 'remember_me');
+        clearCachedToken();
+        _sharedStorage.delete(key: 'jwt_token');
+        _sharedStorage.delete(key: 'remember_me');
       }
     }
+  }
+
+  /// Runs [computation] on a background isolate on native platforms, or inline on web.
+  static Future<T> parseInBackground<T>(T Function() computation) async {
+    if (kIsWeb) return computation();
+    return Isolate.run(computation);
   }
 
   /// Creates a Dio client that dynamically uses the active [baseUrl] on every request
@@ -137,24 +295,10 @@ class ApiConstants {
 
     if (!kIsWeb) {
       dio.httpClientAdapter = IOHttpClientAdapter(
-        createHttpClient: () {
-          final client = HttpClient();
-          client.connectionTimeout = const Duration(seconds: 8);
-          client.badCertificateCallback = (cert, host, port) {
-            // Allow tis-rms domain and private/local network ranges on desktop/LAN
-            if (host.contains('tis-rms') ||
-                host == '127.0.0.1' ||
-                host == 'localhost' ||
-                host.startsWith('192.168.') ||
-                host.startsWith('10.') ||
-                host.startsWith('172.')) {
-              return true;
-            }
-            return false;
-          };
-          return client;
-        },
+        createHttpClient: _getSharedHttpClient,
       );
+      dio.transformer = BackgroundTransformer()
+        ..jsonDecodeCallback = _decodeJsonInBackground;
     }
 
     dio.interceptors.add(
@@ -166,6 +310,9 @@ class ApiConstants {
           }
           options.headers['X-Platform'] ??= clientPlatform;
           options.headers['X-Device-Name'] ??= clientDeviceName;
+          if (_deviceId.isNotEmpty) {
+            options.headers['X-Device-Id'] ??= _deviceId;
+          }
           options.headers['Accept'] ??= 'application/json, text/plain, */*';
           options.headers['User-Agent'] ??= 'TIS-RMS-Client/1.0 ($clientPlatform)';
 
@@ -186,9 +333,34 @@ class ApiConstants {
           return handler.next(options);
         },
         onError: (DioException err, handler) async {
+          // Transparent LAN -> Cloud Tunnel failover on network drops or gateway errors
+          final isConnError = err.type == DioExceptionType.connectionError ||
+              err.type == DioExceptionType.connectionTimeout ||
+              err.type == DioExceptionType.sendTimeout;
+          final errStatusCode = err.response?.statusCode;
+          final isGatewayDown = errStatusCode == 502 || errStatusCode == 503 || errStatusCode == 504;
+          final alreadyRetried = err.requestOptions.extra['_failover_retried'] == true;
+
+          if (!alreadyRetried && (isConnError || isGatewayDown) && isLanUrl(_baseUrl)) {
+            debugPrint('[ApiConstants] LAN connection failed. Transparently falling back to Cloud Tunnel ($tunnelUrl)...');
+            err.requestOptions.extra['_failover_retried'] = true;
+            setBaseUrl(tunnelUrl);
+            err.requestOptions.baseUrl = _baseUrl;
+            try {
+              final response = await dio.fetch(err.requestOptions);
+              return handler.resolve(response);
+            } catch (retryErr) {
+              if (retryErr is DioException) {
+                return handler.next(retryErr);
+              }
+            }
+          }
+
           final statusCode = err.response?.statusCode;
           final data = err.response?.data;
           final isDeactivated = data is Map && data['isDeactivated'] == true;
+          final isRevoked = data is Map &&
+              (data['code'] == 'SESSION_REVOKED' || data['isRevoked'] == true);
           final isExpired = data is Map &&
               data['message']?.toString().toLowerCase().contains('expired') == true;
 
@@ -199,11 +371,11 @@ class ApiConstants {
               authHeader != 'Bearer undefined';
 
           if (hasAuth && (statusCode == 401 || (statusCode == 403 && (isDeactivated || isExpired)))) {
-            // Expire / wipe stored JWT token immediately on deactivation or expiration
+            // Expire / wipe stored JWT token immediately on deactivation, revocation, or expiration
+            clearCachedToken();
             try {
-              const storage = FlutterSecureStorage();
-              await storage.delete(key: 'jwt_token');
-              await storage.delete(key: 'remember_me');
+              await _sharedStorage.delete(key: 'jwt_token');
+              await _sharedStorage.delete(key: 'remember_me');
             } catch (_) {}
             try {
               final prefs = await SharedPreferences.getInstance();
@@ -211,9 +383,19 @@ class ApiConstants {
               await prefs.remove('rememberMe');
             } catch (_) {}
 
+            final dialogTitle = isDeactivated
+                ? 'Account Deactivated'
+                : (isRevoked ? 'Signed Out' : null);
+            final dialogMessage = (isDeactivated || isRevoked)
+                ? data['message']?.toString()
+                : null;
+
             // Trigger non-technical re-login modal and navigate to LoginScreen
             Future.microtask(() {
-              SessionExpiredDialog.show();
+              SessionExpiredDialog.show(
+                title: dialogTitle,
+                message: dialogMessage,
+              );
             });
           }
 

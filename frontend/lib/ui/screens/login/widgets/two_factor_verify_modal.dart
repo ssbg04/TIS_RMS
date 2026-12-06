@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../domain/repositories/auth_repository.dart';
 import '../../../providers/auth_provider.dart';
+import '../../../shared/inputs/app_text_field.dart';
 
 class TwoFactorVerifyModal extends ConsumerStatefulWidget {
   final TwoFactorChallenge challenge;
@@ -188,8 +189,8 @@ class _TwoFactorVerifyModalState extends ConsumerState<TwoFactorVerifyModal> {
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: 0.2),
-              blurRadius: 24,
-              offset: const Offset(0, 8),
+              blurRadius: 10,
+              offset: const Offset(0, 6),
             ),
           ],
         ),
@@ -247,7 +248,7 @@ class _TwoFactorVerifyModalState extends ConsumerState<TwoFactorVerifyModal> {
             ),
             const SizedBox(height: 16),
 
-            TextField(
+            AppTextField(
               controller: _codeController,
               autofocus: true,
               enabled: !_isSubmitting,
@@ -256,6 +257,8 @@ class _TwoFactorVerifyModalState extends ConsumerState<TwoFactorVerifyModal> {
                   : TextInputType.number,
               textAlign: TextAlign.center,
               maxLength: _isBackupMode ? 12 : 6,
+              counterText: '',
+              hintText: _isBackupMode ? 'XXXX-XXXX' : '000000',
               inputFormatters: _isBackupMode
                   ? [
                       FilteringTextInputFormatter.allow(
@@ -269,36 +272,11 @@ class _TwoFactorVerifyModalState extends ConsumerState<TwoFactorVerifyModal> {
                 letterSpacing: _isBackupMode ? 2 : 6,
                 color: textPrimary,
               ),
-              decoration: InputDecoration(
-                counterText: '',
-                hintText: _isBackupMode ? 'XXXX-XXXX' : '000000',
-                hintStyle: TextStyle(
-                  letterSpacing: _isBackupMode ? 2 : 6,
-                  color: textSecondary.withValues(alpha: 0.45),
-                ),
-                filled: true,
-                fillColor: isDark
-                    ? AppColors.darkSurface2
-                    : Colors.grey.shade100,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 14,
-                ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(
-                    color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
-                  ),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(
-                    color: AppColors.primaryGreen,
-                    width: 1.6,
-                  ),
-                ),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 14,
               ),
-              onSubmitted: (_) => _submit(),
+              onFieldSubmitted: (_) => _submit(),
             ),
 
             if (_errorMessage != null) ...[

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/services/external_document_service.dart';
 import '../../../domain/entities/document_model.dart';
 import '../../../domain/entities/folder_model.dart';
 import '../../../domain/repositories/document_repository.dart'
@@ -13,6 +14,7 @@ import '../../shared/inputs/app_search_bar.dart';
 import '../../shared/widgets/app_pagination.dart';
 import '../../shared/widgets/app_error_state.dart';
 import '../../shared/widgets/app_skeleton_loader.dart';
+import '../../shared/widgets/adaptive_side_sheet.dart';
 import '../../providers/archives_provider.dart';
 import '../../providers/document_provider.dart';
 import '../../shared/dialogs/success_dialog.dart';
@@ -55,6 +57,7 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
   // Folder open state
   int? _openedFolderStudentId;
   String? _openedFolderName;
+  int? _lastLoadedArchiveStudentId;
 
   // Folder pagination
   int _foldersPage = 1;
@@ -203,11 +206,48 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
           });
         }
       });
+      ref.read(tabBackRegistryProvider).register('Archives', _handleTabBack);
     });
+  }
+
+  bool _handleTabBack() {
+    if (!mounted) return false;
+    if (_isMultiSelectMode) {
+      setState(() {
+        _isMultiSelectMode = false;
+        _selectedDocumentIds.clear();
+        if (_openedFolderStudentId != null) {
+          _openedFolderStudentId = null;
+          _openedFolderName = null;
+          if (_tabController.index != 0) {
+            _tabController.index = 0;
+          }
+        }
+      });
+      ref.read(openedArchiveFolderProvider.notifier).setFolder(null);
+      ref.read(archiveDocumentQueryProvider.notifier).setStudentId(null);
+      return true;
+    }
+    if (_openedFolderStudentId != null) {
+      setState(() {
+        _openedFolderStudentId = null;
+        _openedFolderName = null;
+        if (_tabController.index != 0) {
+          _tabController.index = 0;
+        }
+      });
+      ref.read(openedArchiveFolderProvider.notifier).setFolder(null);
+      ref.read(archiveDocumentQueryProvider.notifier).setStudentId(null);
+      return true;
+    }
+    return false;
   }
 
   @override
   void dispose() {
+    try {
+      ref.read(tabBackRegistryProvider).unregister('Archives');
+    } catch (_) {}
     _searchListener?.close();
     _folderListener?.close();
     _tabListener?.close();
@@ -276,8 +316,10 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
 
   // ── Document file menu (print, download, preview) ──────────────
   Future<void> _handleDocumentAction(String action, DocumentModel doc) async {
-    if (action == 'preview' || action == 'open_with') {
+    if (action == 'preview') {
       _handlePreview(doc);
+    } else if (action == 'open_with') {
+      await ExternalDocumentService.openWith(context, document: doc);
     } else if (action == 'version_history') {
       showDocumentVersionHistory(context, document: doc);
     } else if (action == 'properties') {
@@ -478,7 +520,11 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
               ),
         style: OutlinedButton.styleFrom(
           foregroundColor: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
-          side: BorderSide(color: isDark ? AppColors.darkBorder : Colors.grey.shade300),
+          side: BorderSide(
+            color: isDark
+                ? Colors.white.withValues(alpha: 0.08)
+                : Colors.grey.shade300,
+          ),
           padding: compact
               ? const EdgeInsets.all(10)
               : const EdgeInsets.symmetric(horizontal: 14),
@@ -509,41 +555,7 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
       child: Focus(
         focusNode: _shortcutFocusNode,
         autofocus: true,
-        child: PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, result) {
-        if (didPop) return;
-        if (ref.read(activeTabProvider) != 'Archives') return;
-        if (_isMultiSelectMode) {
-          setState(() {
-            _isMultiSelectMode = false;
-            _selectedDocumentIds.clear();
-            if (_openedFolderStudentId != null) {
-              _openedFolderStudentId = null;
-              _openedFolderName = null;
-              if (_tabController.index != 0) {
-                _tabController.index = 0;
-              }
-            }
-          });
-          ref.read(openedArchiveFolderProvider.notifier).setFolder(null);
-          ref.read(archiveDocumentQueryProvider.notifier).setStudentId(null);
-          return;
-        }
-        if (_openedFolderStudentId != null) {
-          setState(() {
-            _openedFolderStudentId = null;
-            _openedFolderName = null;
-            if (_tabController.index != 0) {
-              _tabController.index = 0;
-            }
-          });
-          ref.read(openedArchiveFolderProvider.notifier).setFolder(null);
-          ref.read(archiveDocumentQueryProvider.notifier).setStudentId(null);
-          return;
-        }
-        ref.read(activeTabProvider.notifier).setTab('Dashboard');
-      },
+        child: KeyedSubtree(
       child: GestureDetector(
         onTap: () => FocusScope.of(context).unfocus(),
         child: Scaffold(
@@ -558,7 +570,7 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
               if (_isMultiSelectMode)
                 _buildInlineMultiSelectHeader()
               else
-                _buildTopHeader(isMobile, isFolderOpened, query),
+                _buildTopHeader(isMobile, isFolderOpened, query, docState),
 
               // ── Tab Body ──
               Expanded(
@@ -656,7 +668,9 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
         color: isDark ? AppColors.darkSurface2 : const Color(0xFFF1F3F5),
         borderRadius: BorderRadius.circular(9),
         border: Border.all(
-          color: isDark ? AppColors.darkBorder : const Color(0xFFE9ECEF),
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.08)
+              : const Color(0xFFE9ECEF),
           width: 1,
         ),
       ),
@@ -764,10 +778,29 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
     );
   }
 
+  void _navigateToStudentFolderFromDoc(DocumentModel doc) {
+    if (doc.studentId == null) return;
+    final rawName = doc.studentName?.trim();
+    final name =
+        (rawName != null && rawName.isNotEmpty) ? rawName : 'Student Archives';
+    setState(() {
+      _openedFolderStudentId = doc.studentId;
+      _openedFolderName = name;
+      _isMultiSelectMode = false;
+      _selectedDocumentIds.clear();
+    });
+    _tabController.animateTo(0);
+    ref.read(archiveDocumentQueryProvider.notifier).setStudentId(doc.studentId);
+    ref.read(openedArchiveFolderProvider.notifier).setFolder(
+          OpenedArchiveFolderData(id: doc.studentId!, name: name),
+        );
+  }
+
   Widget _buildTopHeader(
     bool isMobile,
     bool isFolderOpened,
     ArchiveDocumentQueryParams query,
+    AsyncValue<DocumentPage> docState,
   ) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isMobileOrAndroid =
@@ -780,24 +813,28 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
           horizontal: isMobile ? 12 : 16,
           vertical: 8,
         ),
-        padding: EdgeInsets.symmetric(horizontal: isMobile ? 8 : 12),
-        decoration: BoxDecoration(
-          color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: isDark ? AppColors.darkBorder : AppColors.borderLight,
-            width: 1.0,
-          ),
-          boxShadow: isMobileOrAndroid
-              ? null
-              : [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.05),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-        ),
+        padding: EdgeInsets.symmetric(horizontal: isMobile ? 0 : 12),
+        decoration: isMobile
+            ? null
+            : BoxDecoration(
+                color: isDark ? AppColors.darkSurfaceCard : Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.08)
+                      : AppColors.borderLight,
+                  width: 1.0,
+                ),
+                boxShadow: isMobileOrAndroid
+                    ? null
+                    : [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.05),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+              ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
@@ -857,9 +894,53 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
+                    if (!docState.isLoading &&
+                        docState.valueOrNull != null &&
+                        query.studentId == _openedFolderStudentId) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.primaryGreen.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          '${docState.valueOrNull!.total} ${docState.valueOrNull!.total == 1 ? 'item' : 'items'}',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.primaryGreen,
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
+              IconButton(
+                icon: Icon(
+                  Icons.person_outline_rounded,
+                  size: 20,
+                  color: isDark
+                      ? AppColors.darkTextSecondary
+                      : AppColors.textSecondary,
+                ),
+                tooltip: 'View Student Profile',
+                padding: const EdgeInsets.all(8),
+                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                onPressed: () {
+                  showStudentProfileModal(
+                    context,
+                    studentId: _openedFolderStudentId!,
+                    userRole: widget.userRole,
+                    hideEnrollmentActions: true,
+                  );
+                },
+              ),
+              const SizedBox(width: 2),
             ] else ...[
               _buildSegmentedTabSwitcher(isDark, isMobile, isMobileOrAndroid),
               const Spacer(),
@@ -912,9 +993,8 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
 
             const SizedBox(width: 2),
 
-            // Multi-Select Toggle (Desktop non-Windows only, icon only)
+            // Multi-Select Toggle (Desktop, icon only)
             if (!isMobile &&
-                defaultTargetPlatform != TargetPlatform.windows &&
                 widget.userRole != 'teacher' &&
                 (_tabController.index == 1 || isFolderOpened)) ...[
               Tooltip(
@@ -999,137 +1079,51 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
               const SizedBox(width: 6),
             ],
 
-            // Dropdown Menu
-            SizedBox(
-              height: 36,
-              width: 36,
-              child: _buildMoreOptionsDropdown(isMobile),
-            ),
-
-            if (!isMobile) ...[
-              const SizedBox(width: 2),
-              // Info Button for Download Guide (Desktop)
-              IconButton(
-                icon: const Icon(
-                  Icons.info_outline,
-                  color: AppColors.primaryGreen,
-                  size: 20,
-                ),
-                padding: const EdgeInsets.all(8),
-                constraints:
-                    const BoxConstraints(minWidth: 36, minHeight: 36),
-                tooltip: 'Download Guide',
-                onPressed: () {
-                  showDialog(
-                    context: context,
-                    builder: (_) => const DownloadGuideDialog(),
-                  );
-                },
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-
-  // ════════════════════════════════════════════════════════════════
-  // MORE OPTIONS DROPDOWN (matches Documents screen style)
-  // ════════════════════════════════════════════════════════════════
-  Widget _buildMoreOptionsDropdown(bool isMobile) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return PopupMenuButton<String>(
-      icon: Icon(
-        Icons.more_vert,
-        color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
-      ),
-      tooltip: 'More Options',
-      position: PopupMenuPosition.under,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-      onSelected: (value) {
-        if (value == 'multi_select') {
-          setState(() {
-            _isMultiSelectMode = !_isMultiSelectMode;
-            if (!_isMultiSelectMode) {
-              _selectedDocumentIds.clear();
-            }
-          });
-        } else if (value == 'grid_list') {
-          setState(() => _isGridView = !_isGridView);
-        } else if (value == 'download_guide') {
-          showDialog(
-            context: context,
-            builder: (_) => const DownloadGuideDialog(),
-          );
-        }
-      },
-      itemBuilder: (context) => [
-        if (!isMobile &&
-            widget.userRole != 'teacher' &&
-            (_tabController.index == 1 || _openedFolderStudentId != null)) ...[
-          PopupMenuItem(
-            value: 'multi_select',
-            child: Row(
-              children: [
-                Icon(
-                  Icons.checklist_rounded,
+            // Explicit Grid / List View Toggle
+            Tooltip(
+              message: _isGridView ? 'Switch to List' : 'Switch to Grid',
+              child: IconButton(
+                icon: Icon(
+                  _isGridView
+                      ? Icons.view_list_rounded
+                      : Icons.grid_view_rounded,
                   size: 20,
                   color: isDark
                       ? AppColors.darkTextSecondary
                       : AppColors.textSecondary,
                 ),
-                const SizedBox(width: 8),
-                Text(
-                  _isMultiSelectMode
-                      ? 'Exit Multi-Select'
-                      : 'Select Multiple',
-                  style: const TextStyle(fontSize: 14),
-                ),
-              ],
+                padding: const EdgeInsets.all(8),
+                constraints:
+                    const BoxConstraints(minWidth: 36, minHeight: 36),
+                onPressed: () => setState(() => _isGridView = !_isGridView),
+              ),
             ),
-          ),
-          const PopupMenuDivider(),
-        ],
-        PopupMenuItem(
-          value: 'grid_list',
-          child: Row(
-            children: [
-              Icon(
-                _isGridView
-                    ? Icons.view_list_rounded
-                    : Icons.grid_view_rounded,
+
+            const SizedBox(width: 2),
+
+            // Info Button for Download Guide
+            IconButton(
+              icon: const Icon(
+                Icons.info_outline,
+                color: AppColors.primaryGreen,
                 size: 20,
-                color: isDark
-                    ? AppColors.darkTextSecondary
-                    : AppColors.textSecondary,
               ),
-              const SizedBox(width: 8),
-              Text(
-                _isGridView ? 'Switch to List' : 'Switch to Grid',
-                style: const TextStyle(fontSize: 14),
-              ),
-            ],
-          ),
-        ),
-        if (isMobile) ...[
-          const PopupMenuDivider(),
-          const PopupMenuItem(
-            value: 'download_guide',
-            child: Row(
-              children: [
-                Icon(
-                  Icons.info_outline,
-                  size: 20,
-                  color: AppColors.primaryGreen,
-                ),
-                SizedBox(width: 8),
-                Text('Download Guide', style: TextStyle(fontSize: 14)),
-              ],
+              padding: const EdgeInsets.all(8),
+              constraints:
+                  const BoxConstraints(minWidth: 36, minHeight: 36),
+              tooltip: 'Download Guide',
+              onPressed: () {
+                showAdaptiveSideSheet<void>(
+                  context: context,
+                  fallbackAsDialog: true,
+                  width: 420,
+                  builder: (_) => const DownloadGuideDialog(),
+                );
+              },
             ),
-          ),
-        ],
-      ],
+          ],
+        ),
+      ),
     );
   }
 
@@ -1155,7 +1149,9 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
         borderRadius: BorderRadius.circular(12),
         border: isMobile
             ? Border.all(
-                color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+                color: isDark
+                    ? Colors.white.withValues(alpha: 0.08)
+                    : Colors.grey.shade200,
               )
             : null,
         boxShadow: isMobile
@@ -1173,6 +1169,33 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
         child: child,
       ),
     );
+  }
+
+  ({String title, String subtitle}) _formatFolderDisplay(FolderModel folder) {
+    final itemCount = folder.documentCount ?? 0;
+    final itemsLabel = '$itemCount ${itemCount == 1 ? 'item' : 'items'}';
+
+    final parts = folder.name.split('_');
+    if (parts.length == 3 && RegExp(r'^\d{12}$').hasMatch(parts[2])) {
+      return (
+        title: '${parts[0]}, ${parts[1]}',
+        subtitle: '${parts[2]} • $itemsLabel',
+      );
+    }
+
+    final last = folder.studentLastName?.trim();
+    final first = folder.studentFirstName?.trim();
+    final lrn = folder.studentLrn?.trim();
+    if (last != null && last.isNotEmpty && first != null && first.isNotEmpty) {
+      return (
+        title: '$last, $first',
+        subtitle: (lrn != null && lrn.isNotEmpty)
+            ? '$lrn • $itemsLabel'
+            : itemsLabel,
+      );
+    }
+
+    return (title: folder.name, subtitle: itemsLabel);
   }
 
   // ════════════════════════════════════════════════════════════════
@@ -1196,6 +1219,8 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
     }
 
     return foldersAsync.when(
+      skipLoadingOnRefresh: true,
+      skipLoadingOnReload: true,
       loading: () => _isGridView
           ? _buildCardContainer(
               child: const FolderSkeletonLoader(count: 8),
@@ -1251,151 +1276,202 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
             : startIndex + _foldersPerPage;
         final paginatedFolders = folders.sublist(startIndex, endIndex);
 
-        Widget containerList = Container(
-          margin: EdgeInsets.only(
-            left: isMobile ? 12 : 16,
-            right: isMobile ? 12 : 16,
-            top: isMobile ? 12 : 16,
-            bottom: isMobile ? 6 : 16,
-          ),
-          decoration: BoxDecoration(
-            color: isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite,
-            borderRadius: BorderRadius.circular(12),
-            border: isMobile
-                ? Border.all(
-                    color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
-                  )
-                : null,
-            boxShadow: isMobile
-                ? null
-                : [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.04),
-                      blurRadius: 10,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: RefreshIndicator(
-              onRefresh: () async {
-                ref.invalidate(archiveStudentFoldersProvider);
-                ref.invalidate(archiveDocumentPageProvider);
-              },
-              child: ListView.separated(
-                padding: EdgeInsets.zero,
-                itemCount: paginatedFolders.length,
-                separatorBuilder: (_, _) =>
-                    Divider(height: 1, color: isDark ? AppColors.darkBorder : Colors.grey.shade100),
-                itemBuilder: (ctx, i) {
-                  final folder = paginatedFolders[i];
-                  final studentName =
-                      '${folder.studentLastName ?? ''}, ${folder.studentFirstName ?? ''}';
+        if (!_isGridView) {
+          final borderColor = isDark
+              ? Colors.white.withValues(alpha: 0.08)
+              : Colors.grey.shade200;
+          final dividerColor = isDark
+              ? Colors.white.withValues(alpha: 0.08)
+              : Colors.grey.shade100;
 
-                  return RepaintBoundary(
-                    child: GestureDetector(
-                      onSecondaryTapDown: (details) => _showFolderContextMenu(
-                        details.globalPosition,
-                        folder,
-                      ),
-                      onLongPressStart: (details) => _showFolderContextMenu(
-                        details.globalPosition,
-                        folder,
-                      ),
-                      child: InkWell(
-                        onTap: () {
-                          if (folder.studentId != null) {
-                            setState(() {
-                              _openedFolderStudentId = folder.studentId;
-                              _openedFolderName = studentName;
-                            });
-                            ref
-                                .read(archiveDocumentQueryProvider.notifier)
-                                .setStudentId(folder.studentId);
-                          }
-                        },
-                        child: Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: isMobile ? 12 : 16,
-                            vertical: isMobile ? 10 : 12,
-                          ),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 40,
-                                height: 40,
-                                decoration: BoxDecoration(
-                                  color: Colors.deepOrange.withValues(
-                                    alpha: isDark ? 0.16 : 0.10,
-                                  ),
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: const Center(
-                                  child: Icon(
-                                    Icons.folder_special_rounded,
-                                    size: 22,
-                                    color: Colors.deepOrange,
-                                  ),
-                                ),
+          return Column(
+            children: [
+              Expanded(
+                child: RefreshIndicator(
+                  onRefresh: () async {
+                    ref.invalidate(archiveStudentFoldersProvider);
+                    ref.invalidate(archiveDocumentPageProvider);
+                  },
+                  child: ListView.builder(
+                    padding: EdgeInsets.only(
+                      left: isMobile ? 12 : 16,
+                      right: isMobile ? 12 : 16,
+                      top: isMobile ? 8 : 16,
+                      bottom: 16,
+                    ),
+                    itemCount: paginatedFolders.length,
+                    itemBuilder: (ctx, i) {
+                      final folder = paginatedFolders[i];
+                      final display = _formatFolderDisplay(folder);
+                      final isFirst = i == 0;
+                      final isLast = i == paginatedFolders.length - 1;
+                      final itemRadius = BorderRadius.vertical(
+                        top: isFirst ? const Radius.circular(12) : Radius.zero,
+                        bottom: isLast
+                            ? const Radius.circular(12)
+                            : Radius.zero,
+                      );
+                      final iconColor = _archiveStatusIconColor(
+                        folder.studentStatus,
+                        isDark,
+                      );
+
+                      return RepaintBoundary(
+                        child: ClipRRect(
+                          borderRadius: itemRadius,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: isDark
+                                  ? AppColors.darkSurfaceCard
+                                  : AppColors.surfaceWhite,
+                              border: Border(
+                                left: BorderSide(color: borderColor),
+                                right: BorderSide(color: borderColor),
+                                top: isFirst
+                                    ? BorderSide(color: borderColor)
+                                    : BorderSide.none,
+                                bottom: isLast
+                                    ? BorderSide(color: borderColor)
+                                    : BorderSide.none,
                               ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      studentName,
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 13,
-                                        color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                GestureDetector(
+                                  onSecondaryTapDown: (details) =>
+                                      _showFolderContextMenu(
+                                        details.globalPosition,
+                                        folder,
                                       ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    const SizedBox(height: 3),
-                                    Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text(
-                                          '${folder.documentCount ?? 0} ${folder.documentCount == 1 ? "item" : "items"}',
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
+                                  onLongPressStart: (details) =>
+                                      _showFolderContextMenu(
+                                        details.globalPosition,
+                                        folder,
+                                      ),
+                                  child: InkWell(
+                                    onTap: () {
+                                      if (folder.studentId != null) {
+                                        setState(() {
+                                          _openedFolderStudentId =
+                                              folder.studentId;
+                                          _openedFolderName = display.title;
+                                        });
+                                        ref
+                                            .read(
+                                              archiveDocumentQueryProvider
+                                                  .notifier,
+                                            )
+                                            .setStudentId(folder.studentId);
+                                      }
+                                    },
+                                    child: Padding(
+                                      padding: EdgeInsets.symmetric(
+                                        horizontal: isMobile ? 12 : 16,
+                                        vertical: isMobile ? 10 : 12,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Container(
+                                            width: 40,
+                                            height: 40,
+                                            decoration: BoxDecoration(
+                                              color: iconColor.withValues(
+                                                alpha: isDark ? 0.16 : 0.10,
+                                              ),
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
+                                            ),
+                                            child: Center(
+                                              child: Icon(
+                                                Icons.folder_rounded,
+                                                size: 22,
+                                                color: iconColor,
+                                              ),
+                                            ),
                                           ),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        _buildStudentStatusChip(
-                                          folder.studentStatus ?? 'Archived',
-                                        ),
-                                      ],
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Text(
+                                                  display.title,
+                                                  style: TextStyle(
+                                                    fontWeight: FontWeight.bold,
+                                                    fontSize: 13,
+                                                    color: isDark
+                                                        ? AppColors
+                                                              .darkTextPrimary
+                                                        : AppColors.textPrimary,
+                                                  ),
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  display.subtitle,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 11,
+                                                    color: isDark
+                                                        ? AppColors
+                                                              .darkTextSecondary
+                                                        : AppColors
+                                                              .textSecondary,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 4),
+                                                _buildStudentStatusChip(
+                                                  folder.studentStatus ??
+                                                      'Archived',
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          if (_isAdmin)
+                                            _buildFolderActionMenu(
+                                              folder.studentId!,
+                                              display.title,
+                                            )
+                                          else
+                                            Icon(
+                                              Icons.chevron_right,
+                                              size: 18,
+                                              color: isDark
+                                                  ? AppColors.darkTextMuted
+                                                  : AppColors.textMuted,
+                                            ),
+                                        ],
+                                      ),
                                     ),
-                                  ],
+                                  ),
                                 ),
-                              ),
-                              if (_isAdmin)
-                                _buildFolderActionMenu(
-                                  folder.studentId!,
-                                  studentName,
-                                ),
-                              Icon(
-                                Icons.chevron_right,
-                                size: 18,
-                                color: isDark ? AppColors.darkTextMuted : AppColors.textMuted,
-                              ),
-                            ],
+                                if (!isLast)
+                                  Divider(
+                                    height: 1,
+                                    thickness: 1,
+                                    color: dividerColor,
+                                  ),
+                              ],
+                            ),
                           ),
                         ),
-                      ),
-                    ),
-                  );
-                },
+                      );
+                    },
+                  ),
+                ),
               ),
-            ),
-          ),
-        );
+              if (totalPages > 1 && !_searchFocusNode.hasFocus)
+                _buildFoldersPagination(totalPages, _foldersPage),
+            ],
+          );
+        }
 
         // Grid view
         Widget gridView = LayoutBuilder(
@@ -1414,13 +1490,12 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
                 crossAxisCount: cols,
                 crossAxisSpacing: isMobile ? 10 : 14,
                 mainAxisSpacing: isMobile ? 10 : 14,
-                childAspectRatio: isMobile ? 0.85 : 0.95,
+                mainAxisExtent: isMobile ? 176 : 192,
               ),
               itemCount: paginatedFolders.length,
               itemBuilder: (ctx, i) {
                 final folder = paginatedFolders[i];
-                final studentName =
-                    '${folder.studentLastName ?? ''}, ${folder.studentFirstName ?? ''}';
+                final display = _formatFolderDisplay(folder);
                 return RepaintBoundary(
                   child: GestureDetector(
                     onSecondaryTapDown: (details) => _showFolderContextMenu(
@@ -1436,7 +1511,7 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
                         if (folder.studentId != null) {
                           setState(() {
                             _openedFolderStudentId = folder.studentId;
-                            _openedFolderName = studentName;
+                            _openedFolderName = display.title;
                           });
                           ref
                               .read(archiveDocumentQueryProvider.notifier)
@@ -1444,75 +1519,53 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
                         }
                       },
                       borderRadius: BorderRadius.circular(12),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: isDark ? AppColors.darkBorder : Colors.grey.shade200),
-                          boxShadow: isMobile
-                              ? null
-                              : [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.03),
-                                    blurRadius: 6,
-                                    offset: const Offset(0, 2),
-                                  ),
-                                ],
-                        ),
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-                        child: Center(
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                StyledFolderIcon(
-                                  jhsCompleted: folder.jhsCompleted,
-                                  jhsTotal: folder.jhsTotal,
-                                  shsCompleted: folder.shsCompleted,
-                                  shsTotal: folder.shsTotal,
-                                  isMobile: isMobile,
-                                  isArchived: true,
-                                ),
-                                SizedBox(height: isMobile ? 8 : 10),
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                                  child: Text(
-                                    studentName,
-                                    textAlign: TextAlign.center,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: isMobile ? 12 : 13,
-                                      height: 1.2,
-                                      color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    _buildStudentStatusChip(
-                                      folder.studentStatus ?? 'Archived',
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Text(
-                                      '(${folder.documentCount ?? 0})',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w600,
-                                        color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            StyledFolderIcon(
+                              jhsCompleted: 0,
+                              jhsTotal: 0,
+                              shsCompleted: 0,
+                              shsTotal: 0,
+                              isMobile: isMobile,
+                              isArchived: true,
                             ),
-                          ),
+                            SizedBox(height: isMobile ? 8 : 10),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 4),
+                              child: Text(
+                                display.title,
+                                textAlign: TextAlign.center,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: isMobile ? 12 : 13,
+                                  height: 1.2,
+                                  color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              display.subtitle,
+                              textAlign: TextAlign.center,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w500,
+                                color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
+                              ),
+                            ),
+                            const SizedBox(height: 5),
+                            _buildStudentStatusChip(
+                              folder.studentStatus ?? 'Archived',
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -1526,13 +1579,11 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
         return Column(
           children: [
             Expanded(
-              child: !_isGridView
-                  ? containerList
-                  : _buildCardContainer(
-                      child: gridView,
-                      isMobile: isMobile,
-                      isDark: isDark,
-                    ),
+              child: _buildCardContainer(
+                child: gridView,
+                isMobile: isMobile,
+                isDark: isDark,
+              ),
             ),
             if (totalPages > 1 && !_searchFocusNode.hasFocus)
               _buildFoldersPagination(totalPages, _foldersPage),
@@ -1573,7 +1624,7 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
           value: 'open',
           child: Row(
             children: [
-              Icon(Icons.folder_open, size: 18, color: Colors.deepOrange),
+              Icon(Icons.folder_open, size: 18, color: AppColors.primaryGreen),
               SizedBox(width: 12),
               Text('Open Folder', style: TextStyle(fontSize: 14)),
             ],
@@ -1671,17 +1722,27 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
     bool isFolderMode = false,
   }) {
     final DocumentPage? pageData = docState.valueOrNull;
+    final bool isLoading = docState.isLoading;
+    final bool hasError = docState.hasError && !isLoading;
+
+    if (!isLoading && pageData != null) {
+      _lastLoadedArchiveStudentId = query.studentId;
+    }
+
     if (pageData != null && pageData.totalPages > 0) {
       _lastDocTotalPages = pageData.totalPages;
     }
 
-    final bool isLoading = docState.isLoading;
-    final bool hasError = docState.hasError && !isLoading;
-
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bool showSkeleton = isLoading &&
+        (pageData == null ||
+            (isFolderMode && _lastLoadedArchiveStudentId != query.studentId) ||
+            (!isFolderMode &&
+                _lastLoadedArchiveStudentId != null &&
+                query.studentId == null));
 
     Widget content;
-    if (isLoading) {
+    if (showSkeleton) {
       // Use list skeleton loader when in list mode, grid skeleton loader in grid mode
       content = _isGridView
           ? _buildCardContainer(
@@ -1705,7 +1766,12 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
             )
           : const DocumentListSkeletonLoader(count: 8, isFolder: false);
     } else {
-      final List<DocumentModel> documents = pageData.documents;
+      final List<DocumentModel> documents =
+          (isFolderMode && _openedFolderStudentId != null)
+              ? pageData.documents
+                  .where((d) => d.studentId == _openedFolderStudentId)
+                  .toList()
+              : pageData.documents;
       if (documents.isEmpty) {
         content = _buildCardContainer(
           child: _buildEmptyState(
@@ -1719,11 +1785,19 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
       } else {
         content = _isGridView
             ? _buildCardContainer(
-                child: _buildArchiveGridView(documents, isMobile),
+                child: _buildArchiveGridView(
+                  documents,
+                  isMobile,
+                  isFolderMode: isFolderMode,
+                ),
                 isMobile: isMobile,
                 isDark: isDark,
               )
-            : _buildArchiveListView(documents, isMobile);
+            : _buildArchiveListView(
+                documents,
+                isMobile,
+                isFolderMode: isFolderMode,
+              );
       }
     }
 
@@ -1747,101 +1821,127 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
   // ════════════════════════════════════════════════════════════════
   Widget _buildArchiveListView(
     List<DocumentModel> documents,
-    bool isMobile,
-  ) {
+    bool isMobile, {
+    bool isFolderMode = false,
+  }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
-      margin: EdgeInsets.only(
-        left: isMobile ? 12 : 16,
-        right: isMobile ? 12 : 16,
-        top: isMobile ? 12 : 16,
-        bottom: isMobile ? 6 : 16,
-      ),
-      decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite,
-        borderRadius: BorderRadius.circular(12),
-        border: isMobile
-            ? Border.all(
-                color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
-              )
-            : null,
-        boxShadow: isMobile
-            ? null
-            : [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.04),
-                  blurRadius: 10,
-                  offset: const Offset(0, 2),
-                ),
-              ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(12),
-        child: RefreshIndicator(
-          onRefresh: () async {
-            ref.invalidate(archiveDocumentPageProvider);
-          },
-          child: ListView.separated(
-            padding: EdgeInsets.zero,
-            itemCount: documents.length,
-            separatorBuilder: (_, _) =>
-                Divider(height: 1, color: isDark ? AppColors.darkBorder : Colors.grey.shade100),
-            itemBuilder: (ctx, i) {
-              final doc = documents[i];
-              return FileFolderCard(
-                document: doc,
-                isGrid: false,
-                userRole: widget.userRole,
-                isArchiveScreen: true,
-                isMultiSelectMode: _isMultiSelectMode,
-                isSelected: _selectedDocumentIds.contains(doc.id),
-                onIconTap: () {
-                  setState(() {
-                    if (!_isMultiSelectMode) {
-                      _isMultiSelectMode = true;
-                      _selectedDocumentIds.add(doc.id);
-                    } else {
-                      if (_selectedDocumentIds.contains(doc.id)) {
-                        _selectedDocumentIds.remove(doc.id);
-                      } else {
-                        _selectedDocumentIds.add(doc.id);
-                      }
-                    }
-                  });
-                },
-                onSelectedChanged: (val) {
-                  setState(() {
-                    if (val == true) {
-                      _selectedDocumentIds.add(doc.id);
-                    } else {
-                      _selectedDocumentIds.remove(doc.id);
-                    }
-                  });
-                },
-                onTap: () {
-                  if (_isMultiSelectMode) {
-                    setState(() {
-                      if (_selectedDocumentIds.contains(doc.id)) {
-                        _selectedDocumentIds.remove(doc.id);
-                      } else {
-                        _selectedDocumentIds.add(doc.id);
-                      }
-                    });
-                  } else {
-                    _handlePreview(doc);
-                  }
-                },
-                onActionSelected: (a) => _handleDocumentAction(a, doc),
-                onViewProfile: (sid) => showStudentProfileModal(
-                  context,
-                  studentId: sid,
-                  userRole: widget.userRole,
-                  hideEnrollmentActions: true,
-                ),
-              );
-            },
-          ),
+    final borderColor = isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : Colors.grey.shade200;
+    final dividerColor = isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : Colors.grey.shade100;
+
+    return RefreshIndicator(
+      onRefresh: () async {
+        ref.invalidate(archiveDocumentPageProvider);
+      },
+      child: ListView.builder(
+        padding: EdgeInsets.only(
+          left: isMobile ? 12 : 16,
+          right: isMobile ? 12 : 16,
+          top: isMobile ? 8 : 16,
+          bottom: 16,
         ),
+        itemCount: documents.length,
+        itemBuilder: (ctx, i) {
+          final doc = documents[i];
+          final isFirst = i == 0;
+          final isLast = i == documents.length - 1;
+          final itemRadius = BorderRadius.vertical(
+            top: isFirst ? const Radius.circular(12) : Radius.zero,
+            bottom: isLast ? const Radius.circular(12) : Radius.zero,
+          );
+
+          return RepaintBoundary(
+            child: ClipRRect(
+              borderRadius: itemRadius,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? AppColors.darkSurfaceCard
+                      : AppColors.surfaceWhite,
+                  border: Border(
+                    left: BorderSide(color: borderColor),
+                    right: BorderSide(color: borderColor),
+                    top: isFirst
+                        ? BorderSide(color: borderColor)
+                        : BorderSide.none,
+                    bottom: isLast
+                        ? BorderSide(color: borderColor)
+                        : BorderSide.none,
+                  ),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    FileFolderCard(
+                      document: doc,
+                      isGrid: false,
+                      userRole: widget.userRole,
+                      isArchiveScreen: true,
+                      showStudentName: !isFolderMode,
+                      isMultiSelectMode: _isMultiSelectMode,
+                      isSelected: _selectedDocumentIds.contains(doc.id),
+                      onIconTap: () {
+                        setState(() {
+                          if (!_isMultiSelectMode) {
+                            _isMultiSelectMode = true;
+                            _selectedDocumentIds.add(doc.id);
+                          } else {
+                            if (_selectedDocumentIds.contains(doc.id)) {
+                              _selectedDocumentIds.remove(doc.id);
+                            } else {
+                              _selectedDocumentIds.add(doc.id);
+                            }
+                          }
+                        });
+                      },
+                      onSelectedChanged: (val) {
+                        setState(() {
+                          if (val == true) {
+                            _selectedDocumentIds.add(doc.id);
+                          } else {
+                            _selectedDocumentIds.remove(doc.id);
+                          }
+                        });
+                      },
+                      onTap: () {
+                        if (_isMultiSelectMode) {
+                          setState(() {
+                            if (_selectedDocumentIds.contains(doc.id)) {
+                              _selectedDocumentIds.remove(doc.id);
+                            } else {
+                              _selectedDocumentIds.add(doc.id);
+                            }
+                          });
+                        } else {
+                          _handlePreview(doc);
+                        }
+                      },
+                      onActionSelected: (a) => _handleDocumentAction(a, doc),
+                      onOpenFolder: (!isFolderMode && doc.studentId != null)
+                          ? () => _navigateToStudentFolderFromDoc(doc)
+                          : null,
+                      onViewProfile: (sid) => showStudentProfileModal(
+                        context,
+                        studentId: sid,
+                        userRole: widget.userRole,
+                        hideEnrollmentActions: true,
+                      ),
+                    ),
+                    if (!isLast)
+                      Divider(
+                        height: 1,
+                        thickness: 1,
+                        color: dividerColor,
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -1851,8 +1951,9 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
   // ════════════════════════════════════════════════════════════════
   Widget _buildArchiveGridView(
     List<DocumentModel> documents,
-    bool isMobile,
-  ) {
+    bool isMobile, {
+    bool isFolderMode = false,
+  }) {
     return LayoutBuilder(
       builder: (ctx, c) {
         final isMobileGrid = isMobile;
@@ -1923,6 +2024,9 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
                 }
               },
               onActionSelected: (a) => _handleDocumentAction(a, documents[i]),
+              onOpenFolder: (!isFolderMode && documents[i].studentId != null)
+                  ? () => _navigateToStudentFolderFromDoc(documents[i])
+                  : null,
               onViewProfile: (sid) => showStudentProfileModal(
                 context,
                 studentId: sid,
@@ -1987,6 +2091,14 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
         ref.invalidate(archiveStudentFoldersProvider);
       },
     );
+  }
+
+  Color _archiveStatusIconColor(String? status, bool isDark) {
+    return switch (status) {
+      'Transferred' => isDark ? Colors.amber.shade300 : Colors.amber.shade700,
+      'Graduated' => isDark ? const Color(0xFF34D399) : AppColors.primaryGreen,
+      _ => isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+    };
   }
 
   Widget _buildStudentStatusChip(String status) {

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
-import '../../../../core/utils/date_utils.dart' as pht;
+import '../../../../core/utils/activity_formatter.dart';
 import '../../../providers/dashboard_provider.dart';
 import '../../../providers/auth_provider.dart';
 import '../../documents/widgets/student_profile_modal.dart';
@@ -172,9 +172,12 @@ class RecentActivityFeed extends ConsumerWidget {
     required String userRole,
     required bool isDark,
   }) {
-    final meta = _getActivityMeta(activity);
-    final relativeTime = pht.formatRelative(activity.createdAt);
-    final isStudentTarget = activity.entityType.toLowerCase() == 'student' && activity.entityId != null;
+    final formatted = ActivityFormatter.format(activity);
+    final onSurface = Theme.of(context).colorScheme.onSurface;
+    final isStudentTarget =
+        activity.entityType.toLowerCase() == 'student' &&
+        activity.entityId != null &&
+        !formatted.isBulk;
 
     return Material(
       color: Colors.transparent,
@@ -190,85 +193,151 @@ class RecentActivityFeed extends ConsumerWidget {
           } else {
             ViewActivityModal.show(
               context: context,
-              title: activity.action.toUpperCase(),
-              description: activity.description,
-              date: activity.createdAt,
-              icon: meta.icon,
-              actionColor: meta.color,
+              title: formatted.title,
+              description: formatted.details,
+              date: formatted.timestamp12H,
+              performedBy: formatted.actor,
+              action: activity.action,
+              actionColor: formatted.color,
+              icon: formatted.icon,
+              entityType: activity.entityType,
+              entityId: activity.entityId?.toString(),
+              rawLog: activity.description,
             );
           }
         },
         borderRadius: BorderRadius.circular(10),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Event icon
+              // Action icon badge
               Container(
-                width: 34,
-                height: 34,
+                width: 36,
+                height: 36,
                 decoration: BoxDecoration(
-                  color: meta.color.withValues(alpha: isDark ? 0.20 : 0.10),
-                  borderRadius: BorderRadius.circular(8),
+                  color: formatted.color.withValues(
+                    alpha: isDark ? 0.18 : 0.12,
+                  ),
+                  borderRadius: BorderRadius.circular(9),
                 ),
-                child: Icon(meta.icon, size: 17, color: meta.color),
+                child: Icon(formatted.icon, size: 18, color: formatted.color),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 11),
 
-              // Title and human-readable narrative
+              // Title, details, and footer
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
+                    // Line 1: Short bold title + compact entity/bulk pills
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Expanded(
+                        Text(
+                          formatted.title,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: isDark ? Colors.white : AppColors.textPrimary,
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 1.5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isDark
+                                ? Colors.white.withValues(alpha: 0.08)
+                                : Colors.grey.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(5),
+                          ),
                           child: Text(
-                            meta.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                            formatted.entityLabel,
                             style: TextStyle(
-                              fontSize: 13,
+                              fontSize: 10,
                               fontWeight: FontWeight.w600,
-                              color: isDark ? Colors.white : AppColors.textPrimary,
+                              color: onSurface.withValues(alpha: 0.72),
                             ),
                           ),
                         ),
-                        const SizedBox(width: 6),
-                        Text(
-                          relativeTime,
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: isDark ? AppColors.darkTextMuted : AppColors.textMuted,
+                        if (formatted.isBulk)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 1.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: formatted.color.withValues(
+                                alpha: isDark ? 0.2 : 0.12,
+                              ),
+                              borderRadius: BorderRadius.circular(5),
+                            ),
+                            child: Text(
+                              'Bulk',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: formatted.color,
+                              ),
+                            ),
                           ),
-                        ),
                       ],
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 4),
+                    // Line 2+: Detailed description (up to 3 lines; full view on tap)
+                    Text(
+                      formatted.details,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        height: 1.38,
+                        color: isDark
+                            ? AppColors.darkTextSecondary
+                            : AppColors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    // Footer line: Actor + 12H formatted timestamp
                     Row(
                       children: [
+                        Icon(
+                          Icons.person_outline_rounded,
+                          size: 12.5,
+                          color: isDark
+                              ? AppColors.darkTextMuted
+                              : AppColors.textMuted,
+                        ),
+                        const SizedBox(width: 4),
                         Expanded(
                           child: Text(
-                            meta.subtitle,
+                            'Action by: ${formatted.actor}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 11.5,
-                              color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500,
+                              color: isDark
+                                  ? AppColors.darkTextMuted
+                                  : AppColors.textMuted,
                             ),
                           ),
                         ),
-                        if (activity.performedBy != null || activity.username != null) ...[
-                          const SizedBox(width: 4),
-                          Text(
-                            '• by ${activity.performedBy ?? activity.username}',
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              fontStyle: FontStyle.italic,
-                              color: isDark ? Colors.white38 : Colors.grey.shade600,
-                            ),
+                        const SizedBox(width: 8),
+                        Text(
+                          formatted.timestamp12H,
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            color: isDark
+                                ? AppColors.darkTextMuted
+                                : AppColors.textMuted,
                           ),
-                        ],
+                        ),
                       ],
                     ),
                   ],
@@ -276,10 +345,13 @@ class RecentActivityFeed extends ConsumerWidget {
               ),
 
               const SizedBox(width: 6),
-              Icon(
-                Icons.chevron_right,
-                size: 16,
-                color: isDark ? Colors.white30 : Colors.grey.shade400,
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Icon(
+                  Icons.chevron_right,
+                  size: 16,
+                  color: isDark ? Colors.white30 : Colors.grey.shade400,
+                ),
               ),
             ],
           ),
@@ -287,60 +359,4 @@ class RecentActivityFeed extends ConsumerWidget {
       ),
     );
   }
-
-  _ActivityMeta _getActivityMeta(RecentActivity activity) {
-    final act = activity.action.toUpperCase();
-    final type = activity.entityType.toLowerCase();
-    final desc = activity.description;
-
-    // Determine icon and color
-    IconData icon = Icons.info_outline;
-    Color color = AppColors.primaryGreen;
-
-    if (act.contains('UPLOAD') || desc.toLowerCase().contains('upload')) {
-      icon = Icons.cloud_upload_outlined;
-      color = AppColors.primaryGreen;
-    } else if (act.contains('VERIF') || desc.toLowerCase().contains('verif')) {
-      icon = Icons.verified_outlined;
-      color = const Color(0xFF1565C0);
-    } else if (act.contains('DELETE') || desc.toLowerCase().contains('delet')) {
-      icon = Icons.delete_outline_rounded;
-      color = AppColors.error;
-    } else if (act.contains('CREATE') || act.contains('ENROLL')) {
-      icon = Icons.add_circle_outline_rounded;
-      color = Colors.teal;
-    } else if (act.contains('UPDATE') || act.contains('EDIT')) {
-      icon = Icons.edit_note_rounded;
-      color = Colors.orange.shade800;
-    } else if (type == 'student') {
-      icon = Icons.person_outline_rounded;
-      color = Colors.indigo;
-    }
-
-    // Determine clean title and subtitle
-    String title = desc;
-    String subtitle = '$act • ${type.toUpperCase()}';
-
-    // Parse natural phrasing from description
-    if (desc.isNotEmpty) {
-      title = desc;
-      subtitle = '$act on $type';
-    }
-
-    return _ActivityMeta(icon: icon, color: color, title: title, subtitle: subtitle);
-  }
-}
-
-class _ActivityMeta {
-  final IconData icon;
-  final Color color;
-  final String title;
-  final String subtitle;
-
-  _ActivityMeta({
-    required this.icon,
-    required this.color,
-    required this.title,
-    required this.subtitle,
-  });
 }

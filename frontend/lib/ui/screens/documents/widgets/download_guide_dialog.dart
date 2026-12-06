@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_sizes.dart';
+import '../../../shared/widgets/adaptive_side_sheet.dart';
 
 class DownloadGuideDialog extends StatelessWidget {
   const DownloadGuideDialog({super.key});
@@ -11,20 +12,14 @@ class DownloadGuideDialog extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isWindows = Platform.isWindows;
     final isAndroid = Platform.isAndroid;
+    final isSideSheet = isInsideAdaptiveSideSheet(context);
 
-    return Dialog(
-      backgroundColor: isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppSizes.radiusLarge),
-      ),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 450),
-        child: Padding(
-          padding: const EdgeInsets.all(AppSizes.p24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+    final content = SingleChildScrollView(
+      padding: const EdgeInsets.all(AppSizes.p24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
               Row(
                 children: [
                   Container(
@@ -148,7 +143,19 @@ class DownloadGuideDialog extends StatelessWidget {
               ),
             ],
           ),
-        ),
+        );
+
+    if (isSideSheet) return content;
+
+    return Dialog(
+      backgroundColor:
+          isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppSizes.radiusLarge),
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 450),
+        child: content,
       ),
     );
   }

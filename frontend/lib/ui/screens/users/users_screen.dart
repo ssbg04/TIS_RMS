@@ -6,12 +6,13 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_sizes.dart';
 import '../../../core/utils/validators.dart';
 import '../../../domain/entities/system_user.dart';
-import '../../shared/inputs/custom_text_field.dart';
+import '../../shared/inputs/app_text_field.dart';
 import '../../shared/inputs/app_search_bar.dart';
 import '../../shared/widgets/app_skeleton_loader.dart';
 import '../../shared/buttons/primary_button.dart';
 import '../../shared/widgets/app_pagination.dart';
 import '../../shared/widgets/app_error_state.dart';
+import '../../shared/widgets/user_avatar.dart';
 import '../../providers/users_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/navigation_provider.dart';
@@ -21,10 +22,12 @@ import '../../shared/dialogs/error_dialog.dart';
 import '../../shared/dialogs/success_dialog.dart';
 import '../../shared/dialogs/confirm_dialog.dart';
 import '../../shared/modals/custom_modal.dart';
+import '../../shared/widgets/adaptive_side_sheet.dart';
 import '../../../core/services/sound_service.dart';
 import '../../../core/services/haptic_service.dart';
 import 'package:data_table_2/data_table_2.dart';
 import '../settings/teacher_management_screen.dart';
+import 'widgets/user_profile_sheet.dart';
 
 class UsersScreen extends ConsumerStatefulWidget {
   const UsersScreen({super.key});
@@ -314,24 +317,28 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
     return RepaintBoundary(
       child: Container(
         height: 52,
-        padding: EdgeInsets.symmetric(horizontal: isMobile ? 8 : 12),
-        decoration: BoxDecoration(
-          color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: isDark ? AppColors.darkBorder : AppColors.borderLight,
-            width: 1.0,
-          ),
-          boxShadow: isMobileOrAndroid
-              ? null
-              : [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.05),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-        ),
+        padding: EdgeInsets.symmetric(horizontal: isMobile ? 0 : 12),
+        decoration: isMobile
+            ? null
+            : BoxDecoration(
+                color: isDark ? AppColors.darkSurfaceCard : Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.08)
+                      : AppColors.borderLight,
+                  width: 1.0,
+                ),
+                boxShadow: isMobileOrAndroid
+                    ? null
+                    : [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.05),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+              ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
@@ -471,7 +478,9 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
         color: isDark ? AppColors.darkSurface2 : const Color(0xFFF1F3F5),
         borderRadius: BorderRadius.circular(9),
         border: Border.all(
-          color: isDark ? AppColors.darkBorder : const Color(0xFFE9ECEF),
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.08)
+              : const Color(0xFFE9ECEF),
           width: 1,
         ),
       ),
@@ -622,26 +631,7 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
     final userSearch = ref.watch(userSearchQueryProvider);
     final isAndroid = defaultTargetPlatform == TargetPlatform.android;
 
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, result) {
-        if (didPop) return;
-        if (ref.read(activeTabProvider) != 'Users') return;
-        if (_searchFocusNode.hasFocus) {
-          _searchFocusNode.unfocus();
-          return;
-        }
-        final primaryFocus = FocusManager.instance.primaryFocus;
-        if (primaryFocus != null && primaryFocus.hasFocus) {
-          final isEditable = primaryFocus.context?.widget is EditableText ||
-              primaryFocus.context?.findAncestorWidgetOfExactType<EditableText>() != null;
-          if (isEditable) {
-            primaryFocus.unfocus();
-            return;
-          }
-        }
-        ref.read(activeTabProvider.notifier).setTab('Dashboard');
-      },
+    return KeyedSubtree(
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
         onTap: () {
@@ -871,10 +861,7 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
             ),
             DataColumn2(
               fixedWidth: 80,
-              label: Align(
-                alignment: Alignment.centerRight,
-                child: Text('Action'),
-              ),
+              label: SizedBox.shrink(),
             ),
           ],
           rows: users
@@ -885,19 +872,14 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
                     DataCell(
                       Row(
                         children: [
-                          CircleAvatar(
+                          UserAvatar(
+                            avatarUrl: user.avatarUrl,
+                            initials: user.initials,
                             radius: 18,
                             backgroundColor: _roleColor(
                               user.role,
                             ).withValues(alpha: 0.15),
-                            child: Text(
-                              user.initials,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                                color: _roleColor(user.role),
-                              ),
-                            ),
+                            textColor: _roleColor(user.role),
                           ),
                           const SizedBox(width: 12),
                           Flexible(
@@ -958,7 +940,12 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
     final textPrimary = isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
     final textSecondary = isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
     final cardBg = isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite;
-    final borderCol = isDark ? AppColors.darkBorder : Colors.grey.shade100;
+    final borderColor = isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : Colors.grey.shade200;
+    final dividerColor = isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : Colors.grey.shade100;
 
     if (users.isEmpty) {
       return Center(
@@ -968,96 +955,119 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
         ),
       );
     }
-    return ListView.separated(
+    return ListView.builder(
       padding: EdgeInsets.zero,
       itemCount: users.length,
-      separatorBuilder: (_, _) => const SizedBox(height: AppSizes.p12),
       itemBuilder: (context, index) {
         final user = users[index];
-        return InkWell(
-          onTap: () => _showUserDetailModal(user),
-          borderRadius: BorderRadius.circular(AppSizes.radiusLarge),
-          child: Container(
-            padding: const EdgeInsets.all(AppSizes.p16),
-            decoration: BoxDecoration(
-              color: cardBg,
-              borderRadius: BorderRadius.circular(AppSizes.radiusLarge),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.05),
-                  blurRadius: 10,
-                  offset: const Offset(0, 2),
+        final isFirst = index == 0;
+        final isLast = index == users.length - 1;
+        final itemRadius = BorderRadius.vertical(
+          top: isFirst ? const Radius.circular(12) : Radius.zero,
+          bottom: isLast ? const Radius.circular(12) : Radius.zero,
+        );
+        final phone = user.phone?.trim() ?? '';
+        final email = user.email?.trim() ?? '';
+
+        return RepaintBoundary(
+          child: ClipRRect(
+            borderRadius: itemRadius,
+            child: Container(
+              decoration: BoxDecoration(
+                color: cardBg,
+                border: Border(
+                  left: BorderSide(color: borderColor),
+                  right: BorderSide(color: borderColor),
+                  top: isFirst
+                      ? BorderSide(color: borderColor)
+                      : BorderSide.none,
+                  bottom: isLast
+                      ? BorderSide(color: borderColor)
+                      : BorderSide.none,
                 ),
-              ],
-              border: Border.all(color: borderCol),
-            ),
-            child: Row(
-              children: [
-                CircleAvatar(
-                  radius: 24,
-                  backgroundColor: _roleColor(
-                    user.role,
-                  ).withValues(alpha: 0.15),
-                  child: Text(
-                    user.initials,
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
-                      color: _roleColor(user.role),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  InkWell(
+                    onTap: () => _showUserDetailModal(user),
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppSizes.p16),
+                      child: Row(
                         children: [
+                          UserAvatar(
+                            avatarUrl: user.avatarUrl,
+                            initials: user.initials,
+                            radius: 24,
+                            backgroundColor: _roleColor(
+                              user.role,
+                            ).withValues(alpha: 0.15),
+                            textColor: _roleColor(user.role),
+                          ),
+                          const SizedBox(width: 16),
                           Expanded(
-                            child: Text(
-                              user.fullName,
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 16,
-                                color: textPrimary,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        user.fullName,
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 16,
+                                          color: textPrimary,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    _buildRoleChip(user.role),
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  phone.isNotEmpty
+                                      ? '@${user.username} • $phone'
+                                      : '@${user.username}',
+                                  style: TextStyle(
+                                    color: textSecondary,
+                                    fontSize: 13,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                if (email.isNotEmpty) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    email,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: textSecondary,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
+                              ],
                             ),
                           ),
-                          _buildRoleChip(user.role),
+                          const SizedBox(width: 12),
+                          const Icon(Icons.chevron_right, color: Colors.grey),
                         ],
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '@${user.username}',
-                        style: TextStyle(
-                          color: textSecondary,
-                          fontSize: 13,
-                        ),
-                      ),
-                      if (user.email != null || user.phone != null) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          [
-                            if (user.email != null) user.email!,
-                            if (user.phone != null) user.phone!,
-                          ].join(' · '),
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: textSecondary,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
-                    ],
+                    ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                const Icon(Icons.chevron_right, color: Colors.grey),
-              ],
+                  if (!isLast)
+                    Divider(
+                      height: 1,
+                      thickness: 1,
+                      color: dividerColor,
+                    ),
+                ],
+              ),
             ),
           ),
         );
@@ -1121,13 +1131,14 @@ class AddEditUserModal {
     void Function(SystemUser)? onResetPassword,
     void Function(SystemUser)? onToggleStatus,
   }) {
+    HapticService.medium();
     if (user != null) {
-      return CustomModal.show<bool>(
+      return showAdaptiveSideSheet<bool>(
         context: context,
-        title: initialEditMode ? 'Edit User Profile' : 'User Profile Details',
-        icon: initialEditMode ? Icons.edit_outlined : Icons.person_outline,
-        maxWidth: 540,
-        content: _UserDetailAndEditModalContent(
+        fallbackAsDialog: true,
+        width: 480,
+        barrierColor: Colors.black.withValues(alpha: 0.45),
+        builder: (_) => UserProfileSheet(
           user: user,
           initialEditMode: initialEditMode,
           onResetPassword: onResetPassword,
@@ -1135,899 +1146,19 @@ class AddEditUserModal {
         ),
       );
     } else {
-      return CustomModal.show<bool>(
+      return showAdaptiveSideSheet<bool>(
         context: context,
-        title: 'Add New User',
-        icon: Icons.person_add_outlined,
-        maxWidth: 540,
-        content: const _AddUserModalContent(),
-      );
-    }
-  }
-}
-
-// ------------------------------------------------------------
-// USER DETAIL AND IN-PLACE EDIT MODAL CONTENT
-// ------------------------------------------------------------
-class _UserDetailAndEditModalContent extends ConsumerStatefulWidget {
-  final SystemUser user;
-  final bool initialEditMode;
-  final void Function(SystemUser)? onResetPassword;
-  final void Function(SystemUser)? onToggleStatus;
-
-  const _UserDetailAndEditModalContent({
-    required this.user,
-    this.initialEditMode = false,
-    this.onResetPassword,
-    this.onToggleStatus,
-  });
-
-  @override
-  ConsumerState<_UserDetailAndEditModalContent> createState() =>
-      _UserDetailAndEditModalContentState();
-}
-
-class _UserDetailAndEditModalContentState
-    extends ConsumerState<_UserDetailAndEditModalContent> {
-  late SystemUser _currentUser;
-  late bool _isEditing;
-  late TextEditingController _firstNameCtrl;
-  late TextEditingController _middleNameCtrl;
-  late TextEditingController _lastNameCtrl;
-  late TextEditingController _extCtrl;
-  late TextEditingController _emailCtrl;
-  late TextEditingController _phoneCtrl;
-  late String _selectedRole;
-  bool _isLoading = false;
-  final _formKey = GlobalKey<FormState>();
-
-  @override
-  void initState() {
-    super.initState();
-    _currentUser = widget.user;
-    _isEditing = widget.initialEditMode;
-    _firstNameCtrl = TextEditingController(text: _currentUser.firstName);
-    _middleNameCtrl =
-        TextEditingController(text: _currentUser.middleName ?? '');
-    _lastNameCtrl = TextEditingController(text: _currentUser.lastName);
-    _extCtrl = TextEditingController(text: _currentUser.extension ?? '');
-    _emailCtrl = TextEditingController(text: _currentUser.email ?? '');
-    _phoneCtrl = TextEditingController(text: _currentUser.phone ?? '');
-    _selectedRole = _currentUser.role;
-  }
-
-  void _resetFormValues() {
-    _firstNameCtrl.text = _currentUser.firstName;
-    _middleNameCtrl.text = _currentUser.middleName ?? '';
-    _lastNameCtrl.text = _currentUser.lastName;
-    _extCtrl.text = _currentUser.extension ?? '';
-    _emailCtrl.text = _currentUser.email ?? '';
-    _phoneCtrl.text = _currentUser.phone ?? '';
-    _selectedRole = _currentUser.role;
-  }
-
-  @override
-  void dispose() {
-    _firstNameCtrl.dispose();
-    _middleNameCtrl.dispose();
-    _lastNameCtrl.dispose();
-    _extCtrl.dispose();
-    _emailCtrl.dispose();
-    _phoneCtrl.dispose();
-    super.dispose();
-  }
-
-  void _startEditing() {
-    HapticService.light();
-    setState(() {
-      _resetFormValues();
-      _isEditing = true;
-    });
-  }
-
-  void _cancelEditing() {
-    HapticService.light();
-    if (widget.initialEditMode) {
-      Navigator.of(context).pop(false);
-    } else {
-      setState(() {
-        _resetFormValues();
-        _isEditing = false;
-      });
-    }
-  }
-
-  Future<void> _handleSave() async {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
-    setState(() => _isLoading = true);
-
-    try {
-      final email = _emailCtrl.text.trim();
-      if (email.isNotEmpty && email != _currentUser.email) {
-        final validation =
-            await ref.read(usersProvider.notifier).validateEmail(email);
-        if (validation['valid'] == false) {
-          final reason = validation['reason']?.toString() ??
-              'Invalid or undeliverable email address';
-          if (!mounted) return;
-          showErrorDialog(
-            context,
-            'Invalid Email Address',
-            'The email address "$email" failed verification: $reason.\nPlease enter a valid, active email address.',
-          );
-          return;
-        }
-      }
-
-      final notifier = ref.read(usersProvider.notifier);
-      await notifier.updateUser(
-        id: _currentUser.id,
-        firstName: _firstNameCtrl.text.trim(),
-        middleName: _middleNameCtrl.text.trim(),
-        lastName: _lastNameCtrl.text.trim(),
-        extension: _extCtrl.text.trim(),
-        role: _selectedRole,
-        email: _emailCtrl.text.trim(),
-        phone: _phoneCtrl.text.trim(),
-      );
-
-      if (!mounted) return;
-
-      final updatedUser = _currentUser.copyWith(
-        firstName: _firstNameCtrl.text.trim(),
-        middleName: _middleNameCtrl.text.trim(),
-        lastName: _lastNameCtrl.text.trim(),
-        extension: _extCtrl.text.trim(),
-        role: _selectedRole,
-        email: _emailCtrl.text.trim(),
-        phone: _phoneCtrl.text.trim(),
-      );
-
-      setState(() {
-        _currentUser = updatedUser;
-        _isEditing = false;
-      });
-
-      HapticService.success();
-      showSuccessDialog(
-        context,
-        title: 'User Updated',
-        message: 'User updated successfully!',
-      );
-
-      if (widget.initialEditMode) {
-        Navigator.of(context).pop(true);
-      }
-    } catch (e) {
-      if (!mounted) return;
-      showErrorDialog(
-        context,
-        'Update Failed',
-        e.toString().replaceAll('Exception: ', ''),
-      );
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
-    }
-  }
-
-  Color _roleColor(String role) {
-    if (role == 'admin') return Colors.blue;
-    return AppColors.primaryGreen;
-  }
-
-  Widget _buildRoleChip(String role) {
-    final color = _roleColor(role);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(
-        role.toUpperCase().replaceAll('_', ' '),
-        style: TextStyle(
-          color: color,
-          fontWeight: FontWeight.bold,
-          fontSize: 11,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildStatusChip(bool isActive) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: isActive
-            ? Colors.green.withValues(alpha: 0.1)
-            : Colors.grey.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(
-        isActive ? 'Active' : 'Inactive',
-        style: TextStyle(
-          color: isActive ? Colors.green.shade700 : Colors.grey.shade600,
-          fontWeight: FontWeight.bold,
-          fontSize: 11,
-        ),
-      ),
-    );
-  }
-
-  Widget _detailRow({
-    required IconData icon,
-    required String label,
-    required String value,
-    Color? valueColor,
-  }) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final textPrimary = isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
-    final textSecondary = isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, size: 18, color: textSecondary.withValues(alpha: 0.8)),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: textSecondary,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                value,
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  color: valueColor ?? textPrimary,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final currentUser = ref.watch(authProvider).value;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final textPrimary = isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
-    final textSecondary = isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
-    final headerBg = isDark ? AppColors.darkSurface2 : Colors.grey.shade50;
-    final borderCol = isDark ? AppColors.darkBorder : Colors.grey.shade200;
-    final roleCol = _roleColor(_isEditing ? _selectedRole : _currentUser.role);
-    final canToggle = _currentUser.id != currentUser?.id;
-    final isSelf = _currentUser.id == currentUser?.id;
-    final isAndroid = Theme.of(context).platform == TargetPlatform.android ||
-        MediaQuery.of(context).size.width < 500;
-
-    return SingleChildScrollView(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Header with Profile Identity & Badges
-          Container(
-            padding: const EdgeInsets.all(AppSizes.p20),
-            decoration: BoxDecoration(
-              color: headerBg,
-              border: Border(bottom: BorderSide(color: borderCol)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        CircleAvatar(
-                          radius: 28,
-                          backgroundColor: roleCol.withValues(alpha: 0.15),
-                          child: Text(
-                            _currentUser.initials,
-                            style: TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.bold,
-                              color: roleCol,
-                            ),
-                          ),
-                        ),
-                        Positioned(
-                          right: 0,
-                          bottom: 0,
-                          child: Container(
-                            width: 14,
-                            height: 14,
-                            decoration: BoxDecoration(
-                              color: _currentUser.isActive
-                                  ? AppColors.success
-                                  : Colors.grey,
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: headerBg,
-                                width: 2.5,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(width: AppSizes.p16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _currentUser.fullName,
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                              color: textPrimary,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          const SizedBox(height: 3),
-                          Wrap(
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            spacing: 8,
-                            runSpacing: 4,
-                            children: [
-                              Text(
-                                '@${_currentUser.username}',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: textSecondary,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                              _buildRoleChip(
-                                _isEditing ? _selectedRole : _currentUser.role,
-                              ),
-                              _buildStatusChip(_currentUser.isActive),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                if (_isEditing) ...[
-                  const SizedBox(height: AppSizes.p12),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.primaryGreen.withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: AppColors.primaryGreen.withValues(alpha: 0.25),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.edit_note_rounded,
-                          size: 18,
-                          color: AppColors.primaryGreen,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Editing User Profile',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: isDark
-                                ? AppColors.darkTextPrimary
-                                : AppColors.primaryGreen,
-                          ),
-                        ),
-                        const Spacer(),
-                        TextButton(
-                          onPressed: _cancelEditing,
-                          style: TextButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 4,
-                            ),
-                            visualDensity: VisualDensity.compact,
-                          ),
-                          child: const Text(
-                            'Discard',
-                            style: TextStyle(fontSize: 12),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ] else ...[
-                  const SizedBox(height: AppSizes.p16),
-                  // Responsive Action Buttons Toolbar for Android & Windows
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      final isCompact = constraints.maxWidth < 420;
-
-                      Widget buildActionButton({
-                        required IconData icon,
-                        required String label,
-                        required VoidCallback onTap,
-                        bool isDestructive = false,
-                        bool isPrimary = false,
-                      }) {
-                        final fgColor = isPrimary
-                            ? Colors.white
-                            : (isDestructive
-                                ? (isDark
-                                    ? Colors.red.shade300
-                                    : Colors.red.shade700)
-                                : textPrimary);
-                        final border = isPrimary
-                            ? AppColors.primaryGreen
-                            : (isDestructive
-                                ? (isDark
-                                    ? Colors.red.withValues(alpha: 0.3)
-                                    : Colors.red.shade200)
-                                : (isDark
-                                    ? AppColors.darkBorder
-                                    : Colors.grey.shade300));
-                        final bg = isPrimary
-                            ? AppColors.primaryGreen
-                            : (isDark
-                                ? AppColors.darkSurfaceCard
-                                : Colors.white);
-
-                        return Material(
-                          color: bg,
-                          borderRadius: BorderRadius.circular(8),
-                          child: InkWell(
-                            onTap: onTap,
-                            borderRadius: BorderRadius.circular(8),
-                            child: Container(
-                              height: 38,
-                              alignment: Alignment.center,
-                              padding: EdgeInsets.symmetric(
-                                horizontal: isCompact ? 6 : 12,
-                              ),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(color: border, width: 1),
-                              ),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(icon,
-                                      size: isCompact ? 15 : 16,
-                                      color: fgColor),
-                                  const SizedBox(width: 6),
-                                  Flexible(
-                                    child: Text(
-                                      label,
-                                      style: TextStyle(
-                                        color: fgColor,
-                                        fontSize: isCompact ? 11.5 : 12.5,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        );
-                      }
-
-                      final editBtn = buildActionButton(
-                        icon: Icons.edit_outlined,
-                        label: 'Edit',
-                        onTap: _startEditing,
-                      );
-
-                      final resetBtn = buildActionButton(
-                        icon: Icons.lock_reset_rounded,
-                        label: 'Reset',
-                        onTap: () {
-                          Navigator.of(context, rootNavigator: true).pop();
-                          widget.onResetPassword?.call(_currentUser);
-                        },
-                      );
-
-                      final toggleBtn = canToggle
-                          ? buildActionButton(
-                              icon: _currentUser.isActive
-                                  ? Icons.block_rounded
-                                  : Icons.check_circle_outline_rounded,
-                              label: _currentUser.isActive
-                                  ? 'Deactivate'
-                                  : 'Activate',
-                              isDestructive: _currentUser.isActive,
-                              onTap: () {
-                                Navigator.of(context, rootNavigator: true).pop();
-                                widget.onToggleStatus?.call(_currentUser);
-                              },
-                            )
-                          : null;
-
-                      return Row(
-                        children: [
-                          Expanded(child: editBtn),
-                          const SizedBox(width: 8),
-                          Expanded(child: resetBtn),
-                          if (toggleBtn != null) ...[
-                            const SizedBox(width: 8),
-                            Expanded(child: toggleBtn),
-                          ],
-                        ],
-                      );
-                    },
-                  ),
-                ],
-              ],
-            ),
-          ),
-
-          // Modal Body: View Details or In-Place Form
-          if (!_isEditing)
-            Padding(
-              padding: const EdgeInsets.all(AppSizes.p20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _detailRow(
-                    icon: Icons.admin_panel_settings_outlined,
-                    label: 'Access Role',
-                    value: _currentUser.role.toUpperCase().replaceAll('_', ' '),
-                  ),
-                  const SizedBox(height: AppSizes.p16),
-                  _detailRow(
-                    icon: Icons.verified_user_outlined,
-                    label: 'Account Status',
-                    value: _currentUser.isActive
-                        ? 'Active (Can login)'
-                        : 'Inactive (Access blocked)',
-                    valueColor: _currentUser.isActive
-                        ? Colors.green.shade700
-                        : Colors.red.shade700,
-                  ),
-                  const SizedBox(height: AppSizes.p16),
-                  _detailRow(
-                    icon: Icons.calendar_today_outlined,
-                    label: 'Date Joined',
-                    value: _currentUser.createdAt?.split('T').first ?? '—',
-                  ),
-                  const SizedBox(height: AppSizes.p16),
-                  _detailRow(
-                    icon: Icons.email_outlined,
-                    label: 'Email',
-                    value: _currentUser.email?.isNotEmpty == true
-                        ? _currentUser.email!
-                        : '—',
-                  ),
-                  const SizedBox(height: AppSizes.p16),
-                  _detailRow(
-                    icon: Icons.phone_outlined,
-                    label: 'Phone',
-                    value: _currentUser.phone?.isNotEmpty == true
-                        ? _currentUser.phone!
-                        : '—',
-                  ),
-                  const SizedBox(height: AppSizes.p16),
-                  _detailRow(
-                    icon: Icons.person_add_outlined,
-                    label: 'Added By',
-                    value: _currentUser.addedByName != null
-                        ? '${_currentUser.addedByName} (@${_currentUser.addedByUsername})'
-                        : 'System',
-                  ),
-                ],
-              ),
-            )
-          else
-            Padding(
-              padding: const EdgeInsets.all(AppSizes.p20),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Personal Information',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: textSecondary,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                    const SizedBox(height: AppSizes.p12),
-                    if (isAndroid) ...[
-                      _field(
-                        'First Name',
-                        Icons.person_outline,
-                        _firstNameCtrl,
-                        required: true,
-                        textCapitalization: TextCapitalization.words,
-                        inputFormatters: [_TitleCaseTextInputFormatter()],
-                      ),
-                      const SizedBox(height: AppSizes.p12),
-                      _field(
-                        'Middle Name',
-                        null,
-                        _middleNameCtrl,
-                        textCapitalization: TextCapitalization.words,
-                        inputFormatters: [_TitleCaseTextInputFormatter()],
-                      ),
-                      const SizedBox(height: AppSizes.p12),
-                      _field(
-                        'Last Name',
-                        null,
-                        _lastNameCtrl,
-                        required: true,
-                        textCapitalization: TextCapitalization.words,
-                        inputFormatters: [_TitleCaseTextInputFormatter()],
-                      ),
-                      const SizedBox(height: AppSizes.p12),
-                      _field(
-                        'Ext. (Jr, Sr, III)',
-                        null,
-                        _extCtrl,
-                        textCapitalization: TextCapitalization.words,
-                        inputFormatters: [_TitleCaseTextInputFormatter()],
-                      ),
-                    ] else ...[
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            flex: 3,
-                            child: _field(
-                              'First Name',
-                              Icons.person_outline,
-                              _firstNameCtrl,
-                              required: true,
-                              textCapitalization: TextCapitalization.words,
-                              inputFormatters: [_TitleCaseTextInputFormatter()],
-                            ),
-                          ),
-                          const SizedBox(width: AppSizes.p12),
-                          Expanded(
-                            flex: 2,
-                            child: _field(
-                              'Middle Name',
-                              null,
-                              _middleNameCtrl,
-                              textCapitalization: TextCapitalization.words,
-                              inputFormatters: [_TitleCaseTextInputFormatter()],
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: AppSizes.p12),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            flex: 3,
-                            child: _field(
-                              'Last Name',
-                              null,
-                              _lastNameCtrl,
-                              required: true,
-                              textCapitalization: TextCapitalization.words,
-                              inputFormatters: [_TitleCaseTextInputFormatter()],
-                            ),
-                          ),
-                          const SizedBox(width: AppSizes.p12),
-                          Expanded(
-                            flex: 2,
-                            child: _field(
-                              'Ext. (Jr, Sr, III)',
-                              null,
-                              _extCtrl,
-                              textCapitalization: TextCapitalization.words,
-                              inputFormatters: [_TitleCaseTextInputFormatter()],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                    const SizedBox(height: AppSizes.p20),
-                    Text(
-                      'Contact Information',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: textSecondary,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                    const SizedBox(height: AppSizes.p12),
-                    _field(
-                      'Email Address',
-                      Icons.email_outlined,
-                      _emailCtrl,
-                      onChanged: (_) => setState(() {}),
-                      validator: (v) {
-                        final email = _emailCtrl.text.trim();
-                        final phone = _phoneCtrl.text.trim();
-                        if (email.isEmpty && phone.isEmpty) {
-                          return 'Either email or phone number is required';
-                        }
-                        if (v != null && v.trim().isNotEmpty) {
-                          return AppValidators.validateEmail(v.trim());
-                        }
-                        return null;
-                      },
-                      keyboardType: TextInputType.emailAddress,
-                    ),
-                    _buildEmailDomainSuggestions(
-                      _emailCtrl,
-                      () => setState(() {}),
-                    ),
-                    const SizedBox(height: AppSizes.p12),
-                    _field(
-                      'Phone Number (Starts with 09)',
-                      Icons.phone_outlined,
-                      _phoneCtrl,
-                      onChanged: (_) => setState(() {}),
-                      validator: (v) {
-                        final email = _emailCtrl.text.trim();
-                        final phone = _phoneCtrl.text.trim();
-                        if (email.isEmpty && phone.isEmpty) {
-                          return 'Either email or phone number is required';
-                        }
-                        if (v != null && v.trim().isNotEmpty) {
-                          return AppValidators.validatePhone(v.trim());
-                        }
-                        return null;
-                      },
-                      maxLength: 11,
-                      keyboardType: TextInputType.phone,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    ),
-                    const SizedBox(height: AppSizes.p20),
-                    Text(
-                      'Access Role',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: textSecondary,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                    const SizedBox(height: AppSizes.p12),
-                    _buildRoleDropdown(
-                      currentUser: currentUser,
-                      selectedRole: _selectedRole,
-                      isSelf: isSelf,
-                      onChanged: (val) => setState(() => _selectedRole = val),
-                    ),
-                    const SizedBox(height: AppSizes.p24),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: SizedBox(
-                            height: 48,
-                            child: OutlinedButton(
-                              onPressed: _cancelEditing,
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
-                                side: BorderSide(
-                                  color: isDark ? AppColors.darkBorder : const Color(0xFFCBD5E1),
-                                  width: 1.2,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                              ),
-                              child: const Text(
-                                'Cancel',
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                  letterSpacing: 0.3,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: PrimaryButton(
-                            label: 'Save',
-                            height: 48,
-                            fontSize: 14,
-                            isLoading: _isLoading,
-                            onPressed: _handleSave,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildRoleDropdown({
-    required dynamic currentUser,
-    required String selectedRole,
-    required bool isSelf,
-    required ValueChanged<String> onChanged,
-  }) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    if (isSelf) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-        decoration: BoxDecoration(
-          color: isDark ? AppColors.darkSurface2 : Colors.grey.shade100,
-          borderRadius: BorderRadius.circular(AppSizes.radiusMedium),
-          border: Border.all(
-            color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
-          ),
-        ),
-        child: Row(
-          children: [
-            Icon(Icons.shield, color: _roleColor(selectedRole), size: 20),
-            const SizedBox(width: 12),
-            Text(
-              selectedRole.toUpperCase(),
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                color: _roleColor(selectedRole),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Icon(
-              Icons.lock,
-              color: isDark ? AppColors.darkTextMuted : Colors.grey,
-              size: 14,
-            ),
-            const SizedBox(width: 4),
-            Text(
-              '(Your own role cannot be changed)',
-              style: TextStyle(
-                fontSize: 12,
-                color: isDark ? AppColors.darkTextSecondary : Colors.grey,
-              ),
-            ),
-          ],
+        fallbackAsDialog: true,
+        width: 460,
+        barrierColor: Colors.black.withValues(alpha: 0.45),
+        builder: (_) => const CustomModal(
+          title: 'Add New User',
+          icon: Icons.person_add_outlined,
+          maxWidth: 540,
+          content: _AddUserModalContent(),
         ),
       );
     }
-    return DropdownButtonFormField<String>(
-      isExpanded: true,
-      initialValue: selectedRole,
-      decoration: const InputDecoration(
-        labelText: 'Role',
-        prefixIcon: Icon(Icons.shield_outlined, color: AppColors.textSecondary),
-      ),
-      items: const [
-        DropdownMenuItem(value: 'teacher', child: Text('Teacher')),
-        DropdownMenuItem(value: 'admin', child: Text('Admin')),
-      ],
-      onChanged: (val) {
-        if (val != null) onChanged(val);
-      },
-    );
   }
 }
 
@@ -2255,16 +1386,11 @@ class _AddUserModalContentState extends ConsumerState<_AddUserModalContent> {
               onChanged: (_) => setState(() {}),
             ),
             const SizedBox(height: AppSizes.p12),
-            DropdownButtonFormField<String>(
-              isExpanded: true,
-              initialValue: _selectedRole,
-              decoration: const InputDecoration(
-                labelText: 'Role',
-                prefixIcon: Icon(
-                  Icons.shield_outlined,
-                  color: AppColors.textSecondary,
-                ),
-              ),
+            AppDropdownField<String>(
+              value: _selectedRole,
+              label: 'Role',
+              isRequired: true,
+              prefixIcon: Icons.shield_outlined,
               items: const [
                 DropdownMenuItem(value: 'teacher', child: Text('Teacher')),
                 DropdownMenuItem(value: 'admin', child: Text('Admin')),
@@ -2424,7 +1550,7 @@ Widget _field(
   List<TextInputFormatter>? inputFormatters,
   void Function(String)? onChanged,
 }) {
-  return CustomTextField(
+  return AppTextField(
     hintText: hint,
     prefixIcon: icon,
     controller: ctrl,
@@ -2788,18 +1914,13 @@ class _ResetPasswordConfirmationDialogState
                   ),
                   child: Row(
                     children: [
-                      CircleAvatar(
+                      UserAvatar(
+                        avatarUrl: widget.user.avatarUrl,
+                        initials: widget.user.initials,
                         radius: 18,
-                        backgroundColor: AppColors.primaryGreen.withValues(alpha: 0.15),
-                        child: Text(
-                          widget.user.username.isNotEmpty
-                              ? widget.user.username[0].toUpperCase()
-                              : '?',
-                          style: const TextStyle(
-                            color: AppColors.primaryGreen,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
+                        backgroundColor:
+                            AppColors.primaryGreen.withValues(alpha: 0.15),
+                        textColor: AppColors.primaryGreen,
                       ),
                       const SizedBox(width: 10),
                       Expanded(
@@ -2893,18 +2014,18 @@ class _ResetPasswordConfirmationDialogState
                 if (hasValidEmail) ...[
                   const SizedBox(height: 16),
                   // Expiration selector
-                  DropdownButtonFormField<int>(
+                  AppDropdownField<int>(
                     key: ValueKey('reset_link_expiration_$_selectedExpiration'),
-                    initialValue: _selectedExpiration,
-                    decoration: const InputDecoration(
-                      labelText: 'Link Expiration Time',
-                      prefixIcon: Icon(Icons.timer_outlined),
-                      isDense: true,
-                    ),
+                    value: _selectedExpiration,
+                    label: 'Link Expiration Time',
+                    prefixIcon: Icons.timer_outlined,
                     items: _expirationOptions.map((opt) {
                       return DropdownMenuItem<int>(
                         value: opt['value'] as int,
-                        child: Text(opt['label'] as String, style: const TextStyle(fontSize: 13)),
+                        child: Text(
+                          opt['label'] as String,
+                          style: const TextStyle(fontSize: 13),
+                        ),
                       );
                     }).toList(),
                     onChanged: (val) {
@@ -2914,7 +2035,7 @@ class _ResetPasswordConfirmationDialogState
                   const SizedBox(height: 16),
 
                   // Admin Password
-                  CustomTextField(
+                  AppTextField(
                     hintText: 'Your Admin Password',
                     prefixIcon: Icons.lock_outline,
                     controller: _passwordCtrl,

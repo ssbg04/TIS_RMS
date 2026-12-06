@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_sizes.dart';
+import '../../../shared/inputs/app_text_field.dart';
 
 // ================================================================
 // AUTO-CAPITALISE FIRST LETTER OF EVERY WORD
@@ -181,18 +182,16 @@ class _ExtensionNameFieldState extends State<ExtensionNameField> {
           _fieldController = fieldController;
           _fieldController?.addListener(_onFieldControllerChanged);
         }
-        return TextFormField(
+        return AppTextField(
           controller: fieldController,
           focusNode: focusNode,
+          label: 'SUFFIX (Optional)',
+          hintText: 'Jr. / III',
           textCapitalization: TextCapitalization.characters,
           inputFormatters: [
             UpperCaseWordsFormatter(),
             FilteringTextInputFormatter.deny(RegExp(r'[0-9]')),
           ],
-          decoration: const InputDecoration(
-            labelText: 'SUFFIX (Optional)',
-            hintText: 'Jr. / III',
-          ),
           onFieldSubmitted: (_) => onSubmit(),
         );
       },
@@ -412,45 +411,26 @@ class _DobPickerState extends State<DobPicker> {
 
   @override
   Widget build(BuildContext context) {
-    return TextFormField(
+    return AppTextField(
       controller: _ctrl,
+      label: 'DATE OF BIRTH (Optional)',
+      hintText: 'MM-DD-YYYY',
       keyboardType: TextInputType.number,
       inputFormatters: [DobInputFormatter()],
+      prefixIcon: Icons.cake_outlined,
+      showClearButton: true,
       style: const TextStyle(fontSize: 14, letterSpacing: 0.5),
-      decoration: InputDecoration(
-        labelText: 'DATE OF BIRTH (Optional)',
-        hintText: 'MM-DD-YYYY',
-        prefixIcon: IconButton(
-          icon: const Icon(
-            Icons.cake_outlined,
-            color: AppColors.textSecondary,
-          ),
-          tooltip: 'Pick date from calendar',
-          onPressed: _pickDate,
+      suffixIcon: IconButton(
+        icon: const Icon(
+          Icons.calendar_month_rounded,
+          size: 20,
+          color: AppColors.primaryGreen,
         ),
-        suffixIcon: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (_ctrl.text.isNotEmpty)
-              IconButton(
-                icon: const Icon(Icons.clear, size: 18),
-                tooltip: 'Clear',
-                onPressed: () {
-                  _ctrl.clear();
-                  widget.onChanged(null);
-                },
-              ),
-            IconButton(
-              icon: const Icon(
-                Icons.calendar_month_rounded,
-                size: 20,
-                color: AppColors.primaryGreen,
-              ),
-              tooltip: 'Choose date',
-              onPressed: _pickDate,
-            ),
-          ],
-        ),
+        tooltip: 'Choose date',
+        visualDensity: VisualDensity.compact,
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+        onPressed: _pickDate,
       ),
     );
   }

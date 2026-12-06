@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -45,6 +46,7 @@ class AuthRepository {
       throw Exception('Server did not return an authentication token.');
     }
 
+    ApiConstants.setCachedToken(token);
     await _storage.write(key: _tokenKey, value: token);
     await _storage.write(
       key: _rememberMeKey,
@@ -64,6 +66,7 @@ class AuthRepository {
       firstName: userData['firstName'],
       lastName: userData['lastName'],
       role: userData['role'],
+      avatarUrl: (userData['avatar_url'] ?? userData['avatarUrl']) as String?,
     );
   }
 
@@ -125,6 +128,82 @@ class AuthRepository {
     }
   }
 
+  /// Checks whether the connected server requires first-run administrator setup.
+  /// Returns `false` on any network or server error so login is never blocked.
+  Future<bool> checkNeedsAdminSetup() async {
+    try {
+      final response = await _dio.get(
+        '/auth/setup-status',
+        options: Options(
+          sendTimeout: const Duration(seconds: 5),
+          receiveTimeout: const Duration(seconds: 5),
+        ),
+      );
+      if (response.data is Map) {
+        return response.data['needsAdminSetup'] == true;
+      }
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Creates the initial administrator account on a fresh server and signs in immediately.
+  Future<UserModel> createInitialAdmin({
+    required String firstName,
+    String? middleName,
+    required String lastName,
+    String? extension,
+    required String username,
+    String? email,
+    String? phone,
+    required String password,
+  }) async {
+    try {
+      final response = await _dio.post(
+        '/auth/initial-admin',
+        data: {
+          'firstName': firstName,
+          if (middleName != null && middleName.isNotEmpty)
+            'middleName': middleName,
+          'lastName': lastName,
+          if (extension != null && extension.isNotEmpty) 'extension': extension,
+          'username': username,
+          if (email != null && email.isNotEmpty) 'email': email,
+          if (phone != null && phone.isNotEmpty) 'phone': phone,
+          'password': password,
+          'platform': ApiConstants.clientPlatform,
+          'device_name': ApiConstants.clientDeviceName,
+          'device_id': ApiConstants.clientDeviceId,
+        },
+      );
+
+      if (response.data is! Map) {
+        throw Exception(
+          'Server at ${ApiConstants.baseUrl} returned an unexpected response format. Please verify the server URL.',
+        );
+      }
+
+      return await _persistAuthResponse(
+        response.data as Map,
+        rememberMe: true,
+      );
+    } on DioException catch (e) {
+      final errorMessage = ApiConstants.extractErrorMessage(
+        e,
+        'Failed to create administrator account.',
+      );
+      throw Exception(errorMessage);
+    } catch (e) {
+      if (e is FormatException) {
+        throw Exception(
+          'Server at ${ApiConstants.baseUrl} returned non-JSON response. Please verify the server URL.',
+        );
+      }
+      throw Exception(ApiConstants.extractErrorMessage(e));
+    }
+  }
+
   /// Sign in using token-based biometrics (no username/password needed)
   Future<UserModel> loginWithBiometrics(String biometricToken) async {
     try {
@@ -134,6 +213,7 @@ class AuthRepository {
           'token': biometricToken,
           'platform': ApiConstants.clientPlatform,
           'device_name': ApiConstants.clientDeviceName,
+          'device_id': ApiConstants.clientDeviceId,
         },
       );
 
@@ -147,6 +227,7 @@ class AuthRepository {
         throw Exception('Server did not return an authentication token.');
       }
 
+      ApiConstants.setCachedToken(token);
       await _storage.write(key: _tokenKey, value: token);
       await _storage.write(key: _rememberMeKey, value: 'true');
       final prefs = await SharedPreferences.getInstance();
@@ -163,6 +244,7 @@ class AuthRepository {
         firstName: userData['firstName'],
         lastName: userData['lastName'],
         role: userData['role'],
+        avatarUrl: (userData['avatar_url'] ?? userData['avatarUrl']) as String?,
       );
     } on DioException catch (e) {
       final errorMessage = ApiConstants.extractErrorMessage(
@@ -178,13 +260,14 @@ class AuthRepository {
   /// Registers this device for token-based biometric sign-in
   Future<String> registerBiometrics() async {
     try {
-      final token = await _storage.read(key: _tokenKey);
+      final token = await getToken();
       final response = await _dio.post(
         '/auth/biometric/register',
         options: Options(headers: {'Authorization': 'Bearer $token'}),
         data: {
           'platform': ApiConstants.clientPlatform,
           'device_name': ApiConstants.clientDeviceName,
+          'device_id': ApiConstants.clientDeviceId,
         },
       );
       final data = response.data as Map;
@@ -205,13 +288,15 @@ class AuthRepository {
   /// Disables biometric sign-in on server for this device
   Future<void> disableBiometrics({String? token}) async {
     try {
-      final jwt = await _storage.read(key: _tokenKey);
+      final jwt = await getToken();
       await _dio.post(
         '/auth/biometric/disable',
         options: Options(headers: {'Authorization': 'Bearer $jwt'}),
         data: {
           'token': ?token,
           'platform': ApiConstants.clientPlatform,
+          'device_name': ApiConstants.clientDeviceName,
+          'device_id': ApiConstants.clientDeviceId,
         },
       );
     } catch (_) {}
@@ -277,21 +362,11 @@ class AuthRepository {
   }
 
   Future<String?> getToken() async {
-    try {
-      final token = await _storage
-          .read(key: _tokenKey)
-          .timeout(const Duration(seconds: 2), onTimeout: () => null);
-      if (token != null && token.isNotEmpty) return token;
-    } catch (_) {}
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      return prefs.getString(_tokenKey);
-    } catch (_) {
-      return null;
-    }
+    return ApiConstants.getAuthToken();
   }
 
   Future<void> logout() async {
+    ApiConstants.clearCachedToken();
     await _storage.delete(key: _tokenKey);
     await _storage.delete(key: _rememberMeKey);
     final prefs = await SharedPreferences.getInstance();
@@ -718,6 +793,67 @@ class AuthRepository {
     } on DioException catch (e) {
       throw Exception(
         ApiConstants.extractErrorMessage(e, 'Failed to disable 2FA.'),
+      );
+    }
+  }
+
+  // ── Profile Avatar ──────────────────────────────────────────────────────────
+
+  String? _extractAvatarUrl(dynamic data) {
+    if (data is Map) {
+      return (data['avatar_url'] ?? data['avatarUrl']) as String?;
+    }
+    return null;
+  }
+
+  Future<String?> uploadAvatarFile(File file) async {
+    try {
+      final options = await _getAuthOptions();
+      final fileName = file.path.split(RegExp(r'[/\\]')).last;
+      final formData = FormData.fromMap({
+        'avatar': await MultipartFile.fromFile(file.path, filename: fileName),
+      });
+      final response = await _dio.post(
+        '/auth/avatar',
+        data: formData,
+        options: options.copyWith(contentType: Headers.multipartFormDataContentType),
+      );
+      return _extractAvatarUrl(response.data);
+    } on DioException catch (e) {
+      throw Exception(
+        ApiConstants.extractErrorMessage(e, 'Failed to upload avatar.'),
+      );
+    }
+  }
+
+  Future<String?> setAvatarPreset(String presetId) async {
+    try {
+      final options = await _getAuthOptions();
+      final response = await _dio.post(
+        '/auth/avatar',
+        data: {'preset': presetId},
+        options: options,
+      );
+      return _extractAvatarUrl(response.data);
+    } on DioException catch (e) {
+      throw Exception(
+        ApiConstants.extractErrorMessage(e, 'Failed to set avatar preset.'),
+      );
+    }
+  }
+
+  Future<String?> removeAvatar() async {
+    try {
+      final options = await _getAuthOptions();
+      final response = await _dio.post(
+        '/auth/avatar',
+        data: {'remove': true},
+        options: options,
+      );
+      return _extractAvatarUrl(response.data);
+    } on DioException catch (e) {
+      throw Exception(
+        ApiConstants.extractErrorMessage(e, 'Failed to remove avatar.'),
       );
     }
   }

@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_sizes.dart';
-import '../../shared/inputs/custom_text_field.dart';
+import '../../shared/inputs/app_text_field.dart';
 import '../../shared/dialogs/success_dialog.dart';
 import '../../shared/dialogs/error_dialog.dart';
 import '../../providers/auth_provider.dart';
@@ -14,14 +14,10 @@ import '../../../core/utils/validators.dart';
 import 'requirements_settings_screen.dart';
 import '../templates/templates_screen.dart';
 import '../../shared/widgets/app_error_state.dart';
-import '../../shared/widgets/app_skeleton_loader.dart';
 import 'package:dio/dio.dart';
-import '../../providers/setup_provider.dart';
-import '../../shared/dialogs/info_dialog.dart';
 import '../../shared/dialogs/update_available_dialog.dart';
-import '../../shared/modals/custom_modal.dart';
+import '../../providers/setup_provider.dart';
 import 'teacher_management_screen.dart';
-import '../../../domain/entities/setup_models.dart';
 import '../../providers/system_settings_provider.dart';
 import '../../providers/theme_provider.dart';
 import '../../providers/preferences_provider.dart';
@@ -35,6 +31,9 @@ import '../capstone_members/capstone_members_screen.dart';
 import '../documentation/documentation_screen.dart';
 import '../setup/setup_wizard_screen.dart';
 import 'widgets/report_issue_modal.dart';
+import '../../shared/dialogs/privacy_compliance_dialog.dart';
+import '../../shared/widgets/user_avatar.dart';
+import '../../shared/widgets/app_guided_tour.dart';
 import '../../../domain/entities/user_model.dart';
 class TitleCaseTextInputFormatter extends TextInputFormatter {
   @override
@@ -80,9 +79,9 @@ class UpperCaseTextFormatter extends TextInputFormatter {
 
 enum SettingsCategory {
   profile,
-  academic,
   autoEnroll,
   reminders,
+  uploadQueue,
   appearance,
   about,
 }
@@ -105,6 +104,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   final _emailCtrl = TextEditingController();
 
   final _profileFormKey = GlobalKey<FormState>();
+  final _tourProfileKey = GlobalKey();
+  final _tourSecurityKey = GlobalKey();
+  final _tourAdminToolsKey = GlobalKey();
+  bool _isCheckingSettingsTour = false;
 
   int? _lastUserId;
   bool _isProfileLoading = false;
@@ -150,6 +153,100 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     ref.invalidate(profileProvider);
   }
 
+  void _ensureTourTargetVisible(GlobalKey key) {
+    final ctx = key.currentContext;
+    if (ctx != null) {
+      Scrollable.ensureVisible(
+        ctx,
+        alignment: 0.3,
+        duration: Duration.zero,
+      );
+    }
+  }
+
+  void _startSettingsTour({int? markUserId}) {
+    if (!mounted) return;
+    final isAdmin = widget.userRole == 'admin';
+    final steps = <TourStep>[
+      TourStep(
+        id: 'settings_profile',
+        title: 'Profile & Avatar',
+        description:
+            'Update your details, upload & crop a custom profile picture, or choose from 12 free preset avatars.',
+        icon: Icons.person_outline_rounded,
+        targetKey: _tourProfileKey,
+        onBeforeStep: () => _ensureTourTargetVisible(_tourProfileKey),
+      ),
+      TourStep(
+        id: 'settings_security',
+        title: 'Account Security & Devices',
+        description:
+            'Set up 2FA, biometric or device lock sign-in, and instantly sign out any other logged-in device remotely.',
+        icon: Icons.security_rounded,
+        targetKey: _tourSecurityKey,
+        onBeforeStep: () => _ensureTourTargetVisible(_tourSecurityKey),
+      ),
+      if (isAdmin)
+        TourStep(
+          id: 'settings_admin_tools',
+          title: 'Requirements, Templates & Classes',
+          description:
+              'Customize mandatory JHS/SHS document requirements, official templates, and academic years/sections.',
+          icon: Icons.folder_copy_outlined,
+          targetKey: _tourAdminToolsKey,
+          onBeforeStep: () => _ensureTourTargetVisible(_tourAdminToolsKey),
+        )
+      else
+        TourStep(
+          id: 'settings_appearance_support',
+          title: 'Appearance & Support',
+          description:
+              'Switch Light/Dark themes, adjust preferences, or replay the Guided Tour anytime under About & Support.',
+          icon: Icons.palette_outlined,
+          targetKey: _tourAdminToolsKey,
+          onBeforeStep: () => _ensureTourTargetVisible(_tourAdminToolsKey),
+        ),
+    ];
+
+    GuidedTourService.start(
+      context,
+      steps: steps,
+      onComplete: () {
+        if (markUserId != null) {
+          GuidedTourService.markCompleted(markUserId, scope: 'settings');
+        }
+      },
+    );
+  }
+
+  Future<void> _maybeAutoStartSettingsTour() async {
+    if (_isCheckingSettingsTour) return;
+    _isCheckingSettingsTour = true;
+    try {
+      await Future.delayed(const Duration(milliseconds: 800));
+      if (!mounted ||
+          GuidedTourService.isRunning ||
+          ref.read(activeTabProvider) != 'Settings') {
+        return;
+      }
+      final user = ref.read(profileProvider).valueOrNull;
+      if (user == null) return;
+      final shouldStart = await GuidedTourService.shouldAutoStart(
+        user.id,
+        scope: 'settings',
+      );
+      if (!mounted ||
+          !shouldStart ||
+          GuidedTourService.isRunning ||
+          ref.read(activeTabProvider) != 'Settings') {
+        return;
+      }
+      _startSettingsTour(markUserId: user.id);
+    } finally {
+      _isCheckingSettingsTour = false;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -160,6 +257,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (!mounted) return;
       _onScroll();
       _refreshAllSettingsData();
+      _maybeAutoStartSettingsTour();
       _tabListener = ref.listenManual<String>(activeTabProvider, (
         previous,
         next,
@@ -186,7 +284,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             _lastUserId = null;
           }
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) _onScroll();
+            if (mounted) {
+              _onScroll();
+              _maybeAutoStartSettingsTour();
+            }
           });
         }
       });
@@ -249,7 +350,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               children: [
                 const Text('Type "CONFIRM" to save your profile changes.'),
                 const SizedBox(height: 16),
-                CustomTextField(
+                AppTextField(
                   hintText: 'CONFIRM',
                   controller: ctrl,
                   validator: (v) {
@@ -375,94 +476,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
 
 
-
-  Future<void> _handleRunAutoGraduation(
-    BuildContext context,
-    WidgetRef ref,
-  ) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) {
-        final isNarrow =
-            MediaQuery.of(ctx).size.width < 600 ||
-            Theme.of(ctx).platform == TargetPlatform.android;
-        return AlertDialog(
-          title: const Text('Confirm Auto-Graduation'),
-          content: const Text(
-            'This will check the active academic year schedule and automatically graduate eligible Grade 10 and Grade 12 students if the schedule end date has been reached.\n\nDo you want to proceed?',
-          ),
-          actions: [
-            if (isNarrow)
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primaryGreen,
-                      foregroundColor: Colors.white,
-                    ),
-                    onPressed: () => Navigator.pop(ctx, true),
-                    child: const Text('PROCEED'),
-                  ),
-                  const SizedBox(height: 8),
-                  OutlinedButton(
-                    onPressed: () => Navigator.pop(ctx, false),
-                    child: const Text('CANCEL'),
-                  ),
-                ],
-              )
-            else
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(ctx, false),
-                    child: const Text(
-                      'CANCEL',
-                      style: TextStyle(color: Colors.grey),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primaryGreen,
-                      foregroundColor: Colors.white,
-                    ),
-                    onPressed: () => Navigator.pop(ctx, true),
-                    child: const Text('PROCEED'),
-                  ),
-                ],
-              ),
-          ],
-        );
-      },
-    );
-
-    if (confirmed != true || !context.mounted) return;
-
-    try {
-      final res =
-          await ref.read(setupMutationProvider.notifier).checkAutoGraduation();
-      if (!context.mounted) return;
-      final executed = res['executed'] == true;
-      showInfoDialog(
-        context,
-        title:
-            executed ? 'Auto-Graduation Completed' : 'Auto-Graduation Skipped',
-        message:
-            res['message']?.toString() ??
-            res['reason']?.toString() ??
-            'Check completed.',
-      );
-    } catch (e) {
-      if (!context.mounted) return;
-      showErrorDialog(
-        context,
-        'Check Failed',
-        'Failed to run auto-graduation check: $e',
-      );
-    }
-  }
 
   Future<void> _handleDeactivateAccount(BuildContext context, WidgetRef ref) async {
     // Step 1: First confirmation
@@ -636,19 +649,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       }
     });
     final profileAsync = ref.watch(profileProvider);
+    final pendingCategory = ref.watch(pendingSettingsCategoryProvider);
 
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, result) {
-        if (didPop) return;
-        if (ref.read(activeTabProvider) != 'Settings') return;
-        final primaryFocus = FocusManager.instance.primaryFocus;
-        if (primaryFocus != null && primaryFocus.hasFocus) {
-          primaryFocus.unfocus();
-          return;
+    if (pendingCategory == 'profile' && profileAsync.valueOrNull != null) {
+      final targetUser = profileAsync.valueOrNull!;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (ref.read(pendingSettingsCategoryProvider) != 'profile') return;
+        ref.read(pendingSettingsCategoryProvider.notifier).state = null;
+        if (MediaQuery.of(context).size.width < 800) {
+          _openSubpage(context, SettingsCategory.profile, targetUser);
+        } else {
+          setState(() => _selectedCategory = SettingsCategory.profile);
         }
-        ref.read(activeTabProvider.notifier).setTab('Dashboard');
-      },
+      });
+    }
+
+    return KeyedSubtree(
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
         onTap: () {
@@ -675,7 +692,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   _emailCtrl.text = user.email ?? '';
                   setState(() => _lastUserId = user.id);
                   WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (mounted) _onScroll();
+                    if (mounted) {
+                      _onScroll();
+                      _maybeAutoStartSettingsTour();
+                    }
                   });
                 }
               });
@@ -696,27 +716,86 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 }
 
   Widget _buildDesktopMasterDetail(UserModel user, bool isDark) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(AppSizes.p24, AppSizes.p24, AppSizes.p24, AppSizes.p48),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1200),
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1200),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSizes.p24),
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SizedBox(
                 width: 280,
-                child: _buildDesktopSidebar(user, isDark),
+                child: ScrollConfiguration(
+                  behavior: ScrollConfiguration.of(
+                    context,
+                  ).copyWith(scrollbars: false),
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(vertical: AppSizes.p24),
+                    child: _buildDesktopSidebar(user, isDark),
+                  ),
+                ),
               ),
               const SizedBox(width: 24),
               Expanded(
-                child: _buildActiveDetail(user, isDark),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(
+                    0,
+                    AppSizes.p24,
+                    8,
+                    AppSizes.p48,
+                  ),
+                  child: _buildActiveDetail(user, isDark),
+                ),
               ),
             ],
           ),
         ),
       ),
     );
+  }
+
+  String _userInitials(UserModel user) {
+    final first = user.firstName.trim();
+    final last = user.lastName.trim();
+    if (first.isNotEmpty && last.isNotEmpty) {
+      return '${first[0]}${last[0]}'.toUpperCase();
+    }
+    if (first.isNotEmpty) return first[0].toUpperCase();
+    if (last.isNotEmpty) return last[0].toUpperCase();
+    return 'U';
+  }
+
+  Future<void> _openAvatarPicker(
+    BuildContext pickerContext,
+    UserModel user,
+  ) async {
+    HapticService.light();
+    final result = await AvatarPickerDialog.show(
+      pickerContext,
+      initials: _userInitials(user),
+      currentAvatarUrl: user.avatarUrl,
+      onUploadFile: (file) async {
+        final url = await ref.read(authProvider.notifier).uploadAvatarFile(file);
+        ref.invalidate(usersProvider);
+        return url;
+      },
+      onSelectPreset: (presetId) async {
+        final url = await ref
+            .read(authProvider.notifier)
+            .setAvatarPreset(presetId);
+        ref.invalidate(usersProvider);
+        return url;
+      },
+      onRemove: () async {
+        await ref.read(authProvider.notifier).removeAvatar();
+        ref.invalidate(usersProvider);
+      },
+    );
+    if (result != null && mounted) {
+      ref.invalidate(profileProvider);
+      ref.invalidate(usersProvider);
+    }
   }
 
   Widget _buildDesktopSidebar(UserModel user, bool isDark) {
@@ -752,17 +831,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
             child: Row(
               children: [
-                CircleAvatar(
+                UserAvatar(
+                  avatarUrl: user.avatarUrl,
+                  initials: _userInitials(user),
                   radius: 20,
                   backgroundColor: AppColors.primaryGreen,
-                  child: Text(
-                    user.firstName.isNotEmpty ? user.firstName[0].toUpperCase() : 'U',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
-                    ),
-                  ),
+                  textColor: Colors.white,
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -805,12 +879,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           const SizedBox(height: 12),
           _buildSidebarGroupLabel('ACCOUNT', isDark),
           _buildSidebarNavItem(
+            key: _tourProfileKey,
             icon: Icons.person_outline_rounded,
             title: 'Profile Details',
             category: SettingsCategory.profile,
             isDark: isDark,
           ),
           _buildSidebarActionTile(
+            key: _tourSecurityKey,
             icon: Icons.security_rounded,
             title: 'Account Security',
             onTap: () {
@@ -829,12 +905,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           if (widget.userRole == 'admin') ...[
             _buildSidebarGroupLabel('ADMINISTRATION', isDark),
             _buildSidebarNavItem(
-              icon: Icons.school_outlined,
-              title: 'Academic & Graduation',
-              category: SettingsCategory.academic,
-              isDark: isDark,
-            ),
-            _buildSidebarNavItem(
               icon: Icons.autorenew_rounded,
               title: 'Student Auto-Enrollment',
               category: SettingsCategory.autoEnroll,
@@ -846,7 +916,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               category: SettingsCategory.reminders,
               isDark: isDark,
             ),
+            _buildSidebarNavItem(
+              icon: Icons.queue_outlined,
+              title: 'Upload & Queue',
+              category: SettingsCategory.uploadQueue,
+              isDark: isDark,
+            ),
             _buildSidebarActionTile(
+              key: _tourAdminToolsKey,
               icon: Icons.folder_copy_outlined,
               title: 'Document Requirements',
               onTap: () => RequirementsModal.open(context),
@@ -861,6 +938,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             _buildSidebarActionTile(
               icon: Icons.manage_accounts_outlined,
               title: 'Academic & Classes',
+              subtitle: 'Academic years, classes, teachers & auto-graduation',
               onTap: () => TeacherManagementModal.open(context),
               isDark: isDark,
             ),
@@ -868,6 +946,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ],
           _buildSidebarGroupLabel('PREFERENCES & SYSTEM', isDark),
           _buildSidebarNavItem(
+            key: widget.userRole == 'admin' ? null : _tourAdminToolsKey,
             icon: Icons.palette_outlined,
             title: 'Appearance & Feedback',
             category: SettingsCategory.appearance,
@@ -907,6 +986,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Widget _buildSidebarNavItem({
+    Key? key,
     required IconData icon,
     required String title,
     required SettingsCategory category,
@@ -915,6 +995,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }) {
     final isSelected = _selectedCategory == category;
     return Material(
+      key: key,
       color: Colors.transparent,
       child: InkWell(
         borderRadius: BorderRadius.circular(10),
@@ -975,12 +1056,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Widget _buildSidebarActionTile({
+    Key? key,
     required IconData icon,
     required String title,
+    String? subtitle,
     required VoidCallback onTap,
     required bool isDark,
   }) {
     return Material(
+      key: key,
       color: Colors.transparent,
       child: InkWell(
         borderRadius: BorderRadius.circular(10),
@@ -999,13 +1083,28 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w500,
-                    color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w500,
+                        color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+                      ),
+                    ),
+                    if (subtitle != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
               Icon(
@@ -1036,26 +1135,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Widget _buildActiveDetail(UserModel user, bool isDark) {
+    final helpButton = GuidedTourHelpButton(
+      onPressed: () => _startSettingsTour(),
+      tooltip: 'Settings Guide',
+    );
     switch (_selectedCategory) {
       case SettingsCategory.profile:
         return _buildSectionCard(
           title: 'Profile Details',
           subtitle: 'Manage your personal details, credentials, and contact info.',
           icon: Icons.person_outline_rounded,
+          headerTrailing: helpButton,
           child: _buildProfileSection(user, isDark),
-        );
-      case SettingsCategory.academic:
-        return _buildSectionCard(
-          title: 'Academic & Graduation',
-          subtitle: 'Manage school years, active enrollment status, and graduation schedules.',
-          icon: Icons.school_outlined,
-          child: _buildAcademicGraduationSection(isDark),
         );
       case SettingsCategory.autoEnroll:
         return _buildSectionCard(
           title: 'Student Enrollment Auto-Update',
           subtitle: 'Configure automated grade-level advancement from School Forms.',
           icon: Icons.autorenew_rounded,
+          headerTrailing: helpButton,
           child: _buildAutoEnrollSection(isDark),
         );
       case SettingsCategory.reminders:
@@ -1063,13 +1161,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           title: 'Remind Teachers',
           subtitle: 'Automated email dispatch for grading deadlines and missing documents.',
           icon: Icons.mark_email_read_outlined,
+          headerTrailing: helpButton,
           child: _buildTeacherRemindersSection(isDark),
+        );
+      case SettingsCategory.uploadQueue:
+        return _buildSectionCard(
+          title: 'Batch Upload & Queue Limit',
+          subtitle: 'Configure max queued documents and worker concurrency for DepEd hardware.',
+          icon: Icons.queue_outlined,
+          headerTrailing: helpButton,
+          child: _buildUploadQueueSection(isDark),
         );
       case SettingsCategory.appearance:
         return _buildSectionCard(
           title: 'Appearance & Feedback',
           subtitle: 'Personalize themes, haptic feedback, and audio effects.',
           icon: Icons.palette_outlined,
+          headerTrailing: helpButton,
           child: _buildAppearanceSection(isDark),
         );
       case SettingsCategory.about:
@@ -1077,6 +1185,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           title: 'About, Support & System Information',
           subtitle: 'App version, diagnostics, documentation, and local storage cache.',
           icon: Icons.info_outline_rounded,
+          headerTrailing: helpButton,
           child: _buildAboutSection(isDark),
         );
     }
@@ -1088,12 +1197,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildMobileProfileCard(user, isDark),
+          Row(
+            children: [
+              _buildSidebarGroupLabel('ACCOUNT', isDark),
+              const Spacer(),
+              GuidedTourHelpButton(
+                onPressed: () => _startSettingsTour(),
+                tooltip: 'Settings Guide',
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          _buildMobileProfileCard(user, isDark, key: _tourProfileKey),
           const SizedBox(height: 20),
           _buildSidebarGroupLabel('ACCOUNT SECURITY', isDark),
           const SizedBox(height: 6),
           _buildMobileGroupedCard([
             _buildMobileTile(
+              key: _tourSecurityKey,
               icon: Icons.security_rounded,
               title: 'Account Security',
               subtitle: '2FA, session timeouts & password security',
@@ -1116,14 +1237,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             const SizedBox(height: 6),
             _buildMobileGroupedCard([
               _buildMobileTile(
-                icon: Icons.school_outlined,
-                title: 'Academic & Graduation',
-                subtitle: 'School years & graduation settings',
-                onTap: () => _openSubpage(context, SettingsCategory.academic, user),
-                isDark: isDark,
-              ),
-              _buildMobileTileDivider(isDark),
-              _buildMobileTile(
+                key: _tourAdminToolsKey,
                 icon: Icons.folder_copy_outlined,
                 title: 'Document Requirements',
                 subtitle: 'Configure JHS & SHS requirements',
@@ -1144,7 +1258,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               _buildMobileTile(
                 icon: Icons.manage_accounts_outlined,
                 title: 'Academic & Class Management',
-                subtitle: 'Years, sections & class advisers',
+                subtitle: 'Academic years, classes, teachers & auto-graduation',
                 trailing: const Icon(Icons.open_in_new_rounded, size: 18),
                 onTap: () => TeacherManagementModal.open(context),
                 isDark: isDark,
@@ -1165,6 +1279,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 onTap: () => _openSubpage(context, SettingsCategory.reminders, user),
                 isDark: isDark,
               ),
+              _buildMobileTileDivider(isDark),
+              _buildMobileTile(
+                icon: Icons.queue_outlined,
+                title: 'Upload & Queue',
+                subtitle: 'Batch queue limit & concurrency',
+                onTap: () => _openSubpage(context, SettingsCategory.uploadQueue, user),
+                isDark: isDark,
+              ),
             ], isDark),
             const SizedBox(height: 20),
           ],
@@ -1172,6 +1294,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           const SizedBox(height: 6),
           _buildMobileGroupedCard([
             _buildMobileTile(
+              key: widget.userRole == 'admin' ? null : _tourAdminToolsKey,
               icon: Icons.palette_outlined,
               title: 'Appearance & Feedback',
               subtitle: 'Themes, sound effects & haptics',
@@ -1212,8 +1335,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  Widget _buildMobileProfileCard(UserModel user, bool isDark) {
+  Widget _buildMobileProfileCard(UserModel user, bool isDark, {Key? key}) {
     return Material(
+      key: key,
       color: Colors.transparent,
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
@@ -1238,17 +1362,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
           child: Row(
             children: [
-              CircleAvatar(
+              UserAvatar(
+                avatarUrl: user.avatarUrl,
+                initials: _userInitials(user),
                 radius: 26,
                 backgroundColor: AppColors.primaryGreen,
-                child: Text(
-                  user.firstName.isNotEmpty ? user.firstName[0].toUpperCase() : 'U',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 20,
-                  ),
-                ),
+                textColor: Colors.white,
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -1329,6 +1448,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Widget _buildMobileTile({
+    Key? key,
     required IconData icon,
     required String title,
     required String subtitle,
@@ -1337,6 +1457,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     Widget? trailing,
   }) {
     return Material(
+      key: key,
       color: Colors.transparent,
       child: InkWell(
         onTap: () {
@@ -1418,12 +1539,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         icon = Icons.person_outline_rounded;
         builder = (isDark) => _buildProfileSection(user, isDark);
         break;
-      case SettingsCategory.academic:
-        title = 'Academic & Graduation';
-        subtitle = 'School years & graduation settings';
-        icon = Icons.school_outlined;
-        builder = (isDark) => _buildAcademicGraduationSection(isDark);
-        break;
       case SettingsCategory.autoEnroll:
         title = 'Auto-Enrollment';
         subtitle = 'Student enrollment auto-update rules';
@@ -1435,6 +1550,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         subtitle = 'Teacher deadline email reminders';
         icon = Icons.mark_email_read_outlined;
         builder = (isDark) => _buildTeacherRemindersSection(isDark);
+        break;
+      case SettingsCategory.uploadQueue:
+        title = 'Upload & Queue';
+        subtitle = 'Batch queue limit & concurrency';
+        icon = Icons.queue_outlined;
+        builder = (isDark) => _buildUploadQueueSection(isDark);
         break;
       case SettingsCategory.appearance:
         title = 'Appearance & Feedback';
@@ -1538,6 +1659,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     required String subtitle,
     required IconData icon,
     required Widget child,
+    Widget? headerTrailing,
   }) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
@@ -1600,6 +1722,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ],
                 ),
               ),
+              if (headerTrailing != null) ...[
+                const SizedBox(width: 8),
+                headerTrailing,
+              ],
             ],
           ),
           const SizedBox(height: 18),
@@ -1615,49 +1741,92 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     return Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Row(
-                              children: [
-                                const CircleAvatar(
-                                  radius: 24,
-                                  backgroundColor: AppColors.primaryGreen,
-                                  child: Icon(
-                                    Icons.person,
-                                    size: 24,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                                const SizedBox(width: AppSizes.p16),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        '${user.firstName} ${user.lastName}',
-                                        style: const TextStyle(
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.bold,
+                            Consumer(
+                              builder: (context, ref, _) {
+                                final liveUser =
+                                    ref.watch(authProvider).valueOrNull ??
+                                    ref.watch(profileProvider).valueOrNull ??
+                                    user;
+                                return Row(
+                                  children: [
+                                    UserAvatar(
+                                      avatarUrl: liveUser.avatarUrl,
+                                      initials: _userInitials(liveUser),
+                                      radius: 28,
+                                      backgroundColor: AppColors.primaryGreen,
+                                      textColor: Colors.white,
+                                      showEditBadge: true,
+                                      onTap: () =>
+                                          _openAvatarPicker(context, liveUser),
+                                    ),
+                                    const SizedBox(width: AppSizes.p16),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            '${liveUser.firstName} ${liveUser.lastName}',
+                                            style: const TextStyle(
+                                              fontSize: 16,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            'Role: ${liveUser.role.toUpperCase().replaceAll('_', ' ')}',
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              color:
+                                                  Theme.of(context).brightness ==
+                                                      Brightness.dark
+                                                  ? AppColors.darkTextSecondary
+                                                  : Colors.grey,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 4),
+                                          TextButton.icon(
+                                            onPressed: () => _openAvatarPicker(
+                                              context,
+                                              liveUser,
+                                            ),
+                                            icon: const Icon(
+                                              Icons.photo_camera_outlined,
+                                              size: 15,
+                                            ),
+                                            label: const Text('Change Photo'),
+                                            style: TextButton.styleFrom(
+                                              foregroundColor:
+                                                  AppColors.primaryGreen,
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 6,
+                                                    vertical: 2,
+                                                  ),
+                                              minimumSize: Size.zero,
+                                              tapTargetSize:
+                                                  MaterialTapTargetSize
+                                                      .shrinkWrap,
+                                              textStyle: const TextStyle(
+                                                fontSize: 12.5,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    if (_isProfileLoading)
+                                      const SizedBox(
+                                        width: 20,
+                                        height: 20,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
                                         ),
                                       ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        'Role: ${user.role.toUpperCase().replaceAll('_', ' ')}',
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          color: Theme.of(context).brightness == Brightness.dark
-                                              ? AppColors.darkTextSecondary
-                                              : Colors.grey,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                if (_isProfileLoading)
-                                  const SizedBox(
-                                    width: 20,
-                                    height: 20,
-                                    child: CircularProgressIndicator(strokeWidth: 2),
-                                  ),
-                              ],
+                                  ],
+                                );
+                              },
                             ),
                             const SizedBox(height: AppSizes.p20),
                             Form(
@@ -1665,7 +1834,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              CustomTextField(
+                              AppTextField(
                                 hintText: 'First Name',
                                 prefixIcon: Icons.badge_outlined,
                                 controller: _firstNameCtrl,
@@ -1675,7 +1844,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                     AppValidators.validateRequired(v, 'First Name'),
                               ),
                               const SizedBox(height: AppSizes.p16),
-                              CustomTextField(
+                              AppTextField(
                                 hintText: 'Middle Name (Optional)',
                                 prefixIcon: Icons.badge_outlined,
                                 controller: _middleNameCtrl,
@@ -1683,7 +1852,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 inputFormatters: [TitleCaseTextInputFormatter()],
                               ),
                               const SizedBox(height: AppSizes.p16),
-                              CustomTextField(
+                              AppTextField(
                                 hintText: 'Last Name',
                                 prefixIcon: Icons.badge_outlined,
                                 controller: _lastNameCtrl,
@@ -1723,7 +1892,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                       _extCtrl.text.isNotEmpty) {
                                     controller.text = _extCtrl.text;
                                   }
-                                  return CustomTextField(
+                                  return AppTextField(
                                     hintText: 'Suffix (Optional)',
                                     prefixIcon: Icons.text_format,
                                     controller: controller,
@@ -1735,7 +1904,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 },
                               ),
                               const SizedBox(height: AppSizes.p16),
-                              CustomTextField(
+                              AppTextField(
                                 hintText: 'Phone Number (Starts with 09)',
                                 prefixIcon: Icons.phone_outlined,
                                 controller: _phoneCtrl,
@@ -1747,7 +1916,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 validator: AppValidators.validatePhone,
                               ),
                               const SizedBox(height: AppSizes.p16),
-                              CustomTextField(
+                              AppTextField(
                                 hintText: 'Email Address',
                                 prefixIcon: Icons.email_outlined,
                                 controller: _emailCtrl,
@@ -1904,377 +2073,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           child,
         ],
       ),
-    );
-  }
-
-  Widget _buildAcademicGraduationSkeleton(bool isDark) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: isDark ? AppColors.darkSurface2 : Colors.grey.shade50,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
-            ),
-          ),
-          child: const Row(
-            children: [
-              AppSkeletonLoader(width: 36, height: 36, borderRadius: 8),
-              SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    AppSkeletonLoader(width: 120, height: 11),
-                    SizedBox(height: 6),
-                    AppSkeletonLoader(width: 160, height: 16),
-                  ],
-                ),
-              ),
-              AppSkeletonLoader(width: 54, height: 22, borderRadius: 6),
-            ],
-          ),
-        ),
-        const SizedBox(height: 14),
-        const Row(
-          children: [
-            AppSkeletonLoader(width: 130, height: 14),
-            SizedBox(width: 16),
-            AppSkeletonLoader(width: 130, height: 14),
-          ],
-        ),
-        const SizedBox(height: 14),
-        const AppSkeletonLoader(width: double.infinity, height: 42, borderRadius: 8),
-      ],
-    );
-  }
-
-  Widget _buildAcademicGraduationSection(bool isDark) {
-    return Consumer(
-      builder: (context, ref, _) {
-        final academicYearsAsync = ref.watch(academicYearsListProvider);
-        final sysSettingsAsync = ref.watch(systemSettingsProvider);
-        final settingsMap = sysSettingsAsync.asData?.value ?? {};
-        final isDark = Theme.of(context).brightness == Brightness.dark;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            academicYearsAsync.when(
-              loading: () => Column(
-                children: [
-                  _buildFunctionalCard(
-                    isDark: isDark,
-                    icon: Icons.calendar_month_rounded,
-                    title: 'Active Academic Year & Schedule',
-                    subtitle: 'Current school year and date boundaries',
-                    child: _buildAcademicGraduationSkeleton(isDark),
-                  ),
-                  const SizedBox(height: 16),
-                  _buildFunctionalCard(
-                    isDark: isDark,
-                    icon: Icons.school_rounded,
-                    title: 'Auto-Graduation',
-                    subtitle: 'Sequential graduation for Grade 10 and Grade 12',
-                    child: const AppSkeletonLoader(
-                      width: double.infinity,
-                      height: 44,
-                      borderRadius: 8,
-                    ),
-                  ),
-                ],
-              ),
-              error: (err, _) => Text(
-                'Error loading academic years: $err',
-                style: const TextStyle(color: Colors.red),
-              ),
-              data: (years) {
-                final activeYear = years.cast<AcademicYearModel?>().firstWhere(
-                  (y) => y?.status == 'active',
-                  orElse: () => null,
-                );
-                if (years.isEmpty) {
-                  return _buildFunctionalCard(
-                    isDark: isDark,
-                    icon: Icons.calendar_month_rounded,
-                    title: 'Active Academic Year & Schedule',
-                    subtitle: 'Current school year and date boundaries',
-                    trailing: IconButton(
-                      icon: const Icon(Icons.refresh, size: 20),
-                      tooltip: 'Refresh Academic Year',
-                      onPressed: () => ref.invalidate(academicYearsListProvider),
-                    ),
-                    child: const Text(
-                      'No academic years found. Configure an academic year in Academic & Class Management first.',
-                      style: TextStyle(color: AppColors.warning, fontSize: 13),
-                    ),
-                  );
-                }
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // ── Section 1: Active Academic Year & Schedule ──
-                    _buildFunctionalCard(
-                      isDark: isDark,
-                      icon: Icons.calendar_month_rounded,
-                      title: 'Active Academic Year & Schedule',
-                      subtitle: 'Current school year and schedule dates',
-                      trailing: IconButton(
-                        icon: const Icon(Icons.refresh, size: 20),
-                        tooltip: 'Refresh Academic Year',
-                        onPressed: () => ref.invalidate(academicYearsListProvider),
-                      ),
-                      child: activeYear == null
-                          ? Container(
-                              width: double.infinity,
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: AppColors.warning.withValues(alpha: 0.1),
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(
-                                  color: AppColors.warning.withValues(alpha: 0.3),
-                                ),
-                              ),
-                              child: const Text(
-                                'No active academic year found. An administrator must activate a school year in Academic & Class Management.',
-                                style: TextStyle(color: AppColors.warning, fontSize: 13),
-                              ),
-                            )
-                          : Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Container(
-                                  width: double.infinity,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 12,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-                                    borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(
-                                      color: isDark
-                                          ? AppColors.darkBorder
-                                          : Colors.grey.shade200,
-                                    ),
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      const Icon(
-                                        Icons.calendar_month,
-                                        color: AppColors.primaryGreen,
-                                        size: 22,
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              'Active Academic Year',
-                                              style: TextStyle(
-                                                fontSize: 11,
-                                                color: isDark
-                                                    ? AppColors.darkTextSecondary
-                                                    : Colors.grey.shade600,
-                                                fontWeight: FontWeight.w500,
-                                              ),
-                                            ),
-                                            const SizedBox(height: 2),
-                                            Text(
-                                              activeYear.yearRange,
-                                              style: TextStyle(
-                                                fontSize: 15,
-                                                fontWeight: FontWeight.bold,
-                                                color: isDark
-                                                    ? AppColors.darkTextPrimary
-                                                    : AppColors.textPrimary,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 8,
-                                          vertical: 3,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: AppColors.primaryGreen
-                                              .withValues(alpha: 0.15),
-                                          borderRadius: BorderRadius.circular(6),
-                                        ),
-                                        child: const Text(
-                                          'Active',
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            color: AppColors.primaryGreen,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(height: 12),
-                                Wrap(
-                                  spacing: 20,
-                                  runSpacing: 8,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  children: [
-                                    Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        const Icon(
-                                          Icons.calendar_today_outlined,
-                                          size: 15,
-                                          color: AppColors.primaryGreen,
-                                        ),
-                                        const SizedBox(width: 6),
-                                        Text(
-                                          'Start: ${activeYear.startDate ?? "Not set"}',
-                                          style: const TextStyle(
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w500,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        const Icon(
-                                          Icons.event_available_outlined,
-                                          size: 15,
-                                          color: AppColors.primaryGreen,
-                                        ),
-                                        const SizedBox(width: 6),
-                                        Text(
-                                          'End: ${activeYear.endDate ?? "Not set"}',
-                                          style: const TextStyle(
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w500,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 14),
-                                OutlinedButton.icon(
-                                  onPressed: () => showDialog(
-                                    context: context,
-                                    builder: (_) => _EditScheduleDatesDialog(
-                                      year: activeYear,
-                                    ),
-                                  ),
-                                  icon: const Icon(Icons.date_range),
-                                  label: const Text('Edit Schedule Dates'),
-                                  style: OutlinedButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(vertical: 13),
-                                    side: const BorderSide(
-                                      color: AppColors.primaryGreen,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                    ),
-
-                    if (activeYear != null) ...[
-                      const SizedBox(height: 16),
-                      // ── Section 2: Auto-Graduation ──
-                      _buildFunctionalCard(
-                        isDark: isDark,
-                        icon: Icons.school_rounded,
-                        title: 'Auto-Graduation',
-                        subtitle: 'Promote or graduate eligible students automatically',
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                color: isDark
-                                    ? Colors.blue.withValues(alpha: 0.08)
-                                    : Colors.blue.shade50,
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(
-                                  color: isDark
-                                      ? Colors.blue.withValues(alpha: 0.2)
-                                      : Colors.blue.shade200,
-                                ),
-                              ),
-                              child: Row(
-                                children: [
-                                  const Icon(
-                                    Icons.info_outline,
-                                    size: 16,
-                                    color: Colors.blue,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      'Auto-graduation runs sequentially (Grade 10 then Grade 12) once end date is reached. Requires both dates set.',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: isDark
-                                            ? Colors.blue.shade300
-                                            : Colors.blue,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 14),
-                            FilledButton.icon(
-                              onPressed: () => _handleRunAutoGraduation(
-                                context,
-                                ref,
-                              ),
-                              icon: const Icon(Icons.school),
-                              label: const FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text('Check / Run Auto-Graduation Now'),
-                              ),
-                              style: FilledButton.styleFrom(
-                                backgroundColor: AppColors.primaryGreen,
-                                foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(vertical: 14),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ],
-                );
-              },
-            ),
-            const SizedBox(height: 16),
-            // ── Section 3: Auto-Archiving Grace Period ──
-            _buildFunctionalCard(
-              isDark: isDark,
-              icon: Icons.archive_outlined,
-              title: 'Auto-Archiving Grace Period',
-              subtitle: 'Cutoff schedule for archiving inactive enrollments',
-              child: sysSettingsAsync.isLoading
-                  ? const Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        AppSkeletonLoader(width: 180, height: 14),
-                        SizedBox(height: 10),
-                        AppSkeletonLoader(width: double.infinity, height: 42, borderRadius: 8),
-                      ],
-                    )
-                  : _GracePeriodSettingsSection(settingsMap: settingsMap),
-            ),
-          ],
-        );
-      },
     );
   }
 
@@ -2606,6 +2404,203 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         );
   }
 
+  Widget _buildUploadQueueSection(bool isDark) {
+    return Consumer(
+      builder: (context, ref, _) {
+        final sysSettingsAsync = ref.watch(systemSettingsProvider);
+        final settingsMap = sysSettingsAsync.asData?.value ?? {};
+        final queueLimit =
+            int.tryParse(settingsMap['upload_queue_limit'] ?? '30') ?? 30;
+        final concurrencyLimit =
+            int.tryParse(settingsMap['upload_concurrency_limit'] ?? '2') ?? 2;
+        final autoSaveExact =
+            (settingsMap['upload_auto_save_exact'] ?? 'false') == 'true';
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.primaryGreen.withValues(alpha: 0.06),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: AppColors.primaryGreen.withValues(alpha: 0.2),
+                ),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    Icons.memory_rounded,
+                    size: 16,
+                    color: AppColors.primaryGreen,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Recommended for DepEd DCP units (4–8 GB RAM): Queue Limit 30 files and 2 Concurrent Workers to prevent OCR memory spikes and SQLite write locks.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: isDark ? AppColors.darkTextPrimary : AppColors.primaryGreen,
+                        height: 1.4,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSizes.p16),
+            Text(
+              'Batch Upload Queue Limit',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Maximum number of documents that can be queued in one batch upload:',
+              style: TextStyle(
+                fontSize: 12,
+                color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade600,
+              ),
+            ),
+            const SizedBox(height: AppSizes.p12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [10, 20, 30, 50, 100].map((limit) {
+                final isSelected = queueLimit == limit;
+                return ChoiceChip(
+                  label: Text(
+                    limit == 30 ? '$limit Files (Recommended)' : '$limit Files',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+                      color: isSelected
+                          ? Colors.white
+                          : (isDark ? AppColors.darkTextPrimary : AppColors.textPrimary),
+                    ),
+                  ),
+                  selected: isSelected,
+                  selectedColor: AppColors.primaryGreen,
+                  backgroundColor: isDark ? AppColors.darkSurface2 : Colors.grey.shade100,
+                  showCheckmark: false,
+                  onSelected: (_) {
+                    ref
+                        .read(systemSettingsProvider.notifier)
+                        .updateSetting('upload_queue_limit', limit.toString());
+                  },
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: AppSizes.p20),
+            Text(
+              'Concurrent Processing Workers',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'How many files are identified/uploaded at the same time:',
+              style: TextStyle(
+                fontSize: 12,
+                color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade600,
+              ),
+            ),
+            const SizedBox(height: AppSizes.p12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                (1, '1 Worker (4GB RAM Safe)'),
+                (2, '2 Workers (Recommended)'),
+                (3, '3 Workers (Fast PC)'),
+              ].map((item) {
+                final workers = item.$1;
+                final label = item.$2;
+                final isSelected = concurrencyLimit == workers;
+                return ChoiceChip(
+                  label: Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+                      color: isSelected
+                          ? Colors.white
+                          : (isDark ? AppColors.darkTextPrimary : AppColors.textPrimary),
+                    ),
+                  ),
+                  selected: isSelected,
+                  selectedColor: AppColors.primaryGreen,
+                  backgroundColor: isDark ? AppColors.darkSurface2 : Colors.grey.shade100,
+                  showCheckmark: false,
+                  onSelected: (_) {
+                    ref
+                        .read(systemSettingsProvider.notifier)
+                        .updateSetting('upload_concurrency_limit', workers.toString());
+                  },
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: AppSizes.p16),
+            Divider(color: isDark ? AppColors.darkBorder : Colors.grey.shade200),
+            const SizedBox(height: AppSizes.p12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                const Icon(
+                  Icons.bolt_rounded,
+                  color: AppColors.primaryGreen,
+                  size: 22,
+                ),
+                const SizedBox(width: AppSizes.p12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Auto-Save Exact Student Matches',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: Theme.of(context).colorScheme.onSurface,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Automatically upload & save files in Single-Type Batch mode when LRN or unique full name matches 100%',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Switch(
+                  value: autoSaveExact,
+                  activeThumbColor: AppColors.primaryGreen,
+                  onChanged: (val) {
+                    ref
+                        .read(systemSettingsProvider.notifier)
+                        .updateSetting('upload_auto_save_exact', val ? 'true' : 'false');
+                  },
+                ),
+              ],
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   Widget _buildAppearanceSection(bool isDark) {
     return Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -2745,6 +2740,58 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                         ),
                                       ],
                                     ),
+                                    const SizedBox(height: AppSizes.p16),
+                                    // High Contrast Mode Switch Toggle
+                                    Builder(
+                                      builder: (context) {
+                                        final isHighContrast = ref.watch(highContrastProvider);
+                                        final accentColor = Theme.of(context).colorScheme.primary;
+                                        return Row(
+                                          children: [
+                                            Icon(
+                                              Icons.contrast_rounded,
+                                              color: isHighContrast
+                                                  ? accentColor
+                                                  : (isDark ? Colors.white54 : Colors.grey.shade600),
+                                              size: 22,
+                                            ),
+                                            const SizedBox(width: AppSizes.p12),
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                children: [
+                                                  const Text(
+                                                    'High Contrast Mode',
+                                                    style: TextStyle(
+                                                      fontSize: 15,
+                                                      fontWeight: FontWeight.w600,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(height: 2),
+                                                  Text(
+                                                    'Boost text, border, and background contrast for better readability',
+                                                    style: TextStyle(
+                                                      fontSize: 13,
+                                                      color: isDark
+                                                          ? AppColors.darkTextSecondary
+                                                          : AppColors.textSecondary,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                            Switch(
+                                              value: isHighContrast,
+                                              activeThumbColor: accentColor,
+                                              onChanged: (val) {
+                                                HapticService.selection();
+                                                ref.read(highContrastProvider.notifier).setEnabled(val);
+                                              },
+                                            ),
+                                          ],
+                                        );
+                                      },
+                                    ),
                                   ],
                                 );
                               },
@@ -2857,13 +2904,146 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
+  Widget _buildUpdateAvailableBanner(AppUpdateInfo updateInfo, bool isDark) {
+    final latestLabel = updateInfo.latestVersion.startsWith('v')
+        ? updateInfo.latestVersion
+        : 'v${updateInfo.latestVersion}';
+    final currentLabel = updateInfo.currentVersion.startsWith('v')
+        ? updateInfo.currentVersion
+        : 'v${updateInfo.currentVersion}';
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: AppColors.primaryGreen.withValues(alpha: isDark ? 0.14 : 0.08),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: AppColors.primaryGreen.withValues(alpha: isDark ? 0.4 : 0.3),
+        ),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final isCompact = constraints.maxWidth < 460;
+          final bannerInfo = Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: AppColors.primaryGreen.withValues(alpha: isDark ? 0.24 : 0.14),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(
+                  Icons.system_update_rounded,
+                  color: AppColors.primaryGreen,
+                  size: 18,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          'Update Available',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: AppColors.primaryGreen.withValues(alpha: isDark ? 0.25 : 0.15),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            latestLabel,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.primaryGreen,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'New release $latestLabel is ready to install (current: $currentLabel).',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          );
+
+          final updateButton = ElevatedButton.icon(
+            onPressed: () async {
+              await showUpdateAvailableDialog(
+                context,
+                updateInfo: updateInfo,
+              );
+              if (mounted) {
+                await _refreshInstallerCacheSize();
+              }
+            },
+            icon: const Icon(Icons.download_rounded, size: 15),
+            label: const Text('Update Now'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primaryGreen,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+          );
+
+          if (isCompact) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                bannerInfo,
+                const SizedBox(height: 10),
+                updateButton,
+              ],
+            );
+          }
+
+          return Row(
+            children: [
+              Expanded(child: bannerInfo),
+              const SizedBox(width: 12),
+              updateButton,
+            ],
+          );
+        },
+      ),
+    );
+  }
+
   Widget _buildAboutSection(bool isDark) {
     final sizeLabel = AppUpdateService.formatBytes(_installerCacheSizeBytes);
     final hasCache = _installerCacheSizeBytes > 0;
+    final hasUpdate = _updateInfo?.hasUpdate ?? false;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (hasUpdate && _updateInfo != null) ...[
+          _buildUpdateAvailableBanner(_updateInfo!, isDark),
+          const SizedBox(height: 16),
+        ],
         // ── 1. Application & System Info ──
         _buildFunctionalCard(
           isDark: isDark,
@@ -2944,7 +3124,90 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
         const SizedBox(height: 16),
 
-        // ── 2. Developer & Technical Support ──
+        // ── 2. Privacy Notice & Regulatory Compliance ──
+        _buildFunctionalCard(
+          isDark: isDark,
+          icon: Icons.verified_user_outlined,
+          title: 'Privacy Notice & Regulatory Compliance',
+          subtitle: 'ISO Standards & Philippine Laws (R.A. 10173, DepEd Orders)',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'TIS-RMS operates under international software, security, and records management standards alongside Philippine statutory and DepEd data governance mandates.',
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.45,
+                  color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade700,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: isDark ? AppColors.darkSurfaceCard : Colors.white,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+                  ),
+                ),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final standard in const [
+                      'ISO/IEC 25010',
+                      'ISO/IEC 27001',
+                      'ISO 15489-1',
+                      'ISO 9241-210',
+                      'R.A. 10173 Data Privacy Act',
+                      'DepEd Order No. 58, s. 2017 & No. 4, s. 2014',
+                      'R.A. 9470',
+                      'R.A. 10175',
+                      'R.A. 8792',
+                    ])
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: AppColors.primaryGreen.withValues(alpha: isDark ? 0.16 : 0.08),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: AppColors.primaryGreen.withValues(alpha: 0.3),
+                          ),
+                        ),
+                        child: Text(
+                          standard,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: isDark ? Colors.white : AppColors.primaryGreen,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              ElevatedButton.icon(
+                onPressed: () => PrivacyComplianceDialog.show(context),
+                icon: const Icon(Icons.policy_outlined, size: 15),
+                label: const Text('Read Full Privacy Notice'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primaryGreen,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                ),
+              ),
+            ],
+          ),
+        ),
+
+        const SizedBox(height: 16),
+
+        // ── 3. Developer & Technical Support ──
         _buildFunctionalCard(
           isDark: isDark,
           icon: Icons.support_agent_rounded,
@@ -2998,6 +3261,38 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   final isCompact = btnConstraints.maxWidth < 460;
                   final actionButtons = <Widget>[
                     ElevatedButton.icon(
+                      onPressed: () => DocumentationScreen.open(context),
+                      icon: const Icon(Icons.menu_book_rounded, size: 15),
+                      label: const Text('User Guide & Docs'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primaryGreen,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () {
+                        final nav = Navigator.of(context);
+                        if (nav.canPop()) {
+                          nav.popUntil((route) => route.isFirst);
+                        }
+                        ref.read(guidedTourTriggerProvider.notifier).state++;
+                      },
+                      icon: const Icon(Icons.explore_outlined, size: 15),
+                      label: const Text('Guided Tour'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: isDark ? AppColors.darkTextPrimary : Colors.black87,
+                        side: BorderSide(
+                          color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      ),
+                    ),
+                    OutlinedButton.icon(
                       onPressed: () async {
                         final messenger = ScaffoldMessenger.of(context);
                         final uri = Uri.parse(
@@ -3021,10 +3316,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       },
                       icon: const Icon(Icons.email_outlined, size: 15),
                       label: const Text('Contact via Email'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primaryGreen,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: isDark ? AppColors.darkTextPrimary : Colors.black87,
+                        side: BorderSide(
+                          color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                         textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                       ),
@@ -3082,18 +3379,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                         ),
                       ),
-                    ElevatedButton.icon(
-                      onPressed: () => DocumentationScreen.open(context),
-                      icon: const Icon(Icons.menu_book_rounded, size: 15),
-                      label: const Text('User Guide & Docs'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primaryGreen,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                        textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                      ),
-                    ),
                   ];
 
                   if (isCompact) {
@@ -3933,334 +4218,6 @@ class _TransferProgressDialogState extends State<_TransferProgressDialog> {
   }
 }
 
-class _EditScheduleDatesDialog extends ConsumerStatefulWidget {
-  final AcademicYearModel year;
-  const _EditScheduleDatesDialog({required this.year});
-
-  @override
-  ConsumerState<_EditScheduleDatesDialog> createState() =>
-      _EditScheduleDatesDialogState();
-}
-
-class _EditScheduleDatesDialogState
-    extends ConsumerState<_EditScheduleDatesDialog> {
-  DateTime? _startDate;
-  DateTime? _endDate;
-  bool _isLoading = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _startDate = widget.year.startDate != null
-        ? DateTime.tryParse(widget.year.startDate!)
-        : null;
-    _endDate = widget.year.endDate != null
-        ? DateTime.tryParse(widget.year.endDate!)
-        : null;
-  }
-
-  String? _formatYmd(DateTime? dt) {
-    if (dt == null) return null;
-    return '${dt.year.toString().padLeft(4, '0')}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
-  }
-
-  Future<void> _handleSave() async {
-    setState(() => _isLoading = true);
-    try {
-      await ref.read(setupMutationProvider.notifier).updateAcademicYear(
-            id: widget.year.id,
-            yearRange: widget.year.yearRange,
-            status: widget.year.status,
-            startDate: _formatYmd(_startDate),
-            endDate: _formatYmd(_endDate),
-          );
-      ref.invalidate(academicYearsListProvider);
-      if (!mounted) return;
-      Navigator.pop(context);
-      showSuccessDialog(
-        context,
-        message:
-            'Schedule dates updated for Academic Year ${widget.year.yearRange}!',
-      );
-    } catch (e) {
-      if (!mounted) return;
-      showErrorDialog(
-        context,
-        'Save Failed',
-        e.toString().replaceAll('Exception: ', ''),
-      );
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final isNarrow = MediaQuery.of(context).size.width < 500 ||
-        Theme.of(context).platform == TargetPlatform.android;
-
-    return CustomModal(
-      title: 'Edit Schedule Dates',
-      icon: Icons.calendar_today,
-      maxWidth: 460,
-      content: Padding(
-        padding: EdgeInsets.all(isNarrow ? 14 : AppSizes.p20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: isDark ? AppColors.darkSurface2 : Colors.grey.shade50,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
-                ),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.school, size: 20, color: AppColors.primaryGreen),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Academic Year: ${widget.year.yearRange} (${widget.year.status.toUpperCase()})',
-                      style:
-                          const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: Container(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
-                      ),
-                      color: isDark ? AppColors.darkSurface2 : Colors.grey.shade50,
-                    ),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: () async {
-                        final picked = await showDatePicker(
-                          context: context,
-                          initialDate: _startDate ?? DateTime.now(),
-                          firstDate: DateTime(1990),
-                          lastDate: DateTime(2100),
-                        );
-                        if (picked != null) {
-                          setState(() => _startDate = picked);
-                        }
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              "Start Date",
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade600,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Row(
-                              children: [
-                                const Icon(Icons.calendar_today, size: 16, color: AppColors.primaryGreen),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                  child: Text(
-                                    _startDate != null ? _formatYmd(_startDate)! : "Select Start",
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w500,
-                                      color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
-                                    ),
-                                  ),
-                                ),
-                                if (_startDate != null)
-                                  InkWell(
-                                    onTap: () => setState(() => _startDate = null),
-                                    borderRadius: BorderRadius.circular(12),
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(2.0),
-                                      child: Icon(
-                                        Icons.close_rounded,
-                                        size: 16,
-                                        color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade600,
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Container(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
-                      ),
-                      color: isDark ? AppColors.darkSurface2 : Colors.grey.shade50,
-                    ),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: () async {
-                        final picked = await showDatePicker(
-                          context: context,
-                          initialDate: _endDate ?? _startDate ?? DateTime.now(),
-                          firstDate: DateTime(1990),
-                          lastDate: DateTime(2100),
-                        );
-                        if (picked != null) {
-                          setState(() => _endDate = picked);
-                        }
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              "End Date",
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade600,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Row(
-                              children: [
-                                const Icon(Icons.event, size: 16, color: AppColors.primaryGreen),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                  child: Text(
-                                    _endDate != null ? _formatYmd(_endDate)! : "Select End",
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w500,
-                                      color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
-                                    ),
-                                  ),
-                                ),
-                                if (_endDate != null)
-                                  InkWell(
-                                    onTap: () => setState(() => _endDate = null),
-                                    borderRadius: BorderRadius.circular(12),
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(2.0),
-                                      child: Icon(
-                                        Icons.close_rounded,
-                                        size: 16,
-                                        color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade600,
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 24),
-            if (isNarrow)
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SizedBox(
-                    height: 48,
-                    child: ElevatedButton(
-                      onPressed: _isLoading ? null : _handleSave,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primaryGreen,
-                        foregroundColor: Colors.white,
-                      ),
-                      child: _isLoading
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : const FittedBox(fit: BoxFit.scaleDown, child: Text('Save Dates')),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    height: 48,
-                    child: OutlinedButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: const FittedBox(fit: BoxFit.scaleDown, child: Text('Cancel')),
-                    ),
-                  ),
-                ],
-              )
-            else
-              Row(
-                children: [
-                  Expanded(
-                    child: SizedBox(
-                      height: 48,
-                      child: OutlinedButton(
-                        onPressed: () => Navigator.pop(context),
-                        child: const FittedBox(fit: BoxFit.scaleDown, child: Text('Cancel')),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: SizedBox(
-                      height: 48,
-                      child: ElevatedButton(
-                        onPressed: _isLoading ? null : _handleSave,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primaryGreen,
-                          foregroundColor: Colors.white,
-                        ),
-                        child: _isLoading
-                            ? const SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                            )
-                          : const FittedBox(fit: BoxFit.scaleDown, child: Text('Save Dates')),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _DeactivateConfirmationDialog extends StatefulWidget {
   const _DeactivateConfirmationDialog();
 
@@ -4318,14 +4275,10 @@ class _DeactivateConfirmationDialogState
             style: TextStyle(fontWeight: FontWeight.w500),
           ),
           const SizedBox(height: 12),
-          TextField(
+          AppTextField(
             controller: _confirmController,
             autofocus: true,
-            decoration: const InputDecoration(
-              hintText: 'Type DEACTIVATE',
-              border: OutlineInputBorder(),
-              isDense: true,
-            ),
+            hintText: 'Type DEACTIVATE',
             onChanged: (_) => setState(() {}),
           ),
         ],
@@ -4373,437 +4326,6 @@ class _DeactivateConfirmationDialogState
               ),
             ],
           ),
-      ],
-    );
-  }
-}
-
-
-
-class _GracePeriodSettingsSection extends ConsumerStatefulWidget {
-  final Map<String, String> settingsMap;
-
-  const _GracePeriodSettingsSection({required this.settingsMap});
-
-  @override
-  ConsumerState<_GracePeriodSettingsSection> createState() => _GracePeriodSettingsSectionState();
-}
-
-class _GracePeriodSettingsSectionState extends ConsumerState<_GracePeriodSettingsSection> {
-  DateTime? _selectedCutoffDate;
-  DateTime? _initialCutoffDate;
-  bool _isSaving = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _initCutoffDate();
-  }
-
-  @override
-  void didUpdateWidget(covariant _GracePeriodSettingsSection oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.settingsMap['auto_archive_datetime'] != widget.settingsMap['auto_archive_datetime'] ||
-        oldWidget.settingsMap['enrollment_grace_period_days'] != widget.settingsMap['enrollment_grace_period_days']) {
-      _initCutoffDate();
-    }
-  }
-
-  void _initCutoffDate() {
-    final dtStr = widget.settingsMap['auto_archive_datetime'];
-    if (dtStr != null && dtStr.trim().isNotEmpty) {
-      final parsed = DateTime.tryParse(dtStr);
-      if (parsed != null) {
-        _selectedCutoffDate = parsed;
-        _initialCutoffDate = parsed;
-        return;
-      }
-    }
-
-    // Fallback: start_date of active year + grace period days
-    final graceDays = int.tryParse(widget.settingsMap['enrollment_grace_period_days'] ?? '30') ?? 30;
-    final years = ref.read(academicYearsListProvider).asData?.value ?? [];
-    final active = years.cast<AcademicYearModel?>().firstWhere(
-      (y) => y?.status == 'active',
-      orElse: () => null,
-    );
-    if (active?.startDate != null) {
-      final start = DateTime.tryParse(active!.startDate!);
-      if (start != null) {
-        _selectedCutoffDate = start.add(Duration(days: graceDays));
-        _initialCutoffDate = _selectedCutoffDate;
-        return;
-      }
-    }
-    _selectedCutoffDate = DateTime.now().add(Duration(days: graceDays));
-    _initialCutoffDate = _selectedCutoffDate;
-  }
-
-  String _formatDisplayDate(DateTime? dt) {
-    if (dt == null) return 'No cutoff date selected';
-    const months = [
-      'January', 'February', 'March', 'April', 'May', 'June',
-      'July', 'August', 'September', 'October', 'November', 'December'
-    ];
-    return '${months[dt.month - 1]} ${dt.day}, ${dt.year}';
-  }
-
-  Future<void> _pickCutoffDate(BuildContext context) async {
-    final initial = _selectedCutoffDate ?? DateTime.now();
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: initial,
-      firstDate: DateTime(2020),
-      lastDate: DateTime(2040),
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: Theme.of(context).colorScheme.copyWith(
-                  primary: AppColors.primaryGreen,
-                  onPrimary: Colors.white,
-                ),
-          ),
-          child: child!,
-        );
-      },
-    );
-
-    if (picked != null) {
-      setState(() {
-        _selectedCutoffDate = DateTime(picked.year, picked.month, picked.day, 23, 59, 59);
-      });
-    }
-  }
-
-  Future<void> _saveCutoffDate(AcademicYearModel? activeYear) async {
-    if (_selectedCutoffDate == null) return;
-    setState(() => _isSaving = true);
-
-    try {
-      final isoString = _selectedCutoffDate!.toIso8601String();
-      int calculatedDays = 30;
-
-      if (activeYear?.startDate != null) {
-        final start = DateTime.tryParse(activeYear!.startDate!);
-        if (start != null) {
-          calculatedDays = _selectedCutoffDate!.difference(start).inDays;
-        }
-      } else {
-        calculatedDays = _selectedCutoffDate!.difference(DateTime.now()).inDays;
-      }
-
-      final safeDays = calculatedDays > 0 ? calculatedDays.toString() : '0';
-
-      await ref.read(systemSettingsProvider.notifier).updateSetting(
-        'auto_archive_datetime',
-        isoString,
-      );
-      await ref.read(systemSettingsProvider.notifier).updateSetting(
-        'enrollment_grace_period_days',
-        safeDays,
-      );
-
-      if (mounted) {
-        setState(() {
-          _initialCutoffDate = _selectedCutoffDate;
-        });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Archiving cutoff date saved: ${_formatDisplayDate(_selectedCutoffDate)} ($safeDays days grace period)',
-            ),
-            backgroundColor: AppColors.primaryGreen,
-            duration: const Duration(seconds: 3),
-          ),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to save cutoff date: $e'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _isSaving = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final isEnabled = (widget.settingsMap['auto_archive_enabled'] ?? 'true') != 'false';
-
-    final academicYearsAsync = ref.watch(academicYearsListProvider);
-    final activeYear = academicYearsAsync.asData?.value.cast<AcademicYearModel?>().firstWhere(
-      (y) => y?.status == 'active',
-      orElse: () => null,
-    );
-
-    int diffDays = 0;
-    if (_selectedCutoffDate != null) {
-      if (activeYear?.startDate != null) {
-        final start = DateTime.tryParse(activeYear!.startDate!);
-        if (start != null) {
-          diffDays = _selectedCutoffDate!.difference(start).inDays;
-        }
-      } else {
-        diffDays = _selectedCutoffDate!.difference(DateTime.now()).inDays;
-      }
-    }
-
-    final bool isCutoffChanged = _selectedCutoffDate != null &&
-        (_initialCutoffDate == null ||
-            _selectedCutoffDate!.year != _initialCutoffDate!.year ||
-            _selectedCutoffDate!.month != _initialCutoffDate!.month ||
-            _selectedCutoffDate!.day != _initialCutoffDate!.day);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Header Row with Toggle
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Icon(
-              Icons.archive_outlined,
-              color: AppColors.primaryGreen,
-              size: 24,
-            ),
-            const SizedBox(width: AppSizes.p12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Automatic Archiving Grace Period',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: Theme.of(context).colorScheme.onSurface,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'Set a cutoff date for auto-archiving. Students with status "Enrolled" who have no enrollment in the active academic year will be marked Inactive and archived once this cutoff date is reached.',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Switch(
-              value: isEnabled,
-              activeThumbColor: AppColors.primaryGreen,
-              onChanged: (val) {
-                ref.read(systemSettingsProvider.notifier).updateSetting(
-                  'auto_archive_enabled',
-                  val.toString(),
-                );
-              },
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSizes.p12),
-
-        if (!isEnabled) ...[
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Colors.amber.withValues(alpha: isDark ? 0.12 : 0.08),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(
-                color: Colors.amber.withValues(alpha: isDark ? 0.3 : 0.5),
-              ),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.pause_circle_outline,
-                  color: isDark ? Colors.amber.shade300 : Colors.amber.shade800,
-                  size: 20,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'Automatic archiving is currently turned OFF. Enrolled students will not be automatically archived.',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade700,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ] else ...[
-          // Cutoff Date Picker Card
-          Container(
-            width: double.infinity,
-            decoration: BoxDecoration(
-              color: isDark ? AppColors.darkSurface2 : Colors.grey.shade50,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
-              ),
-            ),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(10),
-              onTap: () => _pickCutoffDate(context),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.event_available_rounded,
-                      color: AppColors.primaryGreen,
-                      size: 24,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Cutoff Date (Grace Period Deadline)',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w500,
-                              color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade600,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            _formatDisplayDate(_selectedCutoffDate),
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
-                              color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: () => _pickCutoffDate(context),
-                      icon: const Icon(Icons.edit_calendar_outlined, size: 15),
-                      label: const Text('Change Date', style: TextStyle(fontSize: 12)),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.primaryGreen,
-                        side: const BorderSide(color: AppColors.primaryGreen),
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-
-          // Calculated Days Helper Preview
-          Builder(
-            builder: (_) {
-              Color bgColor;
-              Color borderColor;
-              Color textColor;
-              IconData iconData;
-              String helperText;
-
-              if (activeYear?.startDate != null) {
-                if (diffDays > 0) {
-                  bgColor = AppColors.primaryGreen.withValues(alpha: isDark ? 0.15 : 0.08);
-                  borderColor = AppColors.primaryGreen.withValues(alpha: 0.3);
-                  textColor = isDark ? Colors.green.shade300 : AppColors.primaryGreen;
-                  iconData = Icons.schedule_rounded;
-                  helperText = 'Grace Period: $diffDays days after active school year start (${activeYear!.startDate})';
-                } else if (diffDays == 0) {
-                  bgColor = Colors.amber.withValues(alpha: isDark ? 0.15 : 0.08);
-                  borderColor = Colors.amber.withValues(alpha: 0.4);
-                  textColor = isDark ? Colors.amber.shade300 : Colors.amber.shade900;
-                  iconData = Icons.warning_amber_rounded;
-                  helperText = 'Cutoff matches first day of classes (${activeYear!.startDate}) — 0 days grace period.';
-                } else {
-                  bgColor = Colors.red.withValues(alpha: isDark ? 0.15 : 0.08);
-                  borderColor = Colors.red.withValues(alpha: 0.4);
-                  textColor = isDark ? Colors.red.shade300 : Colors.red.shade800;
-                  iconData = Icons.error_outline_rounded;
-                  helperText = 'Cutoff is ${diffDays.abs()} days before school year start (${activeYear!.startDate}). Please select a date after opening.';
-                }
-              } else {
-                bgColor = isDark ? AppColors.darkSurfaceCard : Colors.grey.shade100;
-                borderColor = isDark ? AppColors.darkBorder : Colors.grey.shade300;
-                textColor = isDark ? AppColors.darkTextSecondary : Colors.grey.shade700;
-                iconData = Icons.info_outline_rounded;
-                helperText = 'Calculated: $diffDays days from today (No active school year start date configured).';
-              }
-
-              return Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                decoration: BoxDecoration(
-                  color: bgColor,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: borderColor),
-                ),
-                child: Row(
-                  children: [
-                    Icon(iconData, size: 16, color: textColor),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        helperText,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: textColor,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-          if (isCutoffChanged) ...[
-            const SizedBox(height: 12),
-
-            // Save Button
-            Align(
-              alignment: Alignment.centerLeft,
-              child: ElevatedButton.icon(
-                onPressed: _isSaving ? null : () => _saveCutoffDate(activeYear),
-                icon: _isSaving
-                    ? const SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Icon(Icons.save_outlined, size: 16),
-                label: Text(
-                  _isSaving ? 'Saving...' : 'Save Cutoff Date',
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primaryGreen,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                  elevation: 0,
-                ),
-              ),
-            ),
-          ],
-        ],
       ],
     );
   }

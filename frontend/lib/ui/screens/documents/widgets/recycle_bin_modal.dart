@@ -7,6 +7,7 @@ import 'package:frontend/ui/shared/dialogs/error_dialog.dart';
 import 'package:frontend/ui/shared/dialogs/success_dialog.dart';
 import 'package:frontend/ui/shared/inputs/app_search_bar.dart';
 import 'package:frontend/ui/shared/modals/custom_modal.dart';
+import 'package:frontend/ui/shared/widgets/adaptive_side_sheet.dart';
 import 'package:frontend/ui/shared/widgets/app_error_state.dart';
 import 'package:frontend/domain/repositories/document_repository.dart'
     show TrashDocumentModel;
@@ -46,16 +47,11 @@ class _RecycleBinModalState extends ConsumerState<RecycleBinModal> {
     final isDark = context.isDark;
     final screenW = MediaQuery.of(context).size.width;
     final isMobile = screenW < 700;
+    final isSideSheet = isInsideAdaptiveSideSheet(context);
     final trashAsync = ref.watch(trashDocumentsProvider);
 
-    return CustomModal(
-      title: 'Recycle Bin',
-      icon: Icons.delete_outline,
-      maxWidth: 800,
-      content: ConstrainedBox(
-        constraints: const BoxConstraints(maxHeight: 800),
-        child: Column(
-          children: [
+    final bodyColumn = Column(
+      children: [
             // Top Bar: Multi-Select Header OR Search & Controls Header
             trashAsync.maybeWhen(
               data: (items) {
@@ -284,7 +280,7 @@ class _RecycleBinModalState extends ConsumerState<RecycleBinModal> {
                                     onSelected: (val) {
                                       if (val == 'restore') _handleRestore(item.id);
                                       if (val == 'delete') {
-                                        _handlePermanentDelete(item.id);
+                                        _handlePermanentDelete(item);
                                       }
                                     },
                                     itemBuilder: (ctx) => [
@@ -346,7 +342,7 @@ class _RecycleBinModalState extends ConsumerState<RecycleBinModal> {
                                         ),
                                         tooltip: 'Delete permanently',
                                         onPressed: () =>
-                                            _handlePermanentDelete(item.id),
+                                            _handlePermanentDelete(item),
                                       ),
                                     ],
                                   ),
@@ -359,7 +355,62 @@ class _RecycleBinModalState extends ConsumerState<RecycleBinModal> {
               ),
             ),
           ],
+        );
+
+    if (isSideSheet) {
+      return ColoredBox(
+        color: isDark ? AppColors.darkSurfaceCard : AppColors.pageBackground,
+        child: Column(
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+              color: AppColors.primaryGreen,
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.delete_outline,
+                    color: Colors.white,
+                    size: 22,
+                  ),
+                  const SizedBox(width: 10),
+                  const Expanded(
+                    child: Text(
+                      'Recycle Bin',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(
+                      Icons.close,
+                      color: Colors.white,
+                      size: 20,
+                    ),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(),
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(child: bodyColumn),
+          ],
         ),
+      );
+    }
+
+    return CustomModal(
+      title: 'Recycle Bin',
+      icon: Icons.delete_outline,
+      maxWidth: 800,
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 800),
+        child: bodyColumn,
       ),
     );
   }
@@ -405,6 +456,7 @@ class _RecycleBinModalState extends ConsumerState<RecycleBinModal> {
                 hint: 'Search recycle bin...',
                 controller: _searchController,
                 focusNode: _searchFocusNode,
+                debounceDuration: const Duration(milliseconds: 280),
                 onChanged: (v) => setState(() {}),
                 maxWidth: isMobile ? constraints.maxWidth : 300,
               ),
@@ -618,7 +670,119 @@ class _RecycleBinModalState extends ConsumerState<RecycleBinModal> {
     }
   }
 
-  Future<void> _handlePermanentDelete(int id) async {
+  Future<bool> _showFinalPermanentDeleteConfirmation({
+    String? fileName,
+    int? count,
+  }) async {
+    if (!mounted) return false;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isBulk = count != null;
+    final targetSummary = isBulk
+        ? 'You are about to permanently delete $count selected ${count == 1 ? 'document' : 'documents'}.'
+        : 'You are about to permanently delete "${fileName ?? 'this document'}".';
+    final reminderMessage = isBulk
+        ? 'This action cannot be undone. Please confirm that you have the updated, correct, or replacement copies of these files ready before permanently deleting.'
+        : 'This action cannot be undone. Please confirm that you have the updated, correct, or replacement copy of this file ready before permanently deleting.';
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: isDark ? AppColors.darkSurfaceCard : Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: AppColors.error.withValues(alpha: isDark ? 0.2 : 0.12),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.delete_forever_rounded,
+                color: AppColors.error,
+                size: 20,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Flexible(
+              child: Text(
+                'Final Confirmation',
+                style: TextStyle(
+                  color: isDark
+                      ? AppColors.darkTextPrimary
+                      : AppColors.textPrimary,
+                  fontSize: 17,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              targetSummary,
+              style: TextStyle(
+                color: isDark
+                    ? AppColors.darkTextPrimary
+                    : AppColors.textPrimary,
+                fontWeight: FontWeight.w600,
+                fontSize: 13.5,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.error.withValues(alpha: isDark ? 0.14 : 0.08),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: AppColors.error.withValues(alpha: isDark ? 0.35 : 0.25),
+                ),
+              ),
+              child: Text(
+                reminderMessage,
+                style: TextStyle(
+                  color: isDark
+                      ? AppColors.darkTextSecondary
+                      : AppColors.textSecondary,
+                  fontSize: 13,
+                  height: 1.4,
+                ),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(
+              'Cancel',
+              style: TextStyle(
+                color: isDark
+                    ? AppColors.darkTextSecondary
+                    : AppColors.textSecondary,
+              ),
+            ),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.error,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Yes, Permanently Delete'),
+          ),
+        ],
+      ),
+    );
+
+    return confirmed == true;
+  }
+
+  Future<void> _handlePermanentDelete(TrashDocumentModel item) async {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final confirm = await showDialog<bool>(
       context: context,
@@ -641,7 +805,7 @@ class _RecycleBinModalState extends ConsumerState<RecycleBinModal> {
           ],
         ),
         content: Text(
-          'Are you sure you want to permanently delete this document? This will remove the file from the disk and cannot be undone.',
+          'Are you sure you want to permanently delete "${item.fileName}"? This will remove the file from the disk and cannot be undone.',
           style: TextStyle(
             color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
           ),
@@ -665,10 +829,15 @@ class _RecycleBinModalState extends ConsumerState<RecycleBinModal> {
       ),
     );
 
-    if (confirm != true) return;
+    if (confirm != true || !mounted) return;
+
+    final finalConfirm = await _showFinalPermanentDeleteConfirmation(
+      fileName: item.fileName,
+    );
+    if (!finalConfirm || !mounted) return;
 
     try {
-      await ref.read(trashMutationProvider.notifier).permanentDelete(id);
+      await ref.read(trashMutationProvider.notifier).permanentDelete(item.id);
       if (mounted) {
         showSuccessDialog(context, message: 'Document permanently deleted.');
       }
@@ -730,7 +899,12 @@ class _RecycleBinModalState extends ConsumerState<RecycleBinModal> {
       ),
     );
 
-    if (confirm != true) return;
+    if (confirm != true || !mounted) return;
+
+    final finalConfirm = await _showFinalPermanentDeleteConfirmation(
+      count: ids.length,
+    );
+    if (!finalConfirm || !mounted) return;
 
     try {
       await ref.read(trashMutationProvider.notifier).bulkPermanentDelete(ids);

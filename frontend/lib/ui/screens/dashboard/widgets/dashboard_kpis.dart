@@ -16,8 +16,9 @@ class DashboardKpisSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final user = ref.watch(authProvider).value;
-    final isTeacher = user?.role == 'teacher';
+    final isTeacher = ref.watch(
+      authProvider.select((a) => a.valueOrNull?.role == 'teacher'),
+    );
     final kpisAsync = ref.watch(dashboardKpisProvider);
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -92,17 +93,21 @@ class DigitalizationProgressKpiCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final user = ref.watch(authProvider).value;
-    if (user?.role == 'teacher') return const SizedBox.shrink();
+    final isTeacher = ref.watch(
+      authProvider.select((a) => a.valueOrNull?.role == 'teacher'),
+    );
+    if (isTeacher) return const SizedBox.shrink();
 
     final kpisAsync = ref.watch(dashboardKpisProvider);
     return kpisAsync.when(
       skipLoadingOnReload: true,
       loading: () => const _KpiSkeleton(),
       error: (e, _) => const SizedBox.shrink(),
-      data: (kpis) => _DigitalizationCard(
-        data: kpis.digitalization,
-        activeYear: kpis.activeAcademicYear,
+      data: (kpis) => RepaintBoundary(
+        child: _DigitalizationCard(
+          data: kpis.digitalization,
+          activeYear: kpis.activeAcademicYear,
+        ),
       ),
     );
   }
@@ -113,17 +118,21 @@ class StatusDistributionKpiCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final user = ref.watch(authProvider).value;
-    if (user?.role == 'teacher') return const SizedBox.shrink();
+    final isTeacher = ref.watch(
+      authProvider.select((a) => a.valueOrNull?.role == 'teacher'),
+    );
+    if (isTeacher) return const SizedBox.shrink();
 
     final kpisAsync = ref.watch(dashboardKpisProvider);
     return kpisAsync.when(
       skipLoadingOnReload: true,
       loading: () => const _KpiSkeleton(),
       error: (e, _) => const SizedBox.shrink(),
-      data: (kpis) => _StatusDistributionCard(
-        entries: kpis.statusDistribution,
-        activeYear: kpis.activeAcademicYear,
+      data: (kpis) => RepaintBoundary(
+        child: _StatusDistributionCard(
+          entries: kpis.statusDistribution,
+          activeYear: kpis.activeAcademicYear,
+        ),
       ),
     );
   }
@@ -134,18 +143,22 @@ class DocTypeBreakdownKpiCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final user = ref.watch(authProvider).value;
-    if (user?.role == 'teacher') return const SizedBox.shrink();
+    final isTeacher = ref.watch(
+      authProvider.select((a) => a.valueOrNull?.role == 'teacher'),
+    );
+    if (isTeacher) return const SizedBox.shrink();
 
     final kpisAsync = ref.watch(dashboardKpisProvider);
     return kpisAsync.when(
       skipLoadingOnReload: true,
       loading: () => const _KpiSkeleton(),
       error: (e, _) => const SizedBox.shrink(),
-      data: (kpis) => _DocTypePieCard(
-        entries: kpis.docTypeBreakdown,
-        docTypeByGrade: kpis.docTypeByGrade,
-        activeYear: kpis.activeAcademicYear,
+      data: (kpis) => RepaintBoundary(
+        child: _DocTypePieCard(
+          entries: kpis.docTypeBreakdown,
+          docTypeByGrade: kpis.docTypeByGrade,
+          activeYear: kpis.activeAcademicYear,
+        ),
       ),
     );
   }
@@ -156,17 +169,21 @@ class UploadTrendKpiCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final user = ref.watch(authProvider).value;
-    if (user?.role == 'teacher') return const SizedBox.shrink();
+    final isTeacher = ref.watch(
+      authProvider.select((a) => a.valueOrNull?.role == 'teacher'),
+    );
+    if (isTeacher) return const SizedBox.shrink();
 
     final kpisAsync = ref.watch(dashboardKpisProvider);
     return kpisAsync.when(
       skipLoadingOnReload: true,
       loading: () => const _KpiSkeleton(),
       error: (e, _) => const SizedBox.shrink(),
-      data: (kpis) => _UploadTrendCard(
-        entries: kpis.uploadTrend,
-        activeYear: kpis.activeAcademicYear,
+      data: (kpis) => RepaintBoundary(
+        child: _UploadTrendCard(
+          entries: kpis.uploadTrend,
+          activeYear: kpis.activeAcademicYear,
+        ),
       ),
     );
   }
@@ -177,17 +194,21 @@ class StorageAnalyticsKpiCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final user = ref.watch(authProvider).value;
-    if (user?.role == 'teacher') return const SizedBox.shrink();
+    final isTeacher = ref.watch(
+      authProvider.select((a) => a.valueOrNull?.role == 'teacher'),
+    );
+    if (isTeacher) return const SizedBox.shrink();
 
     final kpisAsync = ref.watch(dashboardKpisProvider);
     return kpisAsync.when(
       skipLoadingOnReload: true,
       loading: () => const _KpiSkeleton(),
       error: (e, _) => const SizedBox.shrink(),
-      data: (kpis) => _StorageCard(
-        analytics: kpis.storageAnalytics,
-        activeYear: kpis.activeAcademicYear,
+      data: (kpis) => RepaintBoundary(
+        child: _StorageCard(
+          analytics: kpis.storageAnalytics,
+          activeYear: kpis.activeAcademicYear,
+        ),
       ),
     );
   }

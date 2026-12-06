@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,6 +17,7 @@ class AppSearchBar extends ConsumerStatefulWidget {
   final bool collapsible;
   final bool hideIconWhenExpanded;
   final bool autofocus;
+  final Duration? debounceDuration;
 
   const AppSearchBar({
     super.key,
@@ -30,6 +32,7 @@ class AppSearchBar extends ConsumerStatefulWidget {
     this.collapsible = false,
     this.hideIconWhenExpanded = false,
     this.autofocus = false,
+    this.debounceDuration,
   });
 
   @override
@@ -41,6 +44,7 @@ class _AppSearchBarState extends ConsumerState<AppSearchBar> {
   late FocusNode _focusNode;
   bool _hasText = false;
   bool _isExpanded = false;
+  Timer? _debounceTimer;
 
   OverlayEntry? _overlayEntry;
   final LayerLink _layerLink = LayerLink();
@@ -310,6 +314,7 @@ class _AppSearchBarState extends ConsumerState<AppSearchBar> {
                                 borderRadius: BorderRadius.circular(8),
                                 canRequestFocus: false,
                                 onTap: () {
+                                  _debounceTimer?.cancel();
                                   final selected = term;
                                   _controller.text = selected;
                                   _controller.selection = TextSelection.collapsed(
@@ -400,6 +405,7 @@ class _AppSearchBarState extends ConsumerState<AppSearchBar> {
 
   @override
   void dispose() {
+    _debounceTimer?.cancel();
     _removeOverlay();
     _controller.removeListener(_onTextChanged);
     _focusNode.removeListener(_onFocusChanged);
@@ -409,6 +415,7 @@ class _AppSearchBarState extends ConsumerState<AppSearchBar> {
   }
 
   void _handleSubmit(String val) {
+    _debounceTimer?.cancel();
     final query = val.trim();
     if (query.isNotEmpty) {
       if (widget.enableHistory) {
@@ -494,7 +501,16 @@ class _AppSearchBarState extends ConsumerState<AppSearchBar> {
               autofocus: widget.autofocus,
               textInputAction: TextInputAction.search,
               onSubmitted: _handleSubmit,
-              onChanged: widget.onChanged,
+              onChanged: (val) {
+                _debounceTimer?.cancel();
+                if (widget.debounceDuration != null && val.isNotEmpty) {
+                  _debounceTimer = Timer(widget.debounceDuration!, () {
+                    if (mounted) widget.onChanged?.call(val);
+                  });
+                } else {
+                  widget.onChanged?.call(val);
+                }
+              },
               onTap: () {
                 if (widget.enableHistory) {
                   _showOverlay();
@@ -539,6 +555,7 @@ class _AppSearchBarState extends ConsumerState<AppSearchBar> {
                         ),
                         splashRadius: 16,
                         onPressed: () {
+                          _debounceTimer?.cancel();
                           _controller.clear();
                           widget.onChanged?.call('');
                           setState(() {

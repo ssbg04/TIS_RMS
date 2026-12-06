@@ -60,6 +60,7 @@ dependencies:
   audioplayers: ^6.8.1
   package_info_plus: ^8.1.0
   device_info_plus: ^12.4.0
+  connectivity_plus: ^6.1.1
   spreadsheet_decoder: ^2.3.0
   pdf: ^3.12.0
   local_auth: ^3.0.2
@@ -128,17 +129,17 @@ flutter_launcher_icons:
   ios: false
   windows:
     generate: true
-    image_path: "assets/images/logo.png"
+    image_path: "assets/images/app_icon_windows.png"
     icon_size: 256
-  image_path: "assets/images/logo.png"
-  image_path_android: "assets/images/logo_foreground.png"
-  adaptive_icon_background: "#FFFFFF"
-  adaptive_icon_foreground: "assets/images/logo_foreground.png"
+  image_path: "assets/images/app_icon_opaque.png"
+  image_path_android: "assets/images/app_icon_opaque.png"
+  adaptive_icon_background: "#1D7D38"
+  adaptive_icon_foreground: "assets/images/app_icon_android_fg.png"
 
 msix_config:
   display_name: TIS RMS
   publisher_display_name: BSIT3DSB
   identity_name: com.crischarles.tisrms
   msix_version: 1.0.1.2
-  logo_path: "assets/images/logo.png"
+  logo_path: "assets/images/app_icon_opaque.png"
   capabilities: internetClient

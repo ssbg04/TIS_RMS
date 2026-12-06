@@ -12,6 +12,7 @@ import '../../layouts/android_bottom_nav_layout.dart';
 import '../../providers/auth_provider.dart';
 import '../../shared/widgets/abstract_background.dart';
 import '../../shared/widgets/app_button_loader.dart';
+import '../../shared/widgets/app_logo.dart';
 import '../../shared/dialogs/disconnected_dialog.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/services/app_update_service.dart';
@@ -212,16 +213,16 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                               BoxShadow(
                                 color: (isDark ? Colors.black : Colors.green.shade900)
                                     .withValues(alpha: 0.12),
-                                blurRadius: 28,
-                                spreadRadius: 4,
-                                offset: const Offset(0, 8),
+                                blurRadius: 10,
+                                spreadRadius: 2,
+                                offset: const Offset(0, 6),
                               ),
                             ],
                           ),
-                          child: Image.asset(
-                            'assets/images/logo.webp',
+                          child: const AppLogo(
                             width: 140,
                             height: 140,
+                            showTooltip: false,
                           ),
                         ),
                       ),

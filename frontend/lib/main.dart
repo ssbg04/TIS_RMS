@@ -9,10 +9,11 @@ import 'package:window_manager/window_manager.dart';
 
 // UI Imports
 import 'ui/screens/splash/splash_screen.dart';
+import 'ui/shared/widgets/global_connectivity_banner.dart';
 import 'core/navigation/navigation_service.dart';
 // Core Imports
+import 'core/network/api_constants.dart';
 import 'core/theme/app_theme.dart'; // Add this import
-import 'core/constants/app_colors.dart';
 import 'core/services/notification_service.dart';
 import 'core/services/background_sync_service.dart';
 import 'core/services/foreground_sync_service.dart';
@@ -26,6 +27,16 @@ import 'core/services/haptic_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Cap decoded image bitmap cache to keep RAM flat on low/midrange devices
+  if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
+    PaintingBinding.instance.imageCache.maximumSizeBytes = 60 << 20;
+    PaintingBinding.instance.imageCache.maximumSize = 80;
+  } else if (!kIsWeb &&
+      (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
+    PaintingBinding.instance.imageCache.maximumSizeBytes = 100 << 20;
+    PaintingBinding.instance.imageCache.maximumSize = 120;
+  }
 
   if (!kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
     await windowManager.ensureInitialized();
@@ -77,6 +88,7 @@ void main() async {
 
   await NotificationService().initialize();
   await ForegroundSyncService.stop();
+  await ApiConstants.initDeviceInfo();
 
   // Initialize user preferences for sound and vibration (both default to disabled)
   try {
@@ -118,6 +130,7 @@ class TisRmsApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final themeMode = ref.watch(themeModeProvider);
+    final isHighContrast = ref.watch(highContrastProvider);
 
     return InactivityWrapper(
       navigatorKey: navigatorKey,
@@ -126,8 +139,12 @@ class TisRmsApp extends ConsumerWidget {
         title: 'TIS RMS',
         debugShowCheckedModeBanner: false,
 
-        theme: AppTheme.lightTheme,
-        darkTheme: AppTheme.darkTheme,
+        theme: isHighContrast
+            ? AppTheme.highContrastLightTheme
+            : AppTheme.lightTheme,
+        darkTheme: isHighContrast
+            ? AppTheme.highContrastDarkTheme
+            : AppTheme.darkTheme,
         themeMode: themeMode,
         themeAnimationDuration: const Duration(milliseconds: 300),
         themeAnimationCurve: Curves.easeInOutCubic,
@@ -147,10 +164,20 @@ class TisRmsApp extends ConsumerWidget {
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 300),
               curve: Curves.easeInOutCubic,
-              color: isDark
-                  ? AppColors.darkPageBackground
-                  : AppColors.pageBackground,
-              child: SafeArea(child: child!),
+              color: Theme.of(context).scaffoldBackgroundColor,
+              child: SafeArea(
+                child: Stack(
+                  children: [
+                    child!,
+                    const Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      child: GlobalConnectivityBanner(),
+                    ),
+                  ],
+                ),
+              ),
             ),
           );
         },

@@ -5,17 +5,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/services/external_document_service.dart';
 import '../../../domain/entities/folder_model.dart';
 import '../../shared/inputs/app_search_bar.dart';
+import '../../providers/archives_provider.dart';
 import '../../providers/document_provider.dart';
 import '../../providers/student_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/setup_provider.dart';
 import '../../../domain/entities/setup_models.dart';
 import '../../shared/dialogs/document_properties_dialog.dart';
+import '../../shared/widgets/adaptive_side_sheet.dart';
 import '../../shared/widgets/app_pagination.dart';
 import '../../shared/widgets/app_error_state.dart';
 import '../../shared/widgets/app_empty_state.dart';
+import '../../shared/widgets/app_guided_tour.dart';
 import '../../shared/widgets/app_skeleton_loader.dart';
 import '../../providers/navigation_provider.dart';
 
@@ -44,6 +48,11 @@ import 'widgets/requirements_settings_modal.dart';
 import '../templates/templates_screen.dart';
 
 class DocumentsScreen extends ConsumerStatefulWidget {
+  /// Tour key attached to the mobile/Android header Upload CTA in
+  /// `AndroidBottomNavLayout` (where the desktop Upload button is hidden).
+  static final GlobalKey mobileUploadTourKey = GlobalKey();
+  static final GlobalKey mobilePrintQueueTourKey = GlobalKey();
+
   final String userRole;
 
   /// When set, the screen auto-filters to this student's documents
@@ -65,6 +74,11 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
   final FocusNode _searchFocusNode = FocusNode();
   final FocusNode _shortcutFocusNode = FocusNode();
   final GlobalKey _searchBarKey = GlobalKey();
+  final GlobalKey _tourUploadKey = GlobalKey();
+  final GlobalKey _tourFilterKey = GlobalKey();
+  final GlobalKey _tourQueueBinKey = GlobalKey();
+  final GlobalKey _tourContentKey = GlobalKey();
+  bool _tourAutoCheckInProgress = false;
   Timer? _debounce;
   bool _isGridView = false;
   late final TabController _tabController;
@@ -73,6 +87,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
   // --- Windows Explorer State Variables ---
   int? _openedFolderStudentId;
   String? _openedFolderName;
+  int? _lastLoadedDocStudentId;
 
   // Filter values — kept in sync with provider
   String _selectedStatus = 'All Statuses';
@@ -229,6 +244,9 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
               _shortcutFocusNode.requestFocus();
             }
           });
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            _maybeAutoStartDocumentsTour();
+          });
         }
       });
 
@@ -251,11 +269,151 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
           }
         },
       );
+      ref.read(tabBackRegistryProvider).register('Documents', _handleTabBack);
+      _maybeAutoStartDocumentsTour();
     });
+  }
+
+  Future<void> _maybeAutoStartDocumentsTour() async {
+    if (_tourAutoCheckInProgress) return;
+    _tourAutoCheckInProgress = true;
+    try {
+      await Future.delayed(const Duration(milliseconds: 800));
+      if (!mounted ||
+          GuidedTourService.isRunning ||
+          ref.read(activeTabProvider) != 'Documents') {
+        return;
+      }
+      final user = ref.read(authProvider).valueOrNull;
+      if (user == null) return;
+      final shouldStart = await GuidedTourService.shouldAutoStart(
+        user.id,
+        scope: 'documents',
+      );
+      if (!mounted ||
+          !shouldStart ||
+          GuidedTourService.isRunning ||
+          ref.read(activeTabProvider) != 'Documents') {
+        return;
+      }
+      _startDocumentsTour(markUserId: user.id);
+    } finally {
+      _tourAutoCheckInProgress = false;
+    }
+  }
+
+  void _startDocumentsTour({int? markUserId}) {
+    if (!mounted) return;
+    final hasMobilePrintBtn =
+        DocumentsScreen.mobilePrintQueueTourKey.currentContext != null;
+    GuidedTourService.start(
+      context,
+      steps: [
+        TourStep(
+          id: 'docs_upload',
+          title: 'Upload & 1 Type → Auto-Match',
+          description:
+              'Upload a single file or batch-upload one document type and let TIS RMS auto-match files to students by LRN/name.',
+          icon: Icons.cloud_upload_outlined,
+          targetKey: _tourUploadKey.currentContext != null
+              ? _tourUploadKey
+              : DocumentsScreen.mobileUploadTourKey,
+        ),
+        TourStep(
+          id: 'docs_filter',
+          title: 'Search & Filter Folders',
+          description:
+              'Search by student or filename, filter by document type, or switch between Student Folders and All Documents.',
+          icon: Icons.manage_search_rounded,
+          targetKey: _tourFilterKey,
+          onBeforeStep: () {
+            if (_tabController.index != 0) _tabController.animateTo(0);
+          },
+        ),
+        if (hasMobilePrintBtn) ...[
+          TourStep(
+            id: 'docs_print_queue',
+            title: 'Print Queue',
+            description:
+                'Queue multiple documents for batch printing and manage your print list.',
+            icon: Icons.print_outlined,
+            targetKey: DocumentsScreen.mobilePrintQueueTourKey,
+          ),
+          TourStep(
+            id: 'docs_more_options',
+            title: 'More Options & Recycle Bin',
+            description:
+                'Switch between List and Grid view, open Document Templates, restore deleted files from the Recycle Bin, or view the Download Guide.',
+            icon: Icons.more_vert_rounded,
+            targetKey: _tourQueueBinKey,
+          ),
+        ] else
+          TourStep(
+            id: 'docs_queue_bin',
+            title: 'Print Queue & More Options',
+            description:
+                'Queue multiple documents for batch printing, or open More Options (⋮) for Grid view, Document Templates, Recycle Bin, and Download Guide.',
+            icon: Icons.print_outlined,
+            targetKey: _tourQueueBinKey,
+          ),
+        TourStep(
+          id: 'docs_actions',
+          title: 'File Actions (⋯)',
+          description:
+              'In All Documents, open any file menu (⋯) to Preview, Open With, Edit in your default app, Upload New Version, or check Version History.',
+          icon: Icons.more_horiz_rounded,
+          targetKey: _tourContentKey,
+          onBeforeStep: () {
+            if (_tabController.index != 1) _tabController.animateTo(1);
+          },
+        ),
+      ],
+      onComplete: () {
+        if (markUserId != null) {
+          GuidedTourService.markCompleted(markUserId, scope: 'documents');
+        }
+      },
+    );
+  }
+
+  bool _handleTabBack() {
+    if (!mounted) return false;
+    if (_isMultiSelectMode) {
+      setState(() {
+        _isMultiSelectMode = false;
+        _selectedDocumentIds.clear();
+        if (_openedFolderStudentId != null) {
+          _openedFolderStudentId = null;
+          _openedFolderName = null;
+          if (_tabController.index != 0) {
+            _tabController.index = 0;
+          }
+        }
+      });
+      ref.read(openedFolderProvider.notifier).setFolder(null);
+      ref.read(documentQueryProvider.notifier).setStudentId(null);
+      return true;
+    }
+    if (_openedFolderStudentId != null) {
+      setState(() {
+        _openedFolderStudentId = null;
+        _openedFolderName = null;
+        if (_tabController.index != 0) {
+          _tabController.index = 0;
+        }
+      });
+      ref.read(openedFolderProvider.notifier).setFolder(null);
+      ref.read(documentQueryProvider.notifier).setStudentId(null);
+      return true;
+    }
+    return false;
   }
 
   @override
   void dispose() {
+    try {
+      ref.read(tabBackRegistryProvider).unregister('Documents');
+    } catch (_) {}
     _tabListener?.close();
     _folderListener?.close();
     _pollingTimer?.cancel();
@@ -422,11 +580,12 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
       _confirmArchive(document);
 
     } else if (action == 'open_with') {
-      // Open the document preview modal which has the Open With action
-      showDocumentPreview(context: context, document: document);
+      await ExternalDocumentService.openWith(context, document: document);
     } else if (action == 'edit') {
-      // Open preview modal; user can use the Edit button inside
-      showDocumentPreview(context: context, document: document);
+      await ExternalDocumentService.editInDefaultApp(
+        context,
+        document: document,
+      );
     } else if (action == 'upload_version') {
       await UploadVersionModal.show(context, document: document);
     } else if (action == 'version_history') {
@@ -715,8 +874,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
     }
   }
 
-  Widget _buildInlineMultiSelectHeader() {
-    final pageDocs = ref.watch(documentPageProvider).valueOrNull?.documents ?? [];
+  Widget _buildInlineMultiSelectHeader(List<DocumentModel> pageDocs) {
     final pageIds = pageDocs.map((d) => d.id).toSet();
     final bool allSelected = pageIds.isNotEmpty && pageIds.every((id) => _selectedDocumentIds.contains(id));
 
@@ -755,7 +913,6 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
     final requirementsAsync = ref.watch(documentRequirementsProvider);
     final academicYearsAsync = ref.watch(academicYearsProvider);
     final statusesAsync = ref.watch(documentStatusesProvider);
-    final foldersAsync = ref.watch(studentFoldersProvider);
     final screenW = MediaQuery.of(context).size.width;
     final isMobile = screenW < 700;
     final isStudentFiltered = query.studentId != null;
@@ -787,41 +944,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
       child: Focus(
         focusNode: _shortcutFocusNode,
         autofocus: true,
-        child: PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, result) {
-        if (didPop) return;
-        if (ref.read(activeTabProvider) != 'Documents') return;
-        if (_isMultiSelectMode) {
-          setState(() {
-            _isMultiSelectMode = false;
-            _selectedDocumentIds.clear();
-            if (_openedFolderStudentId != null) {
-              _openedFolderStudentId = null;
-              _openedFolderName = null;
-              if (_tabController.index != 0) {
-                _tabController.index = 0;
-              }
-            }
-          });
-          ref.read(openedFolderProvider.notifier).setFolder(null);
-          ref.read(documentQueryProvider.notifier).setStudentId(null);
-          return;
-        }
-        if (_openedFolderStudentId != null) {
-          setState(() {
-            _openedFolderStudentId = null;
-            _openedFolderName = null;
-            if (_tabController.index != 0) {
-              _tabController.index = 0;
-            }
-          });
-          ref.read(openedFolderProvider.notifier).setFolder(null);
-          ref.read(documentQueryProvider.notifier).setStudentId(null);
-          return;
-        }
-        ref.read(activeTabProvider.notifier).setTab('Dashboard');
-      },
+        child: KeyedSubtree(
       child: GestureDetector(
         onTap: () => FocusScope.of(context).unfocus(),
         behavior: HitTestBehavior.translucent,
@@ -836,13 +959,16 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
             children: [
               // ── Top Header or Inline Multi-Select Header ──
               if (_isMultiSelectMode)
-                _buildInlineMultiSelectHeader()
+                _buildInlineMultiSelectHeader(
+                  docState.valueOrNull?.documents ?? const <DocumentModel>[],
+                )
               else
                 _buildTopHeader(
                   isMobile,
                   isStudentFiltered,
                   query,
                   isFolderOpened,
+                  docState,
                   requirementsAsync,
                   academicYearsAsync,
                   statusesAsync,
@@ -851,6 +977,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
               // ── Tab Body ──
               Expanded(
                 child: Stack(
+                  key: _tourContentKey,
                   children: [
                     Positioned.fill(
                       child: TabBarView(
@@ -859,7 +986,6 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
                         children: [
                           // Tab 0: Student Folders
                           _buildFoldersTab(
-                            foldersAsync,
                             docState,
                             query,
                             isMobile,
@@ -953,7 +1079,9 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
   void _openFolder(dynamic folder) {
     final sId = folder.studentId as int?;
     if (sId == null) return;
-    final name = folder.name as String? ?? 'Student';
+    final String name = folder is FolderModel
+        ? _formatFolderDisplay(folder).title
+        : (folder.name as String? ?? 'Student');
     final String? lrn = (folder is FolderModel ? folder.studentLrn : null);
 
     setState(() {
@@ -963,6 +1091,31 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
     ref.read(documentQueryProvider.notifier).setStudentId(sId);
     ref.read(openedFolderProvider.notifier).setFolder(
       OpenedFolderData(id: sId, name: name, lrn: lrn),
+    );
+    _searchFocusNode.unfocus();
+    _searchController.clear();
+    ref.read(documentQueryProvider.notifier).setSearch('');
+  }
+
+  void _navigateToStudentFolderFromDoc(DocumentModel doc) {
+    if (doc.studentId == null) return;
+    final trimmedName = doc.studentName?.trim();
+    final name = (trimmedName != null && trimmedName.isNotEmpty)
+        ? trimmedName
+        : 'Student Documents';
+    _skipFilterClearOnNextTabChange = true;
+    setState(() {
+      _openedFolderStudentId = doc.studentId;
+      _openedFolderName = name;
+    });
+    _tabController.animateTo(0);
+    ref.read(documentQueryProvider.notifier).setStudentId(doc.studentId);
+    ref.read(openedFolderProvider.notifier).setFolder(
+      OpenedFolderData(
+        id: doc.studentId!,
+        name: name,
+        lrn: doc.studentLrn,
+      ),
     );
     _searchFocusNode.unfocus();
     _searchController.clear();
@@ -991,7 +1144,9 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
         color: isDark ? AppColors.darkSurface2 : const Color(0xFFF1F3F5),
         borderRadius: BorderRadius.circular(9),
         border: Border.all(
-          color: isDark ? AppColors.darkBorder : const Color(0xFFE9ECEF),
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.08)
+              : const Color(0xFFE9ECEF),
           width: 1,
         ),
       ),
@@ -1115,6 +1270,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
     bool isStudentFiltered,
     DocumentQueryParams query,
     bool isFolderOpened,
+    AsyncValue<dynamic> docState,
     AsyncValue<List<dynamic>> requirementsAsync,
     AsyncValue<List<dynamic>> academicYearsAsync,
     AsyncValue<List<String>> statusesAsync,
@@ -1126,27 +1282,29 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
       child: Container(
         height: 52,
         margin: EdgeInsets.symmetric(
-          horizontal: isMobile ? 8 : 16,
+          horizontal: isMobile ? 12 : 16,
           vertical: 8,
         ),
-        padding: EdgeInsets.symmetric(horizontal: isMobile ? 6 : 12),
-        decoration: BoxDecoration(
-          color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: isDark ? AppColors.darkBorder : AppColors.borderLight,
-            width: 1.0,
-          ),
-          boxShadow: isMobileOrAndroid
-              ? null
-              : [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.05),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-        ),
+        padding: EdgeInsets.symmetric(horizontal: isMobile ? 0 : 12),
+        decoration: isMobile
+            ? null
+            : BoxDecoration(
+                color: isDark ? AppColors.darkSurfaceCard : Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: isDark ? AppColors.darkBorder : AppColors.borderLight,
+                  width: 1.0,
+                ),
+                boxShadow: isMobileOrAndroid
+                    ? null
+                    : [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.05),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+              ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
@@ -1206,6 +1364,78 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
+                    if (docState.valueOrNull != null &&
+                        _lastLoadedDocStudentId == _openedFolderStudentId) ...[
+                      const SizedBox(width: 8),
+                      Builder(
+                        builder: (context) {
+                          final rawDocs =
+                              docState.valueOrNull!.documents ?? const [];
+                          final int fileCount = rawDocs
+                              .where(
+                                (d) =>
+                                    (d as DocumentModel).status != 'Archived' &&
+                                    d.studentId == _openedFolderStudentId,
+                              )
+                              .length;
+                          final int totalCount =
+                              (docState.valueOrNull!.total as int?) ?? fileCount;
+                          final int displayCount =
+                              totalCount > rawDocs.length ? totalCount : fileCount;
+                          return Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isDark
+                                  ? AppColors.darkSurface2
+                                  : const Color(0xFFF1F3F5),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: isDark
+                                    ? Colors.white.withValues(alpha: 0.08)
+                                    : const Color(0xFFE9ECEF),
+                              ),
+                            ),
+                            child: Text(
+                              '$displayCount ${displayCount == 1 ? 'file' : 'files'}',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: isDark
+                                    ? AppColors.darkTextSecondary
+                                    : AppColors.textSecondary,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                    if (_openedFolderStudentId != null) ...[
+                      const SizedBox(width: 4),
+                      IconButton(
+                        icon: const Icon(
+                          Icons.person_outline_rounded,
+                          size: 19,
+                        ),
+                        color: isDark
+                            ? AppColors.darkTextSecondary
+                            : AppColors.textSecondary,
+                        tooltip: 'View Student Profile',
+                        padding: const EdgeInsets.all(6),
+                        constraints: const BoxConstraints(
+                          minWidth: 32,
+                          minHeight: 32,
+                        ),
+                        onPressed: () => showStudentProfileModal(
+                          context,
+                          studentId: _openedFolderStudentId!,
+                          userRole: widget.userRole,
+                          hideEnrollmentActions: true,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -1238,145 +1468,152 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
               const Spacer(),
             ],
 
-            // Action buttons
-            if (!isMobile && !isFolderOpened && _tabController.index != 2) ...[
-              Tooltip(
-                richMessage: (_searchController.text.isNotEmpty || query.search.isNotEmpty)
-                    ? const TextSpan(text: 'Clear Search')
-                    : const TextSpan(
-                        text: 'Search Documents ',
-                        children: [
-                          TextSpan(
-                            text: '(Ctrl+F)',
-                            style: TextStyle(fontStyle: FontStyle.italic),
+            // Action buttons (Search & Filters)
+            Row(
+              key: _tourFilterKey,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (!isMobile && !isFolderOpened && _tabController.index != 2) ...[
+                  Tooltip(
+                    richMessage: (_searchController.text.isNotEmpty || query.search.isNotEmpty)
+                        ? const TextSpan(text: 'Clear Search')
+                        : const TextSpan(
+                            text: 'Search Documents ',
+                            children: [
+                              TextSpan(
+                                text: '(Ctrl+F)',
+                                style: TextStyle(fontStyle: FontStyle.italic),
+                              ),
+                            ],
                           ),
-                        ],
+                    child: IconButton(
+                      icon: Icon(
+                        (_searchController.text.isNotEmpty || query.search.isNotEmpty)
+                            ? Icons.close
+                            : Icons.search,
+                        size: 20,
+                        color: isDark ? AppColors.darkTextPrimary : Colors.black87,
                       ),
-                child: IconButton(
-                  icon: Icon(
-                    (_searchController.text.isNotEmpty || query.search.isNotEmpty)
-                        ? Icons.close
-                        : Icons.search,
-                    size: 20,
-                    color: isDark ? AppColors.darkTextPrimary : Colors.black87,
-                  ),
-                  padding: const EdgeInsets.all(8),
-                  constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                  onPressed: () {
-                    if (_searchController.text.isNotEmpty ||
-                        query.search.isNotEmpty) {
-                      _searchController.clear();
-                      ref.read(documentQueryProvider.notifier).setSearch('');
-                      setState(() => _foldersPage = 1);
-                      ref.invalidate(foldersProvider);
-                      ref.invalidate(studentFoldersProvider);
-                      ref.invalidate(documentPageProvider);
-                    } else {
-                      _showSearchDialog(context);
-                    }
-                  },
-                ),
-              ),
-            ],
-
-            const SizedBox(width: 2),
-
-            // Multi-Select Toggle (Desktop non-Windows only, icon only, no background, no border)
-            if (!isMobile && defaultTargetPlatform != TargetPlatform.windows && widget.userRole != 'teacher' && (_tabController.index == 1 || isFolderOpened)) ...[
-              Tooltip(
-                message: _isMultiSelectMode ? 'Exit Multi-Select' : 'Multi-Select',
-                child: IconButton(
-                  style: IconButton.styleFrom(
-                    backgroundColor: Colors.transparent,
-                    side: BorderSide.none,
-                    shadowColor: Colors.transparent,
-                    padding: const EdgeInsets.all(8),
-                  ),
-                  constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                  onPressed: () {
-                    setState(() {
-                      _isMultiSelectMode = !_isMultiSelectMode;
-                      if (!_isMultiSelectMode) _selectedDocumentIds.clear();
-                    });
-                  },
-                  icon: Icon(
-                    Icons.checklist_rounded,
-                    size: 20,
-                    color: _isMultiSelectMode
-                        ? AppColors.primaryGreen
-                        : (isDark ? AppColors.darkTextPrimary : AppColors.textSecondary),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 2),
-            ],
-
-            // Folder Filters (Academic Year, Grade Level, Section)
-            if (_tabController.index == 0 && !isFolderOpened) ...[
-              Tooltip(
-                message: 'Folder Filters',
-                child: IconButton(
-                  onPressed: () {
-                    _showFolderFilterDialog(context);
-                  },
-                  icon: Badge(
-                    isLabelVisible: _getFolderFilterCount() > 0,
-                    label: Text(_getFolderFilterCount().toString()),
-                    child: Icon(
-                      Icons.filter_list_rounded,
-                      size: 20,
-                      color: _getFolderFilterCount() > 0
-                          ? AppColors.primaryGreen
-                          : (isDark ? AppColors.darkTextPrimary : Colors.black87),
+                      padding: const EdgeInsets.all(8),
+                      constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                      onPressed: () {
+                        if (_searchController.text.isNotEmpty ||
+                            query.search.isNotEmpty) {
+                          _searchController.clear();
+                          ref.read(documentQueryProvider.notifier).setSearch('');
+                          setState(() => _foldersPage = 1);
+                          ref.invalidate(foldersProvider);
+                          ref.invalidate(studentFoldersProvider);
+                          ref.invalidate(documentPageProvider);
+                        } else {
+                          _showSearchDialog(context);
+                        }
+                      },
                     ),
                   ),
-                  padding: const EdgeInsets.all(8),
-                  constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                ),
-              ),
-              const SizedBox(width: 2),
-            ],
+                ],
 
-            // Filter button (Modal/BottomSheet for Document Type, between Search and Upload/Bulk Add)
-            if (_tabController.index == 1 || isFolderOpened) ...[
-              Tooltip(
-                message: 'Filter by Document Type',
-                child: IconButton(
-                  padding: const EdgeInsets.all(8),
-                  constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                  icon: Badge(
-                    isLabelVisible: _getActiveFilterCount() > 0,
-                    label: Text(_getActiveFilterCount().toString()),
-                    child: Icon(
-                      Icons.tune_rounded,
-                      size: 20,
-                      color: _getActiveFilterCount() > 0
-                          ? AppColors.primaryGreen
-                          : (isDark ? AppColors.darkTextPrimary : Colors.black87),
+                const SizedBox(width: 2),
+
+                // Multi-Select Toggle (Desktop non-Windows only, icon only, no background, no border)
+                if (!isMobile && defaultTargetPlatform != TargetPlatform.windows && widget.userRole != 'teacher' && (_tabController.index == 1 || isFolderOpened)) ...[
+                  Tooltip(
+                    message: _isMultiSelectMode ? 'Exit Multi-Select' : 'Multi-Select',
+                    child: IconButton(
+                      style: IconButton.styleFrom(
+                        backgroundColor: Colors.transparent,
+                        side: BorderSide.none,
+                        shadowColor: Colors.transparent,
+                        padding: const EdgeInsets.all(8),
+                      ),
+                      constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                      onPressed: () {
+                        setState(() {
+                          _isMultiSelectMode = !_isMultiSelectMode;
+                          if (!_isMultiSelectMode) _selectedDocumentIds.clear();
+                        });
+                      },
+                      icon: Icon(
+                        Icons.checklist_rounded,
+                        size: 20,
+                        color: _isMultiSelectMode
+                            ? AppColors.primaryGreen
+                            : (isDark ? AppColors.darkTextPrimary : AppColors.textSecondary),
+                      ),
                     ),
                   ),
-                  onPressed: () async {
-                    final result = await DocumentTypeFilterDialog.show(
-                      context,
-                      selectedDocumentType: _selectedDocumentType,
-                    );
-                    if (result == null || !mounted) return;
-                    setState(() {
-                      if (result.jhsItems.isNotEmpty) _jhsItems = result.jhsItems;
-                      if (result.shsItems.isNotEmpty) _shsItems = result.shsItems;
-                      _selectedDocumentType = result.selectedType;
-                    });
-                    _applyFilters();
-                  },
-                ),
-              ),
-              const SizedBox(width: 2),
-            ],
+                  const SizedBox(width: 2),
+                ],
+
+                // Folder Filters (Academic Year, Grade Level, Section)
+                if (_tabController.index == 0 && !isFolderOpened) ...[
+                  Tooltip(
+                    message: 'Folder Filters',
+                    child: IconButton(
+                      onPressed: () {
+                        _showFolderFilterDialog(context);
+                      },
+                      icon: Badge(
+                        isLabelVisible: _getFolderFilterCount() > 0,
+                        label: Text(_getFolderFilterCount().toString()),
+                        child: Icon(
+                          Icons.filter_list_rounded,
+                          size: 20,
+                          color: _getFolderFilterCount() > 0
+                              ? AppColors.primaryGreen
+                              : (isDark ? AppColors.darkTextPrimary : Colors.black87),
+                        ),
+                      ),
+                      padding: const EdgeInsets.all(8),
+                      constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                    ),
+                  ),
+                  const SizedBox(width: 2),
+                ],
+
+                // Filter button (Modal/BottomSheet for Document Type, between Search and Upload/Bulk Add)
+                if (_tabController.index == 1 || isFolderOpened) ...[
+                  Tooltip(
+                    message: 'Filter by Document Type',
+                    child: IconButton(
+                      padding: const EdgeInsets.all(8),
+                      constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                      icon: Badge(
+                        isLabelVisible: _getActiveFilterCount() > 0,
+                        label: Text(_getActiveFilterCount().toString()),
+                        child: Icon(
+                          Icons.tune_rounded,
+                          size: 20,
+                          color: _getActiveFilterCount() > 0
+                              ? AppColors.primaryGreen
+                              : (isDark ? AppColors.darkTextPrimary : Colors.black87),
+                        ),
+                      ),
+                      onPressed: () async {
+                        final result = await DocumentTypeFilterDialog.show(
+                          context,
+                          selectedDocumentType: _selectedDocumentType,
+                        );
+                        if (result == null || !mounted) return;
+                        setState(() {
+                          if (result.jhsItems.isNotEmpty) _jhsItems = result.jhsItems;
+                          if (result.shsItems.isNotEmpty) _shsItems = result.shsItems;
+                          _selectedDocumentType = result.selectedType;
+                        });
+                        _applyFilters();
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 2),
+                ],
+              ],
+            ),
 
 
             // Desktop action buttons (Upload available to admins and teachers)
             if (!isMobile && _tabController.index != 2) ...[
               SizedBox(
+                key: _tourUploadKey,
                 height: 36,
                 child: ElevatedButton.icon(
                   onPressed: () => UploadOcrModal.show(
@@ -1408,19 +1645,31 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
 
 
 
-            if (defaultTargetPlatform != TargetPlatform.android && !isMobile && widget.userRole != 'teacher') ...[
-              SizedBox(
-                height: 36,
-                child: _buildPrintQueueButton(compact: false),
-              ),
-              const SizedBox(width: 6),
-            ],
+            Row(
+              key: _tourQueueBinKey,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (defaultTargetPlatform != TargetPlatform.android && !isMobile && widget.userRole != 'teacher') ...[
+                  SizedBox(
+                    height: 36,
+                    child: _buildPrintQueueButton(compact: false),
+                  ),
+                  const SizedBox(width: 6),
+                ],
 
-            // Dropdown Menu
-            SizedBox(
-              height: 36,
-              width: 36,
-              child: _buildMoreOptionsDropdown(isMobile),
+                // Dropdown Menu
+                SizedBox(
+                  height: 36,
+                  width: 36,
+                  child: _buildMoreOptionsDropdown(isMobile),
+                ),
+              ],
+            ),
+
+            const SizedBox(width: 2),
+            GuidedTourHelpButton(
+              onPressed: () => _startDocumentsTour(),
+              tooltip: 'Documents Guide',
             ),
 
             if (!isMobile) ...[
@@ -1499,7 +1748,12 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
         } else if (value == 'manage_templates') {
           TemplatesModal.open(context);
         } else if (value == 'recycle_bin') {
-          showDialog(context: context, builder: (_) => const RecycleBinModal());
+          showAdaptiveSideSheet(
+            context: context,
+            width: 520,
+            fallbackAsDialog: true,
+            builder: (_) => const RecycleBinModal(),
+          );
         } else if (value == 'download_guide') {
           showDialog(
             context: context,
@@ -1635,59 +1889,61 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
 
   Widget _buildPrintQueueButton({bool compact = false}) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final queueAsync = ref.watch(printQueueProvider);
-    final count = queueAsync.maybeWhen(
-      data: (items) => items.length,
-      orElse: () => 0,
-    );
+    return Consumer(
+      builder: (context, ref, _) {
+        final count = ref.watch(
+          printQueueProvider.select((a) => a.valueOrNull?.length ?? 0),
+        );
 
-    if (compact) {
-      return Tooltip(
-        message: 'Print List',
-        child: IconButton(
-          padding: const EdgeInsets.all(8),
-          constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-          onPressed: () => PrintQueueModal.show(context),
-          icon: Badge(
-            isLabelVisible: count > 0,
-            label: Text(count.toString()),
-            child: Icon(
-              Icons.print_rounded,
-              size: 20,
-              color: isDark ? AppColors.darkTextPrimary : Colors.black87,
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Tooltip(
-      message: 'Print List',
-      child: OutlinedButton.icon(
-        onPressed: () => PrintQueueModal.show(context),
-        icon: Badge(
-          isLabelVisible: count > 0,
-          label: Text(count.toString()),
-          child: const Icon(Icons.print_outlined, size: 16),
-        ),
-        label: compact
-            ? const SizedBox.shrink()
-            : Text(
-                count > 0 ? 'Print List ($count)' : 'Print List',
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
+        if (compact) {
+          return Tooltip(
+            message: 'Print List',
+            child: IconButton(
+              padding: const EdgeInsets.all(8),
+              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+              onPressed: () => PrintQueueModal.show(context),
+              icon: Badge(
+                isLabelVisible: count > 0,
+                label: Text(count.toString()),
+                child: Icon(
+                  Icons.print_rounded,
+                  size: 20,
+                  color: isDark ? AppColors.darkTextPrimary : Colors.black87,
                 ),
               ),
-        style: OutlinedButton.styleFrom(
-          foregroundColor: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
-          side: BorderSide(color: isDark ? AppColors.darkBorder : Colors.grey.shade300),
-          padding: compact
-              ? const EdgeInsets.all(10)
-              : const EdgeInsets.symmetric(horizontal: 14),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        ),
-      ),
+            ),
+          );
+        }
+
+        return Tooltip(
+          message: 'Print List',
+          child: OutlinedButton.icon(
+            onPressed: () => PrintQueueModal.show(context),
+            icon: Badge(
+              isLabelVisible: count > 0,
+              label: Text(count.toString()),
+              child: const Icon(Icons.print_outlined, size: 16),
+            ),
+            label: compact
+                ? const SizedBox.shrink()
+                : Text(
+                    count > 0 ? 'Print List ($count)' : 'Print List',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+              side: BorderSide(color: isDark ? AppColors.darkBorder : Colors.grey.shade300),
+              padding: compact
+                  ? const EdgeInsets.all(10)
+                  : const EdgeInsets.symmetric(horizontal: 14),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -1733,11 +1989,37 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
     );
   }
 
+  ({String title, String subtitle}) _formatFolderDisplay(FolderModel folder) {
+    final itemCount = folder.documentCount ?? 0;
+    final itemsLabel = '$itemCount ${itemCount == 1 ? 'item' : 'items'}';
+
+    final parts = folder.name.split('_');
+    if (parts.length == 3 && RegExp(r'^\d{12}$').hasMatch(parts[2])) {
+      return (
+        title: '${parts[0]}, ${parts[1]}',
+        subtitle: '${parts[2]} • $itemsLabel',
+      );
+    }
+
+    final last = folder.studentLastName?.trim();
+    final first = folder.studentFirstName?.trim();
+    final lrn = folder.studentLrn?.trim();
+    if (last != null && last.isNotEmpty && first != null && first.isNotEmpty) {
+      return (
+        title: '$last, $first',
+        subtitle: (lrn != null && lrn.isNotEmpty)
+            ? '$lrn • $itemsLabel'
+            : itemsLabel,
+      );
+    }
+
+    return (title: folder.name, subtitle: itemsLabel);
+  }
+
   // ══════════════════════════════════════════════════════════════
   // FOLDERS TAB
   // ══════════════════════════════════════════════════════════════
   Widget _buildFoldersTab(
-    AsyncValue<List<dynamic>> foldersAsync,
     AsyncValue<dynamic> docState,
     DocumentQueryParams query,
     bool isMobile,
@@ -1754,7 +2036,12 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
       );
     }
 
-    return foldersAsync.when(
+    return Consumer(
+      builder: (context, ref, _) {
+        final foldersAsync = ref.watch(studentFoldersProvider);
+        return foldersAsync.when(
+      skipLoadingOnRefresh: true,
+      skipLoadingOnReload: true,
       loading: () => _isGridView
           ? _buildCardContainer(
               child: const FolderSkeletonLoader(count: 8),
@@ -1775,14 +2062,34 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
         ],
       ),
       data: (folders) {
-        if (folders.isEmpty) {
+        bool isFuzzyMatch(String text, String search) {
+          if (search.isEmpty) return true;
+          int j = 0;
+          for (int i = 0; i < text.length && j < search.length; i++) {
+            if (text[i].toLowerCase() == search[j].toLowerCase()) {
+              j++;
+            }
+          }
+          return j == search.length;
+        }
+
+        final filteredFolders = query.search.isEmpty
+            ? folders
+            : folders.where((f) => isFuzzyMatch(f.name, query.search)).toList();
+
+        if (filteredFolders.isEmpty) {
+          final hasActiveFilter =
+              query.search.isNotEmpty ||
+              (query.status.isNotEmpty && query.status != 'All Statuses') ||
+              (query.documentType.isNotEmpty &&
+                  query.documentType != 'All Types') ||
+              (query.gradeLevel.isNotEmpty &&
+                  query.gradeLevel != 'All Grades') ||
+              (query.section.isNotEmpty && query.section != 'All Sections') ||
+              (query.schoolYear.isNotEmpty && query.schoolYear != 'All Years');
+
           final hasNoSections =
-              widget.userRole == 'teacher' &&
-              query.search.isEmpty &&
-              query.status.isEmpty &&
-              query.documentType.isEmpty &&
-              query.gradeLevel.isEmpty &&
-              query.schoolYear.isEmpty;
+              widget.userRole == 'teacher' && !hasActiveFilter;
 
           final Widget emptyWidget;
           if (hasNoSections) {
@@ -1828,20 +2135,123 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
               ),
             );
           } else {
-            final hasActiveFilter = query.search.isNotEmpty ||
-                query.status.isNotEmpty ||
-                query.documentType.isNotEmpty ||
-                query.gradeLevel.isNotEmpty ||
-                query.schoolYear.isNotEmpty;
-
-            emptyWidget = AppEmptyState(
-              icon: Icons.folder_off_outlined,
-              title: hasActiveFilter ? 'No Matching Folders' : 'No Student Folders',
-              subtitle: hasActiveFilter
-                  ? 'No student folders match the current search or filters.'
-                  : 'No student folders are currently available in this section.',
-              actionLabel: hasActiveFilter ? 'Clear Filters' : null,
-              onAction: hasActiveFilter ? _clearFilters : null,
+            final canCheckArchives = widget.userRole != 'teacher';
+            emptyWidget = Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.folder_off_outlined,
+                      size: 64,
+                      color: isDark
+                          ? AppColors.darkTextMuted
+                          : Colors.grey.shade400,
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      hasActiveFilter
+                          ? 'No Matching Folders'
+                          : 'No Student Folders',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: isDark
+                            ? AppColors.darkTextPrimary
+                            : AppColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 440),
+                      child: Text(
+                        hasActiveFilter
+                            ? 'No student folders match the current search or filters.\nIf the student is not currently enrolled (Graduated, Transferred, Dropped, or Inactive), check the Archives screen.'
+                            : 'No student folders are currently available.\nIf the student is not currently enrolled (Graduated, Transferred, Dropped, or Inactive), check the Archives screen.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          height: 1.5,
+                          color: isDark
+                              ? AppColors.darkTextSecondary
+                              : AppColors.textSecondary,
+                        ),
+                      ),
+                    ),
+                    if (hasActiveFilter || canCheckArchives) ...[
+                      const SizedBox(height: 20),
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 10,
+                        alignment: WrapAlignment.center,
+                        children: [
+                          if (hasActiveFilter)
+                            OutlinedButton.icon(
+                              onPressed: _clearFilters,
+                              icon: const Icon(
+                                Icons.filter_alt_off_outlined,
+                                size: 18,
+                              ),
+                              label: const Text('Clear Filters'),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: isDark
+                                    ? AppColors.darkTextPrimary
+                                    : AppColors.textPrimary,
+                                side: BorderSide(
+                                  color: isDark
+                                      ? AppColors.darkBorder
+                                      : Colors.grey.shade300,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 18,
+                                  vertical: 11,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                            ),
+                          if (canCheckArchives)
+                            ElevatedButton.icon(
+                              onPressed: () {
+                                if (query.search.isNotEmpty) {
+                                  ref
+                                      .read(
+                                        archiveDocumentQueryProvider.notifier,
+                                      )
+                                      .setSearch(query.search);
+                                }
+                                ref
+                                    .read(activeTabProvider.notifier)
+                                    .setTab('Archives');
+                              },
+                              icon: const Icon(
+                                Icons.inventory_2_outlined,
+                                size: 18,
+                              ),
+                              label: const Text('Check Archives'),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.primaryGreen,
+                                foregroundColor: Colors.white,
+                                elevation: 0,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 20,
+                                  vertical: 11,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             );
           }
 
@@ -1859,21 +2269,6 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
           );
         }
 
-        bool isFuzzyMatch(String text, String search) {
-          if (search.isEmpty) return true;
-          int j = 0;
-          for (int i = 0; i < text.length && j < search.length; i++) {
-            if (text[i].toLowerCase() == search[j].toLowerCase()) {
-              j++;
-            }
-          }
-          return j == search.length;
-        }
-
-        final filteredFolders = query.search.isEmpty
-            ? folders
-            : folders.where((f) => isFuzzyMatch(f.name, query.search)).toList();
-
         final int totalPages = (filteredFolders.length / _foldersPerPage)
             .ceil();
         final int startIndex = (_foldersPage - 1) * _foldersPerPage;
@@ -1886,142 +2281,173 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
             : filteredFolders.sublist(startIndex, endIndex);
 
         if (!_isGridView) {
+          final borderColor = isDark
+              ? Colors.white.withValues(alpha: 0.08)
+              : Colors.grey.shade200;
+          final dividerColor = isDark
+              ? Colors.white.withValues(alpha: 0.08)
+              : Colors.grey.shade100;
+
           return Column(
             children: [
               Expanded(
-                child: Container(
-                  margin: EdgeInsets.only(
+                child: ListView.builder(
+                  padding: EdgeInsets.only(
                     left: isMobile ? 12 : 16,
                     right: isMobile ? 12 : 16,
                     top: isMobile ? 8 : 16,
-                    bottom: isMobile ? 6 : 16,
+                    bottom: isMobile ? 16 : 16,
                   ),
-                  decoration: BoxDecoration(
-                    color: isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite,
-                    borderRadius: BorderRadius.circular(12),
-                    border: isMobile
-                        ? Border.all(
-                            color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
-                          )
-                        : null,
-                    boxShadow: isMobile
-                        ? null
-                        : [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.04),
-                              blurRadius: 10,
-                              offset: const Offset(0, 2),
+                  itemCount: paginatedFolders.length,
+                  itemBuilder: (ctx, i) {
+                    final folder = paginatedFolders[i] as FolderModel;
+                    final display = _formatFolderDisplay(folder);
+                    final isFirst = i == 0;
+                    final isLast = i == paginatedFolders.length - 1;
+                    final itemRadius = BorderRadius.vertical(
+                      top: isFirst
+                          ? const Radius.circular(12)
+                          : Radius.zero,
+                      bottom: isLast
+                          ? const Radius.circular(12)
+                          : Radius.zero,
+                    );
+
+                    return RepaintBoundary(
+                      child: ClipRRect(
+                        borderRadius: itemRadius,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: isDark
+                                ? AppColors.darkSurfaceCard
+                                : AppColors.surfaceWhite,
+                            border: Border(
+                              left: BorderSide(color: borderColor),
+                              right: BorderSide(color: borderColor),
+                              top: isFirst
+                                  ? BorderSide(color: borderColor)
+                                  : BorderSide.none,
+                              bottom: isLast
+                                  ? BorderSide(color: borderColor)
+                                  : BorderSide.none,
                             ),
-                          ],
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: ListView.separated(
-                      padding: EdgeInsets.zero,
-                      itemCount: paginatedFolders.length,
-                      separatorBuilder: (context, index) =>
-                          Divider(height: 1, color: isDark ? AppColors.darkBorder : Colors.grey.shade100),
-                      itemBuilder: (ctx, i) {
-                              final folder = paginatedFolders[i];
-                              return RepaintBoundary(
-                                child: GestureDetector(
-                                  onSecondaryTapDown: widget.userRole == 'teacher'
-                                      ? null
-                                      : (details) => _showFolderContextMenu(
-                                          details.globalPosition,
-                                          folder,
-                                        ),
-                                  onLongPressStart: widget.userRole == 'teacher'
-                                      ? null
-                                      : (details) => _showFolderContextMenu(
-                                          details.globalPosition,
-                                          folder,
-                                        ),
-                                  child: InkWell(
-                                    onTap: () => _openFolder(folder),
-                                    child: Padding(
-                                      padding: EdgeInsets.symmetric(
-                                        horizontal: isMobile ? 12 : 16,
-                                        vertical: isMobile ? 10 : 12,
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              GestureDetector(
+                                onSecondaryTapDown: widget.userRole == 'teacher'
+                                    ? null
+                                    : (details) => _showFolderContextMenu(
+                                        details.globalPosition,
+                                        folder,
                                       ),
-                                      child: Row(
-                                        children: [
-                                          Container(
-                                            width: 40,
-                                            height: 40,
-                                            decoration: BoxDecoration(
-                                              color: Colors.orange.withValues(
-                                                alpha: isDark ? 0.16 : 0.10,
-                                              ),
-                                              borderRadius: BorderRadius.circular(10),
-                                            ),
-                                            child: const Center(
-                                              child: Icon(
-                                                Icons.folder_rounded,
-                                                size: 22,
-                                                color: Colors.orange,
-                                              ),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 12),
-                                          // Column: name + count files inside + JHS/SHS badges
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                Text(
-                                                  folder.name,
-                                                  maxLines: 1,
-                                                  overflow: TextOverflow.ellipsis,
-                                                  style: TextStyle(
-                                                    fontWeight: FontWeight.bold,
-                                                    fontSize: 13,
-                                                    color: isDark
-                                                        ? AppColors.darkTextPrimary
-                                                        : AppColors.textPrimary,
-                                                  ),
-                                                ),
-                                                const SizedBox(height: 2),
-                                                Text(
-                                                  '${folder.documentCount ?? 0} ${folder.documentCount == 1 ? "item" : "items"}',
-                                                  style: TextStyle(
-                                                    fontSize: 11,
-                                                    color: isDark
-                                                        ? AppColors.darkTextSecondary
-                                                        : AppColors.textSecondary,
-                                                  ),
-                                                ),
-                                                const SizedBox(height: 4),
-                                                _buildFolderCompletionBadge(
-                                                  folder,
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                          Icon(
-                                            Icons.chevron_right,
-                                            size: 18,
-                                            color: isDark
-                                                ? AppColors.darkTextMuted
-                                                : AppColors.textMuted,
-                                          ),
-                                        ],
+                                onLongPressStart: widget.userRole == 'teacher'
+                                    ? null
+                                    : (details) => _showFolderContextMenu(
+                                        details.globalPosition,
+                                        folder,
                                       ),
+                                child: InkWell(
+                                  onTap: () => _openFolder(folder),
+                                  child: Padding(
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: isMobile ? 12 : 16,
+                                      vertical: isMobile ? 10 : 12,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Container(
+                                          width: 40,
+                                          height: 40,
+                                          decoration: BoxDecoration(
+                                            color: AppColors.primaryGreen.withValues(
+                                              alpha: isDark ? 0.18 : 0.10,
+                                            ),
+                                            borderRadius: BorderRadius.circular(
+                                              10,
+                                            ),
+                                          ),
+                                          child: Center(
+                                            child: Icon(
+                                              Icons.folder_rounded,
+                                              size: 22,
+                                              color: isDark
+                                                  ? const Color(0xFF34D399)
+                                                  : AppColors.primaryGreen,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        // Column: name + LRN/count + JHS/SHS badges
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Text(
+                                                display.title,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontWeight: FontWeight.bold,
+                                                  fontSize: 13,
+                                                  color: isDark
+                                                      ? AppColors.darkTextPrimary
+                                                      : AppColors.textPrimary,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                display.subtitle,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  color: isDark
+                                                      ? AppColors
+                                                          .darkTextSecondary
+                                                      : AppColors.textSecondary,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 4),
+                                              _buildFolderCompletionBadge(
+                                                folder,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        Icon(
+                                          Icons.chevron_right,
+                                          size: 18,
+                                          color: isDark
+                                              ? AppColors.darkTextMuted
+                                              : AppColors.textMuted,
+                                        ),
+                                      ],
                                     ),
                                   ),
                                 ),
-                              );
-                            },
+                              ),
+                              if (!isLast)
+                                Divider(
+                                  height: 1,
+                                  thickness: 1,
+                                  color: dividerColor,
+                                ),
+                            ],
                           ),
-                    ),
-                  ),
+                        ),
+                      ),
+                    );
+                  },
                 ),
-                if (totalPages > 1 && !_searchFocusNode.hasFocus)
-                  _buildFoldersPagination(totalPages, _foldersPage),
-              ],
-            );
+              ),
+              if (totalPages > 1 && !_searchFocusNode.hasFocus)
+                _buildFoldersPagination(totalPages, _foldersPage),
+            ],
+          );
         }
 
         return LayoutBuilder(
@@ -2030,7 +2456,6 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
             int cols = isMobile
                 ? 2
                 : (c.maxWidth / 160.0).floor().clamp(2, 6);
-            final childAspect = isMobile ? 0.85 : 0.95;
             final grid = GridView.builder(
               padding: EdgeInsets.only(
                 left: isMobile ? 10 : 16,
@@ -2042,11 +2467,12 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
                 crossAxisCount: cols,
                 crossAxisSpacing: isMobile ? 10 : 14,
                 mainAxisSpacing: isMobile ? 10 : 14,
-                childAspectRatio: childAspect,
+                mainAxisExtent: isMobile ? 172 : 186,
               ),
               itemCount: paginatedFolders.length,
               itemBuilder: (ctx, i) {
-                final folder = paginatedFolders[i];
+                final folder = paginatedFolders[i] as FolderModel;
+                final display = _formatFolderDisplay(folder);
                 return RepaintBoundary(
                   child: GestureDetector(
                     onSecondaryTapDown: widget.userRole == 'teacher'
@@ -2064,72 +2490,50 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
                     child: InkWell(
                       onTap: () => _openFolder(folder),
                       borderRadius: BorderRadius.circular(12),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: isDark ? AppColors.darkBorder : Colors.grey.shade200),
-                          boxShadow: isMobile
-                              ? null
-                              : [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.03),
-                                    blurRadius: 6,
-                                    offset: const Offset(0, 2),
-                                  ),
-                                ],
-                        ),
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-                        child: Center(
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                StyledFolderIcon(
-                                  jhsCompleted: folder.jhsCompleted,
-                                  jhsTotal: folder.jhsTotal,
-                                  shsCompleted: folder.shsCompleted,
-                                  shsTotal: folder.shsTotal,
-                                  isMobile: isMobile,
-                                ),
-                                SizedBox(height: isMobile ? 8 : 10),
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                                  child: Text(
-                                    folder.name,
-                                    textAlign: TextAlign.center,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: isMobile ? 12 : 13,
-                                      height: 1.2,
-                                      color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    _buildStudentStatusChip(folder.studentStatus ?? 'Enrolled'),
-                                    const SizedBox(width: 4),
-                                    Text(
-                                      '(${folder.documentCount ?? 0})',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w600,
-                                        color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            StyledFolderIcon(
+                              jhsCompleted: folder.jhsCompleted,
+                              jhsTotal: folder.jhsTotal,
+                              shsCompleted: folder.shsCompleted,
+                              shsTotal: folder.shsTotal,
+                              isMobile: isMobile,
+                              showBadges: false,
                             ),
-                          ),
+                            SizedBox(height: isMobile ? 8 : 10),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 4),
+                              child: Text(
+                                display.title,
+                                textAlign: TextAlign.center,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: isMobile ? 12 : 13,
+                                  height: 1.2,
+                                  color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              display.subtitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w500,
+                                color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            _buildFolderCompletionBadge(folder),
+                          ],
                         ),
                       ),
                     ),
@@ -2154,42 +2558,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
         );
       },
     );
-  }
-
-  Widget _buildStudentStatusChip(String status) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    final bg = switch (status) {
-      'Enrolled' => AppColors.primaryGreen.withValues(alpha: isDark ? 0.25 : 0.10),
-      'Graduated' => Colors.blue.withValues(alpha: isDark ? 0.25 : 0.10),
-      'Transferred' => Colors.orange.withValues(alpha: isDark ? 0.25 : 0.10),
-      'Dropped' => Colors.red.withValues(alpha: isDark ? 0.25 : 0.10),
-      _ => isDark ? AppColors.darkSurface2 : Colors.grey.shade200,
-    };
-
-    final fg = switch (status) {
-      'Enrolled' => isDark ? Colors.green.shade300 : AppColors.primaryGreen,
-      'Graduated' => isDark ? Colors.blue.shade300 : Colors.blue.shade700,
-      'Transferred' => isDark ? Colors.orange.shade300 : Colors.orange.shade800,
-      'Dropped' => isDark ? Colors.red.shade300 : Colors.red.shade700,
-      _ => isDark ? AppColors.darkTextPrimary : Colors.grey.shade700,
-    };
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: fg.withValues(alpha: 0.3)),
-      ),
-      child: Text(
-        status,
-        style: TextStyle(
-          fontSize: 10,
-          fontWeight: FontWeight.w600,
-          color: fg,
-        ),
-      ),
+      },
     );
   }
 
@@ -2275,8 +2644,19 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
     final bool hasError = docState.hasError && !isLoading;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
+    if (!isLoading && pageData != null) {
+      _lastLoadedDocStudentId = query.studentId;
+    }
+
+    final bool showSkeleton = isLoading &&
+        (pageData == null ||
+            (isFolderMode && _lastLoadedDocStudentId != query.studentId) ||
+            (!isFolderMode &&
+                _lastLoadedDocStudentId != null &&
+                query.studentId == null));
+
     Widget content;
-    if (isLoading) {
+    if (showSkeleton) {
       // Use list skeleton loader when in list mode, grid skeleton loader in grid mode
       content = _isGridView
           ? _buildCardContainer(
@@ -2302,9 +2682,15 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
     } else {
       final List rawDocs = pageData.documents ?? [];
       final activeDocuments = isFolderMode
-          ? rawDocs
-              .where((d) => (d as DocumentModel).status != 'Archived')
-              .toList()
+          ? rawDocs.where((d) {
+              final doc = d as DocumentModel;
+              if (doc.status == 'Archived') return false;
+              if (_openedFolderStudentId != null &&
+                  doc.studentId != _openedFolderStudentId) {
+                return false;
+              }
+              return true;
+            }).toList()
           : rawDocs;
 
       if (activeDocuments.isEmpty) {
@@ -2324,11 +2710,18 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
       } else {
         content = _isGridView
             ? _buildCardContainer(
-                child: _buildGridView(activeDocuments),
+                child: _buildGridView(
+                  activeDocuments,
+                  isFolderMode: isFolderMode,
+                ),
                 isMobile: isMobile,
                 isDark: isDark,
               )
-            : _buildListView(activeDocuments);
+            : _buildListView(
+                activeDocuments,
+                showStudentName: !isFolderMode,
+                isFolderMode: isFolderMode,
+              );
       }
     }
 
@@ -2348,7 +2741,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
     );
   }
 
-  Widget _buildGridView(List documents) {
+  Widget _buildGridView(List documents, {bool isFolderMode = false}) {
     final screenW = MediaQuery.of(context).size.width;
     final isMobileGrid = screenW < 700;
     return LayoutBuilder(
@@ -2375,60 +2768,68 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
               childAspectRatio: aspect,
             ),
             itemCount: documents.length,
-            itemBuilder: (ctx, i) => FileFolderCard(
-              document: documents[i],
-              isGrid: true,
-              userRole: widget.userRole,
-              isMultiSelectMode: _isMultiSelectMode,
-              isSelected: _selectedDocumentIds.contains(documents[i].id),
-              onIconTap: () {
-                setState(() {
-                  if (!_isMultiSelectMode) {
-                    _isMultiSelectMode = true;
-                    _selectedDocumentIds.add(documents[i].id);
-                  } else {
-                    if (_selectedDocumentIds.contains(documents[i].id)) {
-                      _selectedDocumentIds.remove(documents[i].id);
+            itemBuilder: (ctx, i) {
+              final doc = documents[i] as DocumentModel;
+              return RepaintBoundary(
+                child: FileFolderCard(
+                  document: doc,
+                  isGrid: true,
+                  userRole: widget.userRole,
+                  isMultiSelectMode: _isMultiSelectMode,
+                  isSelected: _selectedDocumentIds.contains(doc.id),
+                  onIconTap: () {
+                    setState(() {
+                      if (!_isMultiSelectMode) {
+                        _isMultiSelectMode = true;
+                        _selectedDocumentIds.add(doc.id);
+                      } else {
+                        if (_selectedDocumentIds.contains(doc.id)) {
+                          _selectedDocumentIds.remove(doc.id);
+                        } else {
+                          _selectedDocumentIds.add(doc.id);
+                        }
+                      }
+                    });
+                  },
+                  onSelectedChanged: (val) {
+                    setState(() {
+                      if (val == true) {
+                        _selectedDocumentIds.add(doc.id);
+                        _isMultiSelectMode = true;
+                      } else {
+                        _selectedDocumentIds.remove(doc.id);
+                      }
+                    });
+                  },
+                  onTap: () {
+                    if (_isMultiSelectMode) {
+                      setState(() {
+                        if (_selectedDocumentIds.contains(doc.id)) {
+                          _selectedDocumentIds.remove(doc.id);
+                        } else {
+                          _selectedDocumentIds.add(doc.id);
+                        }
+                      });
                     } else {
-                      _selectedDocumentIds.add(documents[i].id);
+                      showDocumentPreview(
+                        context: context,
+                        document: doc,
+                      );
                     }
-                  }
-                });
-              },
-              onSelectedChanged: (val) {
-                setState(() {
-                  if (val == true) {
-                    _selectedDocumentIds.add(documents[i].id);
-                    _isMultiSelectMode = true;
-                  } else {
-                    _selectedDocumentIds.remove(documents[i].id);
-                  }
-                });
-              },
-              onTap: () {
-                if (_isMultiSelectMode) {
-                  setState(() {
-                    if (_selectedDocumentIds.contains(documents[i].id)) {
-                      _selectedDocumentIds.remove(documents[i].id);
-                    } else {
-                      _selectedDocumentIds.add(documents[i].id);
-                    }
-                  });
-                } else {
-                  showDocumentPreview(
-                    context: context,
-                    document: documents[i],
-                  );
-                }
-              },
-              onActionSelected: (a) => _handleAction(a, documents[i]),
-              onViewProfile: (sid) => showStudentProfileModal(
-                context,
-                studentId: sid,
-                userRole: widget.userRole,
-                hideEnrollmentActions: true,
-              ),
-            ),
+                  },
+                  onActionSelected: (a) => _handleAction(a, doc),
+                  onViewProfile: (sid) => showStudentProfileModal(
+                    context,
+                    studentId: sid,
+                    userRole: widget.userRole,
+                    hideEnrollmentActions: true,
+                  ),
+                  onOpenFolder: (!isFolderMode && doc.studentId != null)
+                      ? () => _navigateToStudentFolderFromDoc(doc)
+                      : null,
+                ),
+              );
+            },
           ),
         );
       },
@@ -2438,7 +2839,11 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
   // ══════════════════════════════════════════════════════════════
   // LIST VIEW
   // ══════════════════════════════════════════════════════════════
-  Widget _buildListView(List documents) {
+  Widget _buildListView(
+    List documents, {
+    bool showStudentName = true,
+    bool isFolderMode = false,
+  }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final screenW = MediaQuery.of(context).size.width;
     final isMobileList = screenW < 700;
@@ -2480,49 +2885,55 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
                 Divider(height: 1, color: isDark ? AppColors.darkBorder : Colors.grey.shade100),
             itemBuilder: (ctx, i) {
               final doc = documents[i] as DocumentModel;
-              return FileFolderCard(
-                document: doc,
-                isGrid: false,
-                userRole: widget.userRole,
-                isMultiSelectMode: _isMultiSelectMode,
-                isSelected: _selectedDocumentIds.contains(doc.id),
-                onIconTap: () {
-                  setState(() {
-                    _isMultiSelectMode = true;
-                    _selectedDocumentIds.add(doc.id);
-                  });
-                },
-                onSelectedChanged: (val) {
-                  setState(() {
-                    if (val == true) {
-                      _selectedDocumentIds.add(doc.id);
-                    } else {
-                      _selectedDocumentIds.remove(doc.id);
-                    }
-                  });
-                },
-                onTap: () {
-                  if (_isMultiSelectMode) {
+              return RepaintBoundary(
+                child: FileFolderCard(
+                  document: doc,
+                  isGrid: false,
+                  userRole: widget.userRole,
+                  showStudentName: showStudentName,
+                  isMultiSelectMode: _isMultiSelectMode,
+                  isSelected: _selectedDocumentIds.contains(doc.id),
+                  onIconTap: () {
                     setState(() {
-                      if (_selectedDocumentIds.contains(doc.id)) {
-                        _selectedDocumentIds.remove(doc.id);
-                      } else {
+                      _isMultiSelectMode = true;
+                      _selectedDocumentIds.add(doc.id);
+                    });
+                  },
+                  onSelectedChanged: (val) {
+                    setState(() {
+                      if (val == true) {
                         _selectedDocumentIds.add(doc.id);
+                      } else {
+                        _selectedDocumentIds.remove(doc.id);
                       }
                     });
-                  } else {
-                    showDocumentPreview(
-                      context: context,
-                      document: doc,
-                    );
-                  }
-                },
-                onActionSelected: (a) => _handleAction(a, doc),
-                onViewProfile: (sid) => showStudentProfileModal(
-                  context,
-                  studentId: sid,
-                  userRole: widget.userRole,
-                  hideEnrollmentActions: true,
+                  },
+                  onTap: () {
+                    if (_isMultiSelectMode) {
+                      setState(() {
+                        if (_selectedDocumentIds.contains(doc.id)) {
+                          _selectedDocumentIds.remove(doc.id);
+                        } else {
+                          _selectedDocumentIds.add(doc.id);
+                        }
+                      });
+                    } else {
+                      showDocumentPreview(
+                        context: context,
+                        document: doc,
+                      );
+                    }
+                  },
+                  onActionSelected: (a) => _handleAction(a, doc),
+                  onViewProfile: (sid) => showStudentProfileModal(
+                    context,
+                    studentId: sid,
+                    userRole: widget.userRole,
+                    hideEnrollmentActions: true,
+                  ),
+                  onOpenFolder: (!isFolderMode && doc.studentId != null)
+                      ? () => _navigateToStudentFolderFromDoc(doc)
+                      : null,
                 ),
               );
             },

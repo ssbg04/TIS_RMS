@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:printing/printing.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../shared/inputs/app_text_field.dart';
+import '../../../shared/widgets/adaptive_side_sheet.dart';
 import '../../../shared/widgets/app_error_state.dart';
 import '../../../../core/constants/app_sizes.dart';
 import '../../../../domain/repositories/document_repository.dart'
@@ -18,13 +20,81 @@ class PrintQueueModal extends ConsumerStatefulWidget {
   const PrintQueueModal({super.key});
 
   static void show(BuildContext context) {
-    showDialog<void>(
+    showAdaptiveSideSheet<void>(
       context: context,
-      barrierDismissible: true,
+      width: 500,
+      fallbackAsDialog: true,
       builder: (modalContext) {
         final isDark = Theme.of(modalContext).brightness == Brightness.dark;
         final size = MediaQuery.of(modalContext).size;
         final isSmall = size.width < 600;
+        final isSideSheet = isInsideAdaptiveSideSheet(modalContext);
+
+        final header = Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 12, 12),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: AppColors.primaryGreen.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(
+                  Icons.print_rounded,
+                  color: AppColors.primaryGreen,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Print List',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.bold,
+                        color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+                      ),
+                    ),
+                    Text(
+                      'Staged documents for batch printing and pickup.',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                icon: Icon(
+                  Icons.close,
+                  color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
+                ),
+                onPressed: () => Navigator.of(modalContext).pop(),
+              ),
+            ],
+          ),
+        );
+
+        final divider = Divider(
+          height: 1,
+          color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+        );
+
+        if (isSideSheet) {
+          return Column(
+            children: [
+              header,
+              divider,
+              const Expanded(child: PrintQueueModal()),
+            ],
+          );
+        }
 
         return Dialog(
           backgroundColor: isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite,
@@ -41,64 +111,10 @@ class PrintQueueModal extends ConsumerStatefulWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 12, 12),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: AppColors.primaryGreen.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: const Icon(
-                          Icons.print_rounded,
-                          color: AppColors.primaryGreen,
-                          size: 20,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              'Print List',
-                              style: TextStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.bold,
-                                color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
-                              ),
-                            ),
-                            Text(
-                              'Staged documents for batch printing and pickup.',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      IconButton(
-                        icon: Icon(
-                          Icons.close,
-                          color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
-                        ),
-                        onPressed: () => Navigator.of(modalContext).pop(),
-                      ),
-                    ],
-                  ),
-                ),
-                Divider(
-                  height: 1,
-                  color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
-                ),
+                header,
+                divider,
                 const Flexible(
-                  child: SingleChildScrollView(
-                    child: PrintQueueModal(),
-                  ),
+                  child: PrintQueueModal(),
                 ),
               ],
             ),
@@ -330,68 +346,83 @@ class _PrintQueueModalState extends ConsumerState<PrintQueueModal> {
     final historyAsync = ref.watch(printHistoryProvider);
     final isMobile = MediaQuery.of(context).size.width < 600;
 
+    final isSideSheet = isInsideAdaptiveSideSheet(context);
+
+    final scrollView = CustomScrollView(
+        slivers: [
+          SliverPadding(
+            padding: EdgeInsets.all(isMobile ? 16 : AppSizes.p24),
+            sliver: SliverMainAxisGroup(
+              slivers: [
+                const SliverToBoxAdapter(child: SizedBox(height: 8)),
+                SliverToBoxAdapter(child: _buildTabSelector()),
+                const SliverToBoxAdapter(child: SizedBox(height: 16)),
+                if (_selectedTab == 0) ...[
+                  // ── Queue Content ──
+                  queueAsync.when(
+                    loading: () => const SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(vertical: 40),
+                        child: Center(
+                          child: CircularProgressIndicator(
+                              color: AppColors.primaryGreen),
+                        ),
+                      ),
+                    ),
+                    error: (e, _) =>
+                        SliverToBoxAdapter(child: _buildErrorState(e.toString())),
+                    data: (items) => items.isEmpty
+                        ? SliverToBoxAdapter(child: _buildEmptyState())
+                        : _buildQueueList(items),
+                  ),
+
+                  // ── Footer ──
+                  queueAsync.maybeWhen(
+                    data: (items) => items.isNotEmpty
+                        ? SliverToBoxAdapter(child: _buildFooter(items, isMobile))
+                        : const SliverToBoxAdapter(child: SizedBox.shrink()),
+                    orElse: () =>
+                        const SliverToBoxAdapter(child: SizedBox.shrink()),
+                  ),
+                ] else ...[
+                  // ── History Content ──
+                  historyAsync.when(
+                    loading: () => const SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(vertical: 40),
+                        child: Center(
+                          child: CircularProgressIndicator(
+                              color: AppColors.primaryGreen),
+                        ),
+                      ),
+                    ),
+                    error: (e, _) =>
+                        SliverToBoxAdapter(child: _buildErrorState(e.toString())),
+                    data: (items) => items.isEmpty
+                        ? SliverToBoxAdapter(child: _buildEmptyHistoryState())
+                        : _buildHistoryList(items),
+                  ),
+
+                  // ── History Footer ──
+                  historyAsync.maybeWhen(
+                    data: (items) => items.isNotEmpty
+                        ? SliverToBoxAdapter(child: _buildHistoryFooter(items))
+                        : const SliverToBoxAdapter(child: SizedBox.shrink()),
+                    orElse: () =>
+                        const SliverToBoxAdapter(child: SizedBox.shrink()),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      );
+
+    if (isSideSheet) return scrollView;
+
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 520),
-      child: Padding(
-        padding: EdgeInsets.all(isMobile ? 16 : AppSizes.p24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const SizedBox(height: 8),
-            _buildTabSelector(),
-            const SizedBox(height: 16),
-
-            if (_selectedTab == 0) ...[
-              // ── Queue Content ──
-              queueAsync.when(
-                loading: () => const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 40),
-                  child: Center(
-                    child: CircularProgressIndicator(
-                        color: AppColors.primaryGreen),
-                  ),
-                ),
-                error: (e, _) => _buildErrorState(e.toString()),
-                data: (items) => items.isEmpty
-                    ? _buildEmptyState()
-                    : _buildQueueList(items),
-              ),
-
-              // ── Footer ──
-              queueAsync.maybeWhen(
-                data: (items) => items.isNotEmpty
-                    ? _buildFooter(items, isMobile)
-                    : const SizedBox.shrink(),
-                orElse: () => const SizedBox.shrink(),
-              ),
-            ] else ...[
-              // ── History Content ──
-              historyAsync.when(
-                loading: () => const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 40),
-                  child: Center(
-                    child: CircularProgressIndicator(
-                        color: AppColors.primaryGreen),
-                  ),
-                ),
-                error: (e, _) => _buildErrorState(e.toString()),
-                data: (items) => items.isEmpty
-                    ? _buildEmptyHistoryState()
-                    : _buildHistoryList(items),
-              ),
-
-              // ── History Footer ──
-              historyAsync.maybeWhen(
-                data: (items) => items.isNotEmpty
-                    ? _buildHistoryFooter(items)
-                    : const SizedBox.shrink(),
-                orElse: () => const SizedBox.shrink(),
-              ),
-            ],
-          ],
-        ),
-      ),
+      child: scrollView,
     );
   }
 
@@ -464,9 +495,7 @@ class _PrintQueueModalState extends ConsumerState<PrintQueueModal> {
 
   Widget _buildQueueList(List<PrintQueueItem> items) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return ListView.separated(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
+    return SliverList.separated(
       itemCount: items.length,
       separatorBuilder: (context, index) =>
           Divider(height: 1, color: isDark ? AppColors.darkBorder : Colors.grey.shade100),
@@ -760,19 +789,13 @@ class _PrintQueueModalState extends ConsumerState<PrintQueueModal> {
                             );
                             return Padding(
                               padding: const EdgeInsets.only(bottom: 8),
-                              child: TextFormField(
+                              child: AppTextField(
                                 controller: ctrl,
                                 keyboardType: TextInputType.emailAddress,
-                                decoration: InputDecoration(
-                                  labelText: '$sName ($docCount document${docCount > 1 ? "s" : ""}) Email',
-                                  hintText: 'e.g. guardian@gmail.com',
-                                  prefixIcon: const Icon(Icons.person_outline, size: 18),
-                                  isDense: true,
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                ),
-                                style: const TextStyle(fontSize: 12.5),
+                                label:
+                                    '$sName ($docCount document${docCount > 1 ? "s" : ""}) Email',
+                                hintText: 'e.g. guardian@gmail.com',
+                                prefixIcon: Icons.person_outline,
                               ),
                             );
                           }),
@@ -780,19 +803,12 @@ class _PrintQueueModalState extends ConsumerState<PrintQueueModal> {
                       );
                     }
 
-                    return TextFormField(
+                    return AppTextField(
                       controller: _studentEmailController,
                       keyboardType: TextInputType.emailAddress,
-                      decoration: InputDecoration(
-                        labelText: 'Student / Guardian Email',
-                        hintText: 'e.g. student@gmail.com',
-                        prefixIcon: const Icon(Icons.email_outlined, size: 18),
-                        isDense: true,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                      style: const TextStyle(fontSize: 13),
+                      label: 'Student / Guardian Email',
+                      hintText: 'e.g. student@gmail.com',
+                      prefixIcon: Icons.email_outlined,
                     );
                   }),
                   const SizedBox(height: 10),
@@ -831,18 +847,11 @@ class _PrintQueueModalState extends ConsumerState<PrintQueueModal> {
                     ],
                   ),
                   const SizedBox(height: 10),
-                  TextFormField(
+                  AppTextField(
                     controller: _pickupNoteController,
                     maxLines: 2,
-                    decoration: InputDecoration(
-                      labelText: 'Office Note / Instructions (Optional)',
-                      hintText: 'e.g. Please claim at Room 102 between 1-3 PM.',
-                      isDense: true,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                    ),
-                    style: const TextStyle(fontSize: 12),
+                    label: 'Office Note / Instructions (Optional)',
+                    hintText: 'e.g. Please claim at Room 102 between 1-3 PM.',
                   ),
                 ],
               ),
@@ -855,9 +864,7 @@ class _PrintQueueModalState extends ConsumerState<PrintQueueModal> {
 
   Widget _buildHistoryList(List<PrintHistoryItem> items) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return ListView.separated(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
+    return SliverList.separated(
       itemCount: items.length,
       separatorBuilder: (context, index) =>
           Divider(height: 1, color: isDark ? AppColors.darkBorder : Colors.grey.shade100),

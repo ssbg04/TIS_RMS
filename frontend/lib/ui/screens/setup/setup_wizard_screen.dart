@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../shared/widgets/abstract_background.dart';
 import '../../shared/widgets/app_button_loader.dart';
+import '../../shared/widgets/app_logo.dart';
 import '../login/login_screen.dart';
 import '../../../core/services/fcm_service.dart';
 import '../../../core/services/notification_service.dart';
@@ -292,14 +293,13 @@ class _SetupWizardScreenState extends State<SetupWizardScreen>
                                       boxShadow: [
                                         BoxShadow(
                                           color: AppColors.primaryGreen.withValues(alpha: 0.12),
-                                          blurRadius: 18,
-                                          offset: const Offset(0, 6),
+                                          blurRadius: 10,
+                                          offset: const Offset(0, 4),
                                         ),
                                       ],
                                     ),
                                     padding: const EdgeInsets.all(12),
-                                    child: Image.asset(
-                                      'assets/images/logo.webp',
+                                    child: AppLogo(
                                       fit: BoxFit.contain,
                                       errorBuilder: (context, error, stackTrace) => const Icon(
                                         Icons.school_rounded,

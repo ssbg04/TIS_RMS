@@ -10,6 +10,7 @@ import '../../../core/constants/app_sizes.dart';
 import '../../../core/utils/download_service.dart';
 import '../../../domain/entities/report_models.dart';
 import '../../shared/buttons/primary_button.dart';
+import '../../shared/inputs/app_text_field.dart';
 import '../../providers/reports_provider.dart';
 import '../../providers/navigation_provider.dart';
 import '../../providers/auth_provider.dart';
@@ -20,6 +21,7 @@ import '../documents/widgets/student_profile_modal.dart';
 import 'package:fl_chart/fl_chart.dart';
 import '../../shared/widgets/app_skeleton_loader.dart';
 import '../../shared/widgets/app_error_state.dart';
+import '../../shared/widgets/adaptive_side_sheet.dart';
 import 'widgets/reports_skeleton_loader.dart';
 import 'widgets/transparency_board_section.dart';
 
@@ -50,6 +52,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   bool _isTabToggleVisible = true;
   double _lastScrollOffset = 0.0;
   double _toggleHeight = 48.0;
+  double? _lastMeasuredToggleViewportWidth;
 
   // Search FocusNode for tap-outside unfocus
   final FocusNode _searchFocusNode = FocusNode();
@@ -277,30 +280,24 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
 
     final isAndroid = Theme.of(context).platform == TargetPlatform.android || (!kIsWeb && Platform.isAndroid);
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final renderBox = _toggleKey.currentContext?.findRenderObject() as RenderBox?;
-      if (renderBox != null && renderBox.hasSize) {
-        final height = renderBox.size.height;
-        if (height > 0 && (_toggleHeight - height).abs() > 1.0) {
-          setState(() {
-            _toggleHeight = height;
-          });
+    final viewportWidth = MediaQuery.sizeOf(context).width;
+    if (_toggleHeight <= 0 || _lastMeasuredToggleViewportWidth != viewportWidth) {
+      _lastMeasuredToggleViewportWidth = viewportWidth;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final renderBox = _toggleKey.currentContext?.findRenderObject() as RenderBox?;
+        if (renderBox != null && renderBox.hasSize) {
+          final height = renderBox.size.height;
+          if (height > 0 && (_toggleHeight - height).abs() > 1.0) {
+            setState(() {
+              _toggleHeight = height;
+            });
+          }
         }
-      }
-    });
+      });
+    }
 
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, result) {
-        if (didPop) return;
-        if (ref.read(activeTabProvider) != 'Reports') return;
-        if (_searchFocusNode.hasFocus) {
-          _searchFocusNode.unfocus();
-          return;
-        }
-        ref.read(activeTabProvider.notifier).setTab('Dashboard');
-      },
+    return KeyedSubtree(
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
         onTap: () {
@@ -954,16 +951,18 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
 
   // â”€â”€ Filter Panel (collapsible) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   Widget _buildFilterPanel(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final yearsAsync = ref.watch(academicYearsProvider);
-    final selectedYearId = ref.watch(selectedAcademicYearIdProvider);
+    return Consumer(
+      builder: (context, ref, _) {
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        final yearsAsync = ref.watch(academicYearsProvider);
+        final selectedYearId = ref.watch(selectedAcademicYearIdProvider);
 
-    final selectedGrade = ref.watch(selectedGradeLevelProvider);
-    final selectedSection = ref.watch(selectedSectionIdProvider);
-    final selectedStatus = ref.watch(selectedStatusFilterProvider);
-    final sections = ref.watch(filteredSectionsProvider);
-    final showOnlyMissingDocs = ref.watch(showOnlyMissingDocsProvider);
-    final isExpanded = ref.watch(filterPanelExpandedProvider);
+        final selectedGrade = ref.watch(selectedGradeLevelProvider);
+        final selectedSection = ref.watch(selectedSectionIdProvider);
+        final selectedStatus = ref.watch(selectedStatusFilterProvider);
+        final sections = ref.watch(filteredSectionsProvider);
+        final showOnlyMissingDocs = ref.watch(showOnlyMissingDocsProvider);
+        final isExpanded = ref.watch(filterPanelExpandedProvider);
 
     void resetAllFilters() {
       HapticFeedback.lightImpact();
@@ -1496,6 +1495,8 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
         ],
       ),
     );
+      },
+    );
   }
 
   InputDecoration _filterDecoration(String label, {IconData? prefixIcon}) {
@@ -1936,7 +1937,6 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     required bool isDesktop,
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final isFilterExpanded = ref.watch(missingDocsFilterExpandedProvider);
     final totalMissingAll = breakdown.fold<int>(0, (sum, item) => sum + item.count);
 
     // Categorize by SHS (grade 11-12) vs JHS (grade 7-10)
@@ -2088,14 +2088,19 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       );
     }
 
-    return Container(
-      width: double.infinity,
-      height: isDesktop ? 300 : null,
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-      decoration: _cardDecoration(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+    return Consumer(
+      builder: (context, ref, _) {
+        final isFilterExpanded =
+            !isDesktop && ref.watch(missingDocsFilterExpandedProvider);
+
+        return Container(
+          width: double.infinity,
+          height: isDesktop ? 300 : null,
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+          decoration: _cardDecoration(),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
           // ── Section Header with show/hide ─────────────────────────────────
           Row(
             children: [
@@ -2212,6 +2217,8 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
             ),
         ],
       ),
+        );
+      },
     );
   }
 
@@ -2476,33 +2483,41 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
             !d.toUpperCase().startsWith('[SHS]'))
         .toList();
 
-    showModalBottomSheet<void>(
+    final isSideSheet = useWindowsRightSideSheet(context);
+    showAdaptiveSideSheet<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      width: 460,
       builder: (ctx) {
         return Container(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.of(context).size.height * 0.8,
-          ),
-          decoration: BoxDecoration(
-            color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Center(
-                child: Container(
-                  margin: const EdgeInsets.only(top: 12, bottom: 8),
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: isDark ? Colors.white24 : Colors.grey.shade300,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
+          constraints: isSideSheet
+              ? null
+              : BoxConstraints(
+                  maxHeight: MediaQuery.of(context).size.height * 0.8,
                 ),
-              ),
+          decoration: isSideSheet
+              ? null
+              : BoxDecoration(
+                  color: isDark ? AppColors.darkSurfaceCard : Colors.white,
+                  borderRadius:
+                      const BorderRadius.vertical(top: Radius.circular(20)),
+                ),
+          child: Column(
+            mainAxisSize: isSideSheet ? MainAxisSize.max : MainAxisSize.min,
+            children: [
+              if (!isSideSheet)
+                Center(
+                  child: Container(
+                    margin: const EdgeInsets.only(top: 12, bottom: 8),
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: isDark ? Colors.white24 : Colors.grey.shade300,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                )
+              else
+                const SizedBox(height: 8),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
                 child: Row(
@@ -2539,6 +2554,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
               ),
               const Divider(height: 1),
               Flexible(
+                fit: isSideSheet ? FlexFit.tight : FlexFit.loose,
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.all(20),
                   child: Column(
@@ -2653,10 +2669,10 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
 
   void _showComplianceFilterModal(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    showModalBottomSheet<void>(
+    final isSideSheet = useWindowsRightSideSheet(context);
+    showAdaptiveSideSheet<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      width: 460,
       builder: (ctx) {
         return Consumer(
           builder: (modalCtx, ref, _) {
@@ -2686,27 +2702,35 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
             }
 
             return Container(
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.of(context).size.height * 0.85,
-              ),
-              decoration: BoxDecoration(
-                color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Center(
-                    child: Container(
-                      margin: const EdgeInsets.only(top: 12, bottom: 8),
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: isDark ? Colors.white24 : Colors.grey.shade300,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
+              constraints: isSideSheet
+                  ? null
+                  : BoxConstraints(
+                      maxHeight: MediaQuery.of(context).size.height * 0.85,
                     ),
-                  ),
+              decoration: isSideSheet
+                  ? null
+                  : BoxDecoration(
+                      color: isDark ? AppColors.darkSurfaceCard : Colors.white,
+                      borderRadius:
+                          const BorderRadius.vertical(top: Radius.circular(20)),
+                    ),
+              child: Column(
+                mainAxisSize: isSideSheet ? MainAxisSize.max : MainAxisSize.min,
+                children: [
+                  if (!isSideSheet)
+                    Center(
+                      child: Container(
+                        margin: const EdgeInsets.only(top: 12, bottom: 8),
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: isDark ? Colors.white24 : Colors.grey.shade300,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    )
+                  else
+                    const SizedBox(height: 8),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 8, 12, 12),
                     child: Row(
@@ -2775,6 +2799,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                   ),
                   const Divider(height: 1),
                   Flexible(
+                    fit: isSideSheet ? FlexFit.tight : FlexFit.loose,
                     child: SingleChildScrollView(
                       padding: const EdgeInsets.all(20),
                       child: Column(
@@ -3179,78 +3204,17 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                 ),
                 const SizedBox(height: 12),
                 // ── Search Field (High-visibility for all themes) ───────────
-                Container(
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: isDark
-                          ? AppColors.darkBorder
-                          : const Color(0xFFCBD5E1),
-                      width: 1.2,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(
-                          alpha: isDark ? 0.25 : 0.05,
-                        ),
-                        blurRadius: 4,
-                        offset: const Offset(0, 1),
-                      ),
-                    ],
-                  ),
-                  child: TextField(
-                    controller: _searchController,
-                    focusNode: _searchFocusNode,
-                    onChanged: (val) => setState(() {
-                      _searchQuery = val;
-                      _currentPage = 0;
-                    }),
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w500,
-                      color: isDark
-                          ? AppColors.darkTextPrimary
-                          : AppColors.textPrimary,
-                    ),
-                    decoration: InputDecoration(
-                      hintText: 'Search by student name or LRN...',
-                      hintStyle: TextStyle(
-                        fontSize: 13,
-                        color: isDark
-                            ? AppColors.darkTextSecondary
-                            : AppColors.textSecondary,
-                      ),
-                      prefixIcon: const Icon(
-                        Icons.search_rounded,
-                        size: 20,
-                        color: AppColors.primaryGreen,
-                      ),
-                      suffixIcon: _searchQuery.isNotEmpty
-                          ? IconButton(
-                              icon: Icon(
-                                Icons.close_rounded,
-                                size: 18,
-                                color: isDark
-                                    ? AppColors.darkTextSecondary
-                                    : AppColors.textSecondary,
-                              ),
-                              splashRadius: 16,
-                              onPressed: () => setState(() {
-                                _searchController.clear();
-                                _searchQuery = '';
-                                _currentPage = 0;
-                              }),
-                            )
-                          : null,
-                      border: InputBorder.none,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 12,
-                      ),
-                    ),
-                  ),
+                AppTextField(
+                  controller: _searchController,
+                  focusNode: _searchFocusNode,
+                  hintText: 'Search by student name or LRN...',
+                  prefixIcon: Icons.search_rounded,
+                  prefixIconColor: AppColors.primaryGreen,
+                  showClearButton: true,
+                  onChanged: (val) => setState(() {
+                    _searchQuery = val;
+                    _currentPage = 0;
+                  }),
                 ),
                 // ── Clear All Chip ─────────────────────────────────────────
                 if (hasActiveFilters || _searchQuery.isNotEmpty) ...[
@@ -4101,74 +4065,76 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       ),
     );
 
-    return Container(
-      width: double.infinity,
-      height: isDesktop ? 385 : null,
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-      decoration: _cardDecoration(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Student Status Breakdown',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+    return RepaintBoundary(
+      child: Container(
+        width: double.infinity,
+        height: isDesktop ? 385 : null,
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        decoration: _cardDecoration(),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Student Status Breakdown',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+              ),
             ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'How students are grouped by their current status.',
-            style: TextStyle(
-              color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
-              fontSize: 13,
+            const SizedBox(height: 4),
+            Text(
+              'How students are grouped by their current status.',
+              style: TextStyle(
+                color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
+                fontSize: 13,
+              ),
             ),
-          ),
-          const SizedBox(height: AppSizes.p16),
-          if (total == 0)
-            isDesktop
-                ? Expanded(
-                    child: Center(
-                      child: _emptyWidget('No student data for current filters.'),
-                    ),
-                  )
-                : SizedBox(
-                    height: 220,
-                    child: Center(
-                      child: _emptyWidget('No student data for current filters.'),
-                    ),
-                  )
-          else ...[
-            if (isDesktop)
-              Expanded(
-                child: Center(
-                  child: donutWidget,
-                ),
-              )
-            else
-              donutWidget,
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              children: visibleLegends.map((seg) {
-                final isSelected = selectedStatus == seg.statusValue;
-                final isDimmed = selectedStatus != null && !isSelected;
-                return _buildInteractiveLegendChip(
-                  color: seg.color,
-                  text: '${seg.label} (${seg.count})',
-                  isActive: isSelected,
-                  isDimmed: isDimmed,
-                  tooltip: isSelected
-                      ? 'Tap to show all statuses'
-                      : 'Tap to filter by ${seg.label}',
-                  onTap: () => toggleStatus(seg.statusValue),
-                );
-              }).toList(),
-            ),
+            const SizedBox(height: AppSizes.p16),
+            if (total == 0)
+              isDesktop
+                  ? Expanded(
+                      child: Center(
+                        child: _emptyWidget('No student data for current filters.'),
+                      ),
+                    )
+                  : SizedBox(
+                      height: 220,
+                      child: Center(
+                        child: _emptyWidget('No student data for current filters.'),
+                      ),
+                    )
+            else ...[
+              if (isDesktop)
+                Expanded(
+                  child: Center(
+                    child: donutWidget,
+                  ),
+                )
+              else
+                donutWidget,
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: visibleLegends.map((seg) {
+                  final isSelected = selectedStatus == seg.statusValue;
+                  final isDimmed = selectedStatus != null && !isSelected;
+                  return _buildInteractiveLegendChip(
+                    color: seg.color,
+                    text: '${seg.label} (${seg.count})',
+                    isActive: isSelected,
+                    isDimmed: isDimmed,
+                    tooltip: isSelected
+                        ? 'Tap to show all statuses'
+                        : 'Tap to filter by ${seg.label}',
+                    onTap: () => toggleStatus(seg.statusValue),
+                  );
+                }).toList(),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -4187,8 +4153,9 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     final grades = gradeMap.values.toList()
       ..sort((a, b) => a.grade.compareTo(b.grade));
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
+    return RepaintBoundary(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
         final double minChartWidth = (grades.length * 64.0).clamp(320.0, 1000.0);
         final bool isNarrow = constraints.maxWidth < minChartWidth;
         final double chartWidth = isNarrow ? minChartWidth : constraints.maxWidth;
@@ -4391,23 +4358,21 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                 ),
               ],
               const SizedBox(height: 16),
-              Row(
-                children: [
-                  _buildLegendItem(
-                    isDark ? const Color(0xFF76BA8A) : AppColors.primaryGreen,
-                    'Compliance Rate (%)',
-                  ),
-                ],
-              ),
-            ],
-          ),
-        );
-      },
+                Row(
+                  children: [
+                    _buildLegendItem(
+                      isDark ? const Color(0xFF76BA8A) : AppColors.primaryGreen,
+                      'Compliance Rate (%)',
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
-
-
-
 
   Widget _emptyWidget(String msg) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -4483,14 +4448,15 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       ),
     ];
 
-    return Container(
-      width: double.infinity,
-      height: isDesktop ? 385 : null,
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-      decoration: _cardDecoration(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+    return RepaintBoundary(
+      child: Container(
+        width: double.infinity,
+        height: isDesktop ? 385 : null,
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        decoration: _cardDecoration(),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -4907,6 +4873,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           ),
         ],
       ),
+      ),
     );
   }
 
@@ -4977,10 +4944,10 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     Set<String> selected,
   ) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    showModalBottomSheet<void>(
+    final isSideSheet = useWindowsRightSideSheet(context);
+    showAdaptiveSideSheet<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      width: 460,
       builder: (ctx) {
         return Consumer(
           builder: (bottomSheetCtx, ref, _) {
@@ -4995,27 +4962,35 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
             );
 
             return Container(
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.of(context).size.height * 0.75,
-              ),
-              decoration: BoxDecoration(
-                color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Center(
-                    child: Container(
-                      margin: const EdgeInsets.only(top: 12, bottom: 8),
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: isDark ? Colors.white24 : Colors.grey.shade300,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
+              constraints: isSideSheet
+                  ? null
+                  : BoxConstraints(
+                      maxHeight: MediaQuery.of(context).size.height * 0.75,
                     ),
-                  ),
+              decoration: isSideSheet
+                  ? null
+                  : BoxDecoration(
+                      color: isDark ? AppColors.darkSurfaceCard : Colors.white,
+                      borderRadius:
+                          const BorderRadius.vertical(top: Radius.circular(20)),
+                    ),
+              child: Column(
+                mainAxisSize: isSideSheet ? MainAxisSize.max : MainAxisSize.min,
+                children: [
+                  if (!isSideSheet)
+                    Center(
+                      child: Container(
+                        margin: const EdgeInsets.only(top: 12, bottom: 8),
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: isDark ? Colors.white24 : Colors.grey.shade300,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    )
+                  else
+                    const SizedBox(height: 8),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 8, 12, 12),
                     child: Row(
@@ -5082,6 +5057,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                   ),
                   const Divider(height: 1),
                   Flexible(
+                    fit: isSideSheet ? FlexFit.tight : FlexFit.loose,
                     child: ListView.separated(
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       itemCount: allYears.length,
@@ -5173,37 +5149,45 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     Set<String> selected,
   ) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    showModalBottomSheet<void>(
+    final isSideSheet = useWindowsRightSideSheet(context);
+    showAdaptiveSideSheet<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      width: 460,
       builder: (ctx) {
         return Consumer(
           builder: (bottomSheetCtx, ref, _) {
             final currentSelected = ref.watch(yearlyComparisonSelectedStatusesProvider);
 
             return Container(
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.of(context).size.height * 0.7,
-              ),
-              decoration: BoxDecoration(
-                color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Center(
-                    child: Container(
-                      margin: const EdgeInsets.only(top: 12, bottom: 8),
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: isDark ? Colors.white24 : Colors.grey.shade300,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
+              constraints: isSideSheet
+                  ? null
+                  : BoxConstraints(
+                      maxHeight: MediaQuery.of(context).size.height * 0.7,
                     ),
-                  ),
+              decoration: isSideSheet
+                  ? null
+                  : BoxDecoration(
+                      color: isDark ? AppColors.darkSurfaceCard : Colors.white,
+                      borderRadius:
+                          const BorderRadius.vertical(top: Radius.circular(20)),
+                    ),
+              child: Column(
+                mainAxisSize: isSideSheet ? MainAxisSize.max : MainAxisSize.min,
+                children: [
+                  if (!isSideSheet)
+                    Center(
+                      child: Container(
+                        margin: const EdgeInsets.only(top: 12, bottom: 8),
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: isDark ? Colors.white24 : Colors.grey.shade300,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    )
+                  else
+                    const SizedBox(height: 8),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 8, 12, 12),
                     child: Row(
@@ -5263,6 +5247,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                   ),
                   const Divider(height: 1),
                   Flexible(
+                    fit: isSideSheet ? FlexFit.tight : FlexFit.loose,
                     child: ListView.separated(
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       itemCount: options.length,

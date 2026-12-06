@@ -5,6 +5,7 @@ import '../../../../core/constants/app_sizes.dart';
 import '../../../../core/utils/date_utils.dart';
 import '../../../../core/utils/file_icon_helper.dart';
 import '../../../../domain/entities/document_model.dart';
+import '../widgets/adaptive_side_sheet.dart';
 
 class DocumentPropertiesDialog extends StatelessWidget {
   final DocumentModel document;
@@ -19,8 +20,10 @@ class DocumentPropertiesDialog extends StatelessWidget {
     required DocumentModel document,
   }) {
     if (!context.mounted) return Future.value();
-    return showDialog(
+    return showAdaptiveSideSheet(
       context: context,
+      width: 420,
+      fallbackAsDialog: true,
       builder: (ctx) => DocumentPropertiesDialog(document: document),
     );
   }
@@ -56,27 +59,15 @@ class DocumentPropertiesDialog extends StatelessWidget {
         statusColor = isDark ? AppColors.darkTextSecondary : Colors.grey;
     }
 
-    return Dialog(
-      backgroundColor: isDark ? AppColors.darkSurfaceCard : Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppSizes.radiusLarge),
-        side: BorderSide(
-          color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
-        ),
-      ),
-      insetPadding: EdgeInsets.symmetric(
-        horizontal: isMobile ? 14 : 20,
-        vertical: isMobile ? 16 : 24,
-      ),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 480),
-        child: SingleChildScrollView(
-          child: Padding(
-            padding: EdgeInsets.all(isMobile ? 16 : 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
+    final isSideSheet = isInsideAdaptiveSideSheet(context);
+
+    final body = SingleChildScrollView(
+      child: Padding(
+        padding: EdgeInsets.all(isMobile ? 16 : 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
                 // Header: Icon + Name + Close Button
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -248,7 +239,25 @@ class DocumentPropertiesDialog extends StatelessWidget {
               ],
             ),
           ),
+        );
+
+    if (isSideSheet) return body;
+
+    return Dialog(
+      backgroundColor: isDark ? AppColors.darkSurfaceCard : Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppSizes.radiusLarge),
+        side: BorderSide(
+          color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
         ),
+      ),
+      insetPadding: EdgeInsets.symmetric(
+        horizontal: isMobile ? 14 : 20,
+        vertical: isMobile ? 16 : 24,
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 480),
+        child: body,
       ),
     );
   }

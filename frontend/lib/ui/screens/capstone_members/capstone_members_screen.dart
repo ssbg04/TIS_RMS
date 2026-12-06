@@ -172,7 +172,7 @@ class _CapstoneMembersScreenState extends State<CapstoneMembersScreen> {
                       boxShadow: [
                         BoxShadow(
                           color: Colors.black.withValues(alpha: isDark ? 0.4 : 0.08),
-                          blurRadius: 16,
+                          blurRadius: 10,
                           offset: const Offset(0, 4),
                         ),
                       ],
@@ -196,6 +196,7 @@ class _CapstoneMembersScreenState extends State<CapstoneMembersScreen> {
                                 _groupImages[index],
                                 fit: BoxFit.cover,
                                 width: double.infinity,
+                                cacheWidth: 1000,
                                 errorBuilder: (context, error, stackTrace) => Container(
                                   color: isDark ? Colors.grey.shade900 : Colors.grey.shade200,
                                   child: const Center(
@@ -373,6 +374,7 @@ class _CapstoneMembersScreenState extends State<CapstoneMembersScreen> {
                   Image.asset(
                     member.avatarAsset,
                     fit: BoxFit.cover,
+                    cacheWidth: 320,
                     errorBuilder: (context, error, stackTrace) => Container(
                       color: isDark ? Colors.grey.shade900 : Colors.grey.shade200,
                       child: const Center(

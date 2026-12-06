@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../../core/network/api_constants.dart';
 import '../entities/document_model.dart';
 import '../entities/document_requirement_model.dart';
@@ -234,10 +233,8 @@ class MissingRequirements {
 
 class DocumentRepository {
   final Dio _dio = ApiConstants.createDio();
-  final FlutterSecureStorage _storage = const FlutterSecureStorage();
-
   Future<Options> _getAuthOptions() async {
-    final token = await _storage.read(key: 'jwt_token');
+    final token = await ApiConstants.getAuthToken();
     return Options(headers: {'Authorization': 'Bearer $token'});
   }
 
@@ -299,7 +296,13 @@ class DocumentRepository {
         },
         options: options,
       );
-      return DocumentPage.fromJson(response.data as Map<String, dynamic>);
+      final data = response.data as Map<String, dynamic>;
+      if (((data['documents'] as List?)?.length ?? 0) >= 25) {
+        return await ApiConstants.parseInBackground(
+          () => DocumentPage.fromJson(data),
+        );
+      }
+      return DocumentPage.fromJson(data);
     } on DioException catch (e) {
       final msg = e.response?.data?['message'] ?? 'Failed to fetch documents.';
       throw Exception(msg);
@@ -363,6 +366,51 @@ class DocumentRepository {
         ),
       });
       await _dio.post('/documents/upload', data: formData, options: options);
+    } on DioException catch (e) {
+      final msg = e.response?.data?['message'] ?? 'Failed to upload document.';
+      throw Exception(msg);
+    }
+  }
+
+  /// Uploads a local file as a new document in the student's folder.
+  Future<int> uploadDocumentFile({
+    required int studentId,
+    required String documentType,
+    int? requirementId,
+    required String filePath,
+    String? customFileName,
+    void Function(int, int)? onSendProgress,
+  }) async {
+    try {
+      final options = await _getAuthOptions();
+      final rawFileName = filePath.split(RegExp(r'[\\/]')).last;
+      final ext = rawFileName.contains('.') ? rawFileName.split('.').last : '';
+      final effectiveFileName =
+          (customFileName != null && customFileName.trim().isNotEmpty)
+              ? customFileName.trim()
+              : (ext.isNotEmpty ? '$documentType.$ext' : documentType);
+
+      final formData = FormData.fromMap({
+        'studentId': studentId.toString(),
+        'documentType': documentType,
+        'requirementId': ?requirementId?.toString(),
+        'originalFileName': rawFileName,
+        'document': await MultipartFile.fromFile(
+          filePath,
+          filename: effectiveFileName,
+        ),
+      });
+
+      final response = await _dio.post(
+        '/documents/upload',
+        data: formData,
+        options: options,
+        onSendProgress: onSendProgress,
+      );
+      final id = (response.data is Map && response.data['id'] != null)
+          ? (response.data['id'] as num).toInt()
+          : 0;
+      return id;
     } on DioException catch (e) {
       final msg = e.response?.data?['message'] ?? 'Failed to upload document.';
       throw Exception(msg);
@@ -592,7 +640,15 @@ class DocumentRepository {
         },
         options: options,
       );
-      return (response.data as List)
+      final rawList = response.data as List;
+      if (rawList.length >= 25) {
+        return await ApiConstants.parseInBackground(
+          () => rawList
+              .map((f) => FolderModel.fromJson(f as Map<String, dynamic>))
+              .toList(),
+        );
+      }
+      return rawList
           .map((f) => FolderModel.fromJson(f as Map<String, dynamic>))
           .toList();
     } on DioException catch (e) {

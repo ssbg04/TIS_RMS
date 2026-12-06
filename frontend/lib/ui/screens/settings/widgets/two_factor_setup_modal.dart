@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/constants/app_colors.dart';
 import '../../../providers/auth_provider.dart';
+import '../../../shared/inputs/app_text_field.dart';
 import '../../../shared/widgets/qr_code_widget.dart';
 
 enum _TwoFactorView {
@@ -316,8 +317,8 @@ class _TwoFactorSetupModalState extends ConsumerState<TwoFactorSetupModal> {
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(alpha: 0.18),
-              blurRadius: 24,
-              offset: const Offset(0, 8),
+              blurRadius: 10,
+              offset: const Offset(0, 6),
             ),
           ],
         ),
@@ -1002,26 +1003,17 @@ class _TwoFactorSetupModalState extends ConsumerState<TwoFactorSetupModal> {
           style: TextStyle(fontSize: 13.5, color: textSecondary, height: 1.4),
         ),
         const SizedBox(height: 14),
-        TextField(
+        AppTextField(
           controller: _passwordController,
           autofocus: true,
+          label: 'Current Password',
+          isPassword: true,
           obscureText: _obscurePassword,
+          onToggleVisibility: () =>
+              setState(() => _obscurePassword = !_obscurePassword),
           enabled: !_isBusy,
           style: TextStyle(color: textPrimary, fontSize: 14),
-          decoration: InputDecoration(
-            labelText: 'Current Password',
-            filled: true,
-            fillColor: isDark ? AppColors.darkSurface2 : Colors.grey.shade50,
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-            suffixIcon: IconButton(
-              icon: Icon(
-                _obscurePassword ? Icons.visibility_off : Icons.visibility,
-              ),
-              onPressed: () =>
-                  setState(() => _obscurePassword = !_obscurePassword),
-            ),
-          ),
-          onSubmitted: (_) => _submitPasswordAction(),
+          onFieldSubmitted: (_) => _submitPasswordAction(),
         ),
         const SizedBox(height: 18),
         Row(
@@ -1071,12 +1063,14 @@ class _TwoFactorSetupModalState extends ConsumerState<TwoFactorSetupModal> {
     Color textSecondary,
     VoidCallback onSubmit,
   ) {
-    return TextField(
+    return AppTextField(
       controller: _codeController,
       enabled: !_isBusy,
       keyboardType: TextInputType.number,
       textAlign: TextAlign.center,
       maxLength: 6,
+      counterText: '',
+      hintText: '000000',
       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
       style: TextStyle(
         fontSize: 21,
@@ -1084,34 +1078,11 @@ class _TwoFactorSetupModalState extends ConsumerState<TwoFactorSetupModal> {
         letterSpacing: 6,
         color: textPrimary,
       ),
-      decoration: InputDecoration(
-        counterText: '',
-        hintText: '000000',
-        hintStyle: TextStyle(
-          letterSpacing: 6,
-          color: textSecondary.withValues(alpha: 0.45),
-        ),
-        filled: true,
-        fillColor: isDark ? AppColors.darkSurface2 : Colors.grey.shade100,
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 12,
-        ),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: BorderSide(
-            color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
-          ),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(
-            color: AppColors.primaryGreen,
-            width: 1.5,
-          ),
-        ),
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: 16,
+        vertical: 12,
       ),
-      onSubmitted: (_) => onSubmit(),
+      onFieldSubmitted: (_) => onSubmit(),
     );
   }
 }

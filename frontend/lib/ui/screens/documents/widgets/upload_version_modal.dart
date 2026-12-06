@@ -11,6 +11,7 @@ import '../../../../domain/repositories/document_repository.dart';
 import '../../../providers/document_provider.dart';
 import '../../../shared/dialogs/error_dialog.dart';
 import '../../../shared/dialogs/success_dialog.dart';
+import '../../../shared/inputs/app_text_field.dart';
 
 /// Computes the canonical renamed filename based on [document]'s document type
 /// (matching the initial upload naming rule in [UploadOcrModal]).
@@ -31,12 +32,18 @@ String computeNormalizedVersionFileName(
 
 class UploadVersionModal extends ConsumerStatefulWidget {
   final DocumentModel document;
+  final String? prePickedPath;
 
-  const UploadVersionModal({super.key, required this.document});
+  const UploadVersionModal({
+    super.key,
+    required this.document,
+    this.prePickedPath,
+  });
 
   static Future<bool?> show(
     BuildContext context, {
     required DocumentModel document,
+    String? prePickedPath,
   }) {
     return showDialog<bool>(
       context: context,
@@ -52,7 +59,10 @@ class UploadVersionModal extends ConsumerStatefulWidget {
             maxWidth: 480,
             maxHeight: MediaQuery.of(context).size.height * 0.88,
           ),
-          child: UploadVersionModal(document: document),
+          child: UploadVersionModal(
+            document: document,
+            prePickedPath: prePickedPath,
+          ),
         ),
       ),
     );
@@ -71,6 +81,21 @@ class _UploadVersionModalState extends ConsumerState<UploadVersionModal> {
   String? _pickedFileSize;
   bool _isUploading = false;
   double _uploadProgress = 0.0;
+
+  @override
+  void initState() {
+    super.initState();
+    final path = widget.prePickedPath;
+    if (path != null && path.isNotEmpty) {
+      final file = File(path);
+      if (file.existsSync()) {
+        _pickedFile = file;
+        _pickedFileName =
+            file.uri.pathSegments.isNotEmpty ? file.uri.pathSegments.last : path;
+        _pickedFileSize = _formatSize(file.lengthSync());
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -195,8 +220,8 @@ class _UploadVersionModalState extends ConsumerState<UploadVersionModal> {
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(alpha: 0.16),
-                blurRadius: 20,
-                offset: const Offset(0, 8),
+                blurRadius: 10,
+                offset: const Offset(0, 6),
               ),
             ],
           ),
@@ -499,58 +524,12 @@ class _UploadVersionModalState extends ConsumerState<UploadVersionModal> {
                         ),
 
                       const SizedBox(height: 14),
-                      Text(
-                        'Version Notes (Optional)',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: textSecondary,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      TextField(
+                      AppTextField(
                         controller: _notesController,
                         enabled: !_isUploading,
                         maxLines: 2,
-                        style: TextStyle(fontSize: 13.5, color: textPrimary),
-                        decoration: InputDecoration(
-                          hintText: 'Optional notes about this revision...',
-                          hintStyle: TextStyle(
-                            fontSize: 13,
-                            color: textSecondary.withValues(alpha: 0.7),
-                          ),
-                          filled: true,
-                          fillColor: isDark
-                              ? AppColors.darkSurface2
-                              : Colors.grey.shade50,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 10,
-                          ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10),
-                            borderSide: BorderSide(
-                              color: isDark
-                                  ? AppColors.darkBorder
-                                  : Colors.grey.shade300,
-                            ),
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10),
-                            borderSide: BorderSide(
-                              color: isDark
-                                  ? AppColors.darkBorder
-                                  : Colors.grey.shade300,
-                            ),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10),
-                            borderSide: const BorderSide(
-                              color: AppColors.primaryGreen,
-                              width: 1.4,
-                            ),
-                          ),
-                        ),
+                        label: 'Version Notes (Optional)',
+                        hintText: 'Optional notes about this revision...',
                       ),
 
                       if (_isUploading) ...[

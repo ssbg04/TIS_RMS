@@ -1,7 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
@@ -14,6 +16,8 @@ import '../../providers/users_provider.dart';
 import '../../providers/document_provider.dart';
 import '../../providers/navigation_provider.dart';
 import '../../providers/notification_provider.dart';
+import '../../providers/setup_provider.dart';
+import '../../providers/template_provider.dart';
 
 import '../../../domain/entities/dashboard_models.dart';
 import '../../../domain/entities/user_model.dart';
@@ -21,12 +25,14 @@ import '../../shared/menus/profile_dropdown_menu.dart';
 import '../../shared/inputs/app_search_bar.dart';
 import '../settings/requirements_settings_screen.dart';
 import '../settings/teacher_management_screen.dart';
+import '../templates/templates_screen.dart';
 import 'widgets/notification_dropdown.dart';
 import '../../shared/modals/view_activity_modal.dart';
 import 'widgets/dashboard_kpis.dart';
 import 'widgets/needs_attention_card.dart';
 import 'widgets/recent_activity_feed.dart';
 import '../../shared/widgets/app_error_state.dart';
+import '../../shared/widgets/holiday_greeting_banner.dart';
 import 'models/dashboard_card_config.dart';
 import '../../providers/dashboard_layout_provider.dart';
 import 'widgets/customizable_dashboard_card.dart';
@@ -522,7 +528,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                             color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
                           ),
                         ),
-                        const SizedBox(height: 24),
+                        const SizedBox(height: 16),
+                        const HolidayGreetingBanner(),
+                        const SizedBox(height: 8),
                         if (_isCustomizing) ...[
                           DashboardCustomizeBanner(
                             hiddenCards: hiddenCards,
@@ -595,13 +603,243 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   Widget _buildSetupGuidanceBanner(BuildContext context) {
     final isMobile = MediaQuery.of(context).size.width < 600;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accentGreen = isDark
+        ? AppColors.primaryGreenLight
+        : AppColors.primaryGreen;
+
+    final sections = ref.watch(sectionsListProvider).valueOrNull ?? const [];
+    final reqSettings = ref.watch(requirementsSettingsProvider).valueOrNull;
+    final templates = ref.watch(templatesListProvider).valueOrNull ?? const [];
+
+    final hasSections = sections.isNotEmpty;
+    final hasAssignedAdviser = sections.any((s) => s.teacherId != null);
+    final hasRequirements =
+        reqSettings != null &&
+        (reqSettings.jhs.length + reqSettings.shs.length) > 0;
+    final hasTemplates = templates.isNotEmpty;
+
+    final completedCount = [
+      hasSections,
+      hasAssignedAdviser,
+      hasRequirements,
+      hasTemplates,
+    ].where((done) => done).length;
+
+    final steps = [
+      (
+        stepNumber: 1,
+        title: 'Academic Years & Sections',
+        subtitle: 'Set up school years, grade levels, and class sections',
+        isDone: hasSections,
+        onTap: () => TeacherManagementModal.open(context, initialTabIndex: 0),
+      ),
+      (
+        stepNumber: 2,
+        title: 'Assign Teacher Advisers',
+        subtitle: 'Link advisers to their respective class sections',
+        isDone: hasAssignedAdviser,
+        onTap: () => TeacherManagementModal.open(context, initialTabIndex: 1),
+      ),
+      (
+        stepNumber: 3,
+        title: 'Document Requirements',
+        subtitle: 'Configure JHS and SHS required student records',
+        isDone: hasRequirements,
+        onTap: () => RequirementsModal.open(context),
+      ),
+      (
+        stepNumber: 4,
+        title: 'Document Templates (Optional)',
+        subtitle: 'Upload reusable templates for certificates and forms',
+        isDone: hasTemplates,
+        onTap: () => TemplatesModal.open(context),
+      ),
+    ];
+
+    final progressPill = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: completedCount == 4
+            ? accentGreen.withValues(alpha: isDark ? 0.2 : 0.12)
+            : (isDark
+                ? AppColors.darkSurface2
+                : AppColors.primaryGreen.withValues(alpha: 0.08)),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: completedCount == 4
+              ? accentGreen.withValues(alpha: 0.5)
+              : (isDark
+                  ? AppColors.darkBorder
+                  : AppColors.primaryGreen.withValues(alpha: 0.25)),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            completedCount == 4
+                ? Icons.check_circle_rounded
+                : Icons.checklist_rounded,
+            size: 13,
+            color: accentGreen,
+          ),
+          const SizedBox(width: 5),
+          Text(
+            '$completedCount / 4 completed',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: accentGreen,
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final headerActions = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          onPressed: () =>
+              setState(() => _setupBannerMinimized = !_setupBannerMinimized),
+          tooltip: _setupBannerMinimized ? 'Expand' : 'Collapse',
+          icon: Icon(
+            _setupBannerMinimized
+                ? Icons.keyboard_arrow_down
+                : Icons.keyboard_arrow_up,
+            size: 18,
+            color: Theme.of(
+              context,
+            ).colorScheme.onSurface.withValues(alpha: 0.45),
+          ),
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(),
+        ),
+        SizedBox(width: isMobile ? 8 : 10),
+        IconButton(
+          onPressed: _dismissSetupBanner,
+          tooltip: 'Dismiss',
+          icon: Icon(
+            Icons.close_rounded,
+            size: 18,
+            color: Theme.of(
+              context,
+            ).colorScheme.onSurface.withValues(alpha: 0.45),
+          ),
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(),
+        ),
+      ],
+    );
+
+    Widget buildChecklistItems() {
+      if (isMobile) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (int i = 0; i < steps.length; i++) ...[
+              _setupChecklistTile(
+                context,
+                stepNumber: steps[i].stepNumber,
+                title: steps[i].title,
+                subtitle: steps[i].subtitle,
+                isDone: steps[i].isDone,
+                onTap: steps[i].onTap,
+              ),
+              if (i < steps.length - 1) const SizedBox(height: 8),
+            ],
+          ],
+        );
+      }
+
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth >= 620) {
+            return Column(
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: _setupChecklistTile(
+                        context,
+                        stepNumber: steps[0].stepNumber,
+                        title: steps[0].title,
+                        subtitle: steps[0].subtitle,
+                        isDone: steps[0].isDone,
+                        onTap: steps[0].onTap,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _setupChecklistTile(
+                        context,
+                        stepNumber: steps[1].stepNumber,
+                        title: steps[1].title,
+                        subtitle: steps[1].subtitle,
+                        isDone: steps[1].isDone,
+                        onTap: steps[1].onTap,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: _setupChecklistTile(
+                        context,
+                        stepNumber: steps[2].stepNumber,
+                        title: steps[2].title,
+                        subtitle: steps[2].subtitle,
+                        isDone: steps[2].isDone,
+                        onTap: steps[2].onTap,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _setupChecklistTile(
+                        context,
+                        stepNumber: steps[3].stepNumber,
+                        title: steps[3].title,
+                        subtitle: steps[3].subtitle,
+                        isDone: steps[3].isDone,
+                        onTap: steps[3].onTap,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            );
+          }
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (int i = 0; i < steps.length; i++) ...[
+                _setupChecklistTile(
+                  context,
+                  stepNumber: steps[i].stepNumber,
+                  title: steps[i].title,
+                  subtitle: steps[i].subtitle,
+                  isDone: steps[i].isDone,
+                  onTap: steps[i].onTap,
+                ),
+                if (i < steps.length - 1) const SizedBox(height: 8),
+              ],
+            ],
+          );
+        },
+      );
+    }
 
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
+            color: Colors.black.withValues(alpha: isDark ? 0.18 : 0.05),
             blurRadius: 8,
             offset: const Offset(0, 3),
           ),
@@ -620,252 +858,196 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               width: 1.0,
             ),
           ),
-          child: isMobile
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: accentGreen.withValues(alpha: isDark ? 0.15 : 0.1),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      Icons.settings_suggest_rounded,
+                      color: accentGreen,
+                      size: 20,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(
-                          Icons.settings_suggest_rounded,
-                          color: AppColors.primaryGreen,
-                          size: 22,
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Setup Required',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 15,
-                                  color: Theme.of(context).colorScheme.onSurface,
-                                ),
-                              ),
-                              if (!_setupBannerMinimized) ...[
-                                const SizedBox(height: 4),
-                                Text(
-                                  'Before using the system, please configure the following sections to get started:',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                        IconButton(
-                          onPressed: () => setState(
-                            () =>
-                                _setupBannerMinimized = !_setupBannerMinimized,
-                          ),
-                          tooltip: _setupBannerMinimized ? 'Expand' : 'Collapse',
-                          icon: Icon(
-                            _setupBannerMinimized
-                                ? Icons.keyboard_arrow_down
-                                : Icons.keyboard_arrow_up,
-                            size: 18,
-                            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38),
-                          ),
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(),
-                        ),
-                        const SizedBox(width: 8),
-                        IconButton(
-                          onPressed: _dismissSetupBanner,
-                          tooltip: 'Dismiss',
-                          icon: Icon(
-                            Icons.close_rounded,
-                            size: 18,
-                            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.45),
-                          ),
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(),
-                        ),
-                      ],
-                    ),
-                    if (!_setupBannerMinimized) ...[
-                      const SizedBox(height: 16),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _setupNavButton(
-                            context,
-                            icon: Icons.school_outlined,
-                            label: 'Academic & Class Management',
-                            isMobile: true,
-                            onTap: () => TeacherManagementModal.open(context),
-                          ),
-                          const SizedBox(height: 10),
-                          _setupNavButton(
-                            context,
-                            icon: Icons.folder_open_outlined,
-                            label: 'Document Requirements',
-                            isMobile: true,
-                            onTap: () => RequirementsModal.open(context),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ],
-                )
-              : Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Icon(
-                      Icons.settings_suggest_rounded,
-                      color: AppColors.primaryGreen,
-                      size: 22,
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Setup Required',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 15,
-                              color: Theme.of(context).colorScheme.onSurface,
-                            ),
-                          ),
-                          if (!_setupBannerMinimized) ...[
-                            const SizedBox(height: 4),
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
                             Text(
-                              'Before using the system, please configure the following sections to get started:',
+                              'Admin Setup Checklist',
                               style: TextStyle(
-                                fontSize: 13,
-                                color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
+                                fontWeight: FontWeight.bold,
+                                fontSize: 15,
+                                color: isDark
+                                    ? AppColors.darkTextPrimary
+                                    : AppColors.textPrimary,
                               ),
                             ),
-                            const SizedBox(height: 12),
-                            Wrap(
-                              spacing: 10,
-                              runSpacing: 8,
-                              children: [
-                                _setupNavButton(
-                                  context,
-                                  icon: Icons.school_outlined,
-                                  label: 'Academic & Class Management',
-                                  onTap: () =>
-                                      TeacherManagementModal.open(context),
-                                ),
-                                _setupNavButton(
-                                  context,
-                                  icon: Icons.folder_open_outlined,
-                                  label: 'Document Requirements',
-                                  onTap: () => RequirementsModal.open(context),
-                                ),
-                              ],
-                            ),
+                            progressPill,
                           ],
+                        ),
+                        if (!_setupBannerMinimized) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            'Complete these steps to prepare the system before enrolling students:',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: isDark
+                                  ? AppColors.darkTextSecondary
+                                  : AppColors.textSecondary,
+                            ),
+                          ),
                         ],
-                      ),
-                    ),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          onPressed: () => setState(
-                            () =>
-                                _setupBannerMinimized = !_setupBannerMinimized,
-                          ),
-                          tooltip: _setupBannerMinimized ? 'Expand' : 'Collapse',
-                          icon: Icon(
-                            _setupBannerMinimized
-                                ? Icons.keyboard_arrow_down
-                                : Icons.keyboard_arrow_up,
-                            size: 18,
-                            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38),
-                          ),
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(),
-                        ),
-                        const SizedBox(width: 10),
-                        IconButton(
-                          onPressed: _dismissSetupBanner,
-                          tooltip: 'Dismiss',
-                          icon: Icon(
-                            Icons.close_rounded,
-                            size: 18,
-                            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.45),
-                          ),
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(),
-                        ),
                       ],
                     ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 8),
+                  headerActions,
+                ],
+              ),
+              if (!_setupBannerMinimized) ...[
+                const SizedBox(height: 14),
+                buildChecklistItems(),
+              ],
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _setupNavButton(
+  Widget _setupChecklistTile(
     BuildContext context, {
-    required IconData icon,
-    required String label,
+    required int stepNumber,
+    required String title,
+    required String subtitle,
+    required bool isDone,
     required VoidCallback onTap,
-    bool isMobile = false,
   }) {
-    return InkWell(
-      mouseCursor: SystemMouseCursors.click,
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: Theme.of(context).brightness == Brightness.dark ? AppColors.darkSurface2 : Colors.white,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: AppColors.primaryGreen.withValues(alpha: 0.4),
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accentGreen = isDark
+        ? AppColors.primaryGreenLight
+        : AppColors.primaryGreen;
+
+    final tileBg = isDone
+        ? (isDark
+            ? AppColors.primaryGreen.withValues(alpha: 0.14)
+            : AppColors.primaryGreen.withValues(alpha: 0.06))
+        : (isDark ? AppColors.darkSurface2 : Colors.white);
+
+    final borderColor = isDone
+        ? accentGreen.withValues(alpha: isDark ? 0.5 : 0.4)
+        : (isDark ? AppColors.darkBorder : AppColors.borderLight);
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        mouseCursor: SystemMouseCursors.click,
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        hoverColor: isDark
+            ? AppColors.hoverDark.withValues(alpha: 0.5)
+            : AppColors.hoverLight,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+          decoration: BoxDecoration(
+            color: tileBg,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: borderColor),
           ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.04),
-              blurRadius: 4,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Row(
-          mainAxisSize: isMobile ? MainAxisSize.max : MainAxisSize.min,
-          children: [
-            Icon(icon, size: 16, color: AppColors.primaryGreen),
-            const SizedBox(width: 6),
-            if (isMobile)
-              Expanded(
-                child: Text(
-                  label,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: AppColors.primaryGreen,
-                    fontWeight: FontWeight.w600,
-                  ),
+          child: Row(
+            children: [
+              Container(
+                width: 26,
+                height: 26,
+                decoration: BoxDecoration(
+                  color: isDone
+                      ? AppColors.primaryGreen
+                      : (isDark
+                          ? AppColors.darkSurfaceCard
+                          : AppColors.primaryGreen.withValues(alpha: 0.1)),
+                  shape: BoxShape.circle,
+                  border: isDone
+                      ? null
+                      : Border.all(
+                          color: accentGreen.withValues(alpha: 0.45),
+                        ),
                 ),
-              )
-            else
-              Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 13,
-                  color: AppColors.primaryGreen,
-                  fontWeight: FontWeight.w600,
+                alignment: Alignment.center,
+                child: isDone
+                    ? const Icon(
+                        Icons.check_rounded,
+                        size: 16,
+                        color: Colors.white,
+                      )
+                    : Text(
+                        '$stepNumber',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: accentGreen,
+                        ),
+                      ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: isDone
+                            ? accentGreen
+                            : (isDark
+                                ? AppColors.darkTextPrimary
+                                : AppColors.textPrimary),
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: isDark
+                            ? AppColors.darkTextMuted
+                            : AppColors.textMuted,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            const SizedBox(width: 4),
-            const Icon(
-              Icons.arrow_forward_ios,
-              size: 12,
-              color: AppColors.primaryGreen,
-            ),
-          ],
+              const SizedBox(width: 8),
+              Icon(
+                Icons.arrow_forward_ios_rounded,
+                size: 13,
+                color: isDone
+                    ? accentGreen
+                    : (isDark
+                        ? AppColors.darkTextMuted
+                        : AppColors.textMuted),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1122,38 +1304,74 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final isDesktop = constraints.maxWidth >= 800;
-        final totalWidth = constraints.maxWidth;
         const double spacing = 20.0;
-        final double halfWidth = (totalWidth - spacing) / 2;
 
-        return Wrap(
-          spacing: spacing,
-          runSpacing: spacing,
-          children: [
-            for (int i = 0; i < cards.length; i++)
-              SizedBox(
-                width: (isDesktop && cards[i].colSpan == 6)
-                    ? halfWidth
-                    : totalWidth,
-                child: CustomizableDashboardCard(
-                  config: cards[i],
-                  isCustomizing: isCustomizing,
-                  isFirst: i == 0,
-                  isLast: i == cards.length - 1,
-                  onMoveUp: () => layoutNotifier.moveCard(cards[i].id, -1),
-                  onMoveDown: () => layoutNotifier.moveCard(cards[i].id, 1),
-                  onSpanChanged: (span) =>
-                      layoutNotifier.setCardSpan(cards[i].id, span),
-                  onHide: () => layoutNotifier.toggleCardVisibility(
-                    cards[i].id,
-                    isVisible: false,
-                  ),
-                  onReorder: (draggedId, targetId) =>
-                      layoutNotifier.reorderCards(draggedId, targetId),
-                  child: _buildDashboardCard(cards[i], data, user),
-                ),
+        Widget buildWrappedCard(int index) {
+          final cfg = cards[index];
+          return CustomizableDashboardCard(
+            config: cfg,
+            isCustomizing: isCustomizing,
+            isFirst: index == 0,
+            isLast: index == cards.length - 1,
+            onMoveUp: () => layoutNotifier.moveCard(cfg.id, -1),
+            onMoveDown: () => layoutNotifier.moveCard(cfg.id, 1),
+            onSpanChanged: (span) => layoutNotifier.setCardSpan(cfg.id, span),
+            onHide: () => layoutNotifier.toggleCardVisibility(
+              cfg.id,
+              isVisible: false,
+            ),
+            onReorder: (draggedId, targetId) =>
+                layoutNotifier.reorderCards(draggedId, targetId),
+            child: _buildDashboardCard(cfg, data, user),
+          );
+        }
+
+        if (!isDesktop) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (int i = 0; i < cards.length; i++) ...[
+                if (i > 0) const SizedBox(height: spacing),
+                buildWrappedCard(i),
+              ],
+            ],
+          );
+        }
+
+        final rows = <Widget>[];
+        int i = 0;
+        while (i < cards.length) {
+          if (rows.isNotEmpty) {
+            rows.add(const SizedBox(height: spacing));
+          }
+
+          if (cards[i].colSpan == 6 &&
+              i + 1 < cards.length &&
+              cards[i + 1].colSpan == 6) {
+            rows.add(
+              _EqualHeightRow(
+                spacing: spacing,
+                children: [
+                  buildWrappedCard(i),
+                  buildWrappedCard(i + 1),
+                ],
               ),
-          ],
+            );
+            i += 2;
+          } else {
+            rows.add(
+              SizedBox(
+                width: constraints.maxWidth,
+                child: buildWrappedCard(i),
+              ),
+            );
+            i += 1;
+          }
+        }
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: rows,
         );
       },
     );
@@ -1187,5 +1405,115 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       default:
         return const SizedBox.shrink();
     }
+  }
+}
+
+/// Lays out children in equal-width columns and stretches every child to match
+/// the tallest child in the row using standard two-pass layout (safe with
+/// `LayoutBuilder`, `ListView`, and charts—unlike `IntrinsicHeight`).
+class _EqualHeightRow extends MultiChildRenderObjectWidget {
+  final double spacing;
+
+  const _EqualHeightRow({
+    required this.spacing,
+    required super.children,
+  });
+
+  @override
+  RenderObject createRenderObject(BuildContext context) {
+    return _RenderEqualHeightRow(spacing: spacing);
+  }
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    covariant _RenderEqualHeightRow renderObject,
+  ) {
+    renderObject.spacing = spacing;
+  }
+}
+
+class _EqualHeightRowParentData extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderEqualHeightRow extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _EqualHeightRowParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _EqualHeightRowParentData> {
+  _RenderEqualHeightRow({required double spacing}) : _spacing = spacing;
+
+  double _spacing;
+  double get spacing => _spacing;
+  set spacing(double value) {
+    if (_spacing == value) return;
+    _spacing = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _EqualHeightRowParentData) {
+      child.parentData = _EqualHeightRowParentData();
+    }
+  }
+
+  @override
+  void performLayout() {
+    final count = childCount;
+    if (count == 0) {
+      size = constraints.smallest;
+      return;
+    }
+
+    final totalWidth = constraints.maxWidth;
+    final colWidth = math.max(
+      0.0,
+      (totalWidth - _spacing * (count - 1)) / count,
+    );
+    final measureConstraints = BoxConstraints(
+      minWidth: colWidth,
+      maxWidth: colWidth,
+      minHeight: 0,
+      maxHeight: double.infinity,
+    );
+
+    // Pass 1: measure natural heights at column width
+    double maxHeight = 0;
+    RenderBox? child = firstChild;
+    while (child != null) {
+      child.layout(measureConstraints, parentUsesSize: true);
+      if (child.size.height > maxHeight) {
+        maxHeight = child.size.height;
+      }
+      child = childAfter(child);
+    }
+
+    // Pass 2: stretch shorter children to match the tallest child and position
+    final tightConstraints = BoxConstraints.tightFor(
+      width: colWidth,
+      height: maxHeight,
+    );
+    double dx = 0;
+    child = firstChild;
+    while (child != null) {
+      if ((child.size.height - maxHeight).abs() > 0.5) {
+        child.layout(tightConstraints, parentUsesSize: true);
+      }
+      final parentData = child.parentData! as _EqualHeightRowParentData;
+      parentData.offset = Offset(dx, 0);
+      dx += colWidth + _spacing;
+      child = childAfter(child);
+    }
+
+    size = constraints.constrain(Size(totalWidth, maxHeight));
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    defaultPaint(context, offset);
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    return defaultHitTestChildren(result, position: position);
   }
 }

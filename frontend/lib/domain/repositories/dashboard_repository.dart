@@ -1,14 +1,11 @@
 import 'package:dio/dio.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../../core/network/api_constants.dart';
 import '../entities/dashboard_models.dart';
 
 class DashboardRepository {
   final Dio _dio = ApiConstants.createDio();
-  final FlutterSecureStorage _storage = const FlutterSecureStorage();
-
   Future<Options> _getAuthOptions() async {
-    final token = await _storage.read(key: 'jwt_token');
+    final token = await ApiConstants.getAuthToken();
     return Options(headers: {'Authorization': 'Bearer $token'});
   }
 
@@ -47,9 +44,13 @@ class DashboardRepository {
         },
         options: options,
       );
-      return PaginatedActivities.fromJson(
-        response.data as Map<String, dynamic>,
-      );
+      final data = response.data as Map<String, dynamic>;
+      if (((data['activities'] as List?)?.length ?? 0) >= 20) {
+        return await ApiConstants.parseInBackground(
+          () => PaginatedActivities.fromJson(data),
+        );
+      }
+      return PaginatedActivities.fromJson(data);
     } on DioException catch (e) {
       throw Exception(
         e.response?.data['message'] ?? 'Failed to fetch activities.',
@@ -71,7 +72,10 @@ class DashboardRepository {
     try {
       final options = await _getAuthOptions();
       final response = await _dio.get('/dashboard/needs-attention', options: options);
-      return NeedsAttentionData.fromJson(response.data as Map<String, dynamic>);
+      final data = response.data as Map<String, dynamic>;
+      return await ApiConstants.parseInBackground(
+        () => NeedsAttentionData.fromJson(data),
+      );
     } on DioException catch (e) {
       throw Exception(e.response?.data['message'] ?? 'Failed to fetch Needs Attention data.');
     }

@@ -20,11 +20,13 @@ import '../providers/archives_provider.dart';
 import '../providers/reports_provider.dart';
 import '../providers/users_provider.dart';
 import '../providers/activity_provider.dart';
+import '../providers/login_sessions_provider.dart';
 import '../providers/auth_provider.dart';
 import '../providers/setup_provider.dart';
 import '../providers/system_settings_provider.dart';
 import '../shared/dialogs/logout_dialog.dart';
 import '../shared/widgets/abstract_background.dart';
+import '../shared/widgets/app_logo.dart';
 import '../providers/navigation_provider.dart';
 import '../providers/connected_users_provider.dart';
 import '../screens/capstone_members/capstone_members_screen.dart';
@@ -36,6 +38,8 @@ import '../screens/students/widgets/student_bulk_actions.dart';
 import '../screens/documents/widgets/print_queue_modal.dart';
 import '../screens/documents/widgets/upload_ocr_modal.dart';
 import '../shared/widgets/server_connection_pill.dart';
+import '../shared/widgets/app_guided_tour.dart';
+import '../../core/services/biometric_auth_service.dart';
 
 // Dummy screen for placeholders
 class PlaceholderScreen extends StatelessWidget {
@@ -62,27 +66,47 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
   Timer? _holdTimer;
   Timer? _drawerCloseTimer;
   bool _isDragging = false;
+  bool _isExitDialogOpen = false;
   late final AnimationController _drawerController;
   late final AnimationController _pageTransitionController;
+  late final CurvedAnimation _pageFadeCurve;
+  late final CurvedAnimation _pageSlideCurve;
+  late final Animation<Offset> _pageSlideAnimation;
 
   List<Map<String, dynamic>> _tabs = [];
   List<Map<String, dynamic>> _allowedPrimary = [];
   List<Map<String, dynamic>> _allowedSecondary = [];
+  final Map<String, GlobalKey> _tourNavKeys = {};
+
+  GlobalKey _navKeyFor(String label) =>
+      _tourNavKeys.putIfAbsent(label, GlobalKey.new);
 
   @override
   void initState() {
     super.initState();
     _drawerController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 280),
+      duration: const Duration(milliseconds: 220),
     );
     _pageTransitionController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 240),
       value: 1.0,
     );
+    _pageFadeCurve = CurvedAnimation(
+      parent: _pageTransitionController,
+      curve: const Interval(0.0, 0.80, curve: Curves.easeOut),
+    );
+    _pageSlideCurve = CurvedAnimation(
+      parent: _pageTransitionController,
+      curve: Curves.easeOutCubic,
+    );
+    _pageSlideAnimation = Tween<Offset>(
+      begin: const Offset(0, 0.015),
+      end: Offset.zero,
+    ).animate(_pageSlideCurve);
     _initTabs();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       ref.read(heartbeatServiceProvider).onConnectionLost = () {
         if (mounted) {
           DisconnectedDialog.show(
@@ -94,6 +118,30 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
           );
         }
       };
+
+      final pendingBioUser = ref.read(pendingBiometricPromptUsernameProvider);
+      if (pendingBioUser != null) {
+        ref.read(pendingBiometricPromptUsernameProvider.notifier).state = null;
+        await Future.delayed(const Duration(milliseconds: 350));
+        if (!mounted) return;
+        await BiometricAuthService.promptEnableIfEligible(
+          context,
+          ref,
+          pendingBioUser,
+        );
+        if (!mounted) return;
+        await Future.delayed(const Duration(milliseconds: 300));
+      } else {
+        await Future.delayed(const Duration(milliseconds: 700));
+      }
+
+      if (!mounted) return;
+      final user = ref.read(authProvider).valueOrNull;
+      if (user != null &&
+          await GuidedTourService.shouldAutoStart(user.id) &&
+          mounted) {
+        _startGuidedTour(markUserId: user.id);
+      }
     });
   }
 
@@ -301,6 +349,71 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
     );
   }
 
+  void _showActivitySearchDialog(
+    BuildContext context,
+    WidgetRef ref,
+  ) {
+    final tabIndex = ref.read(auditTrailActiveTabProvider);
+    final currentSearch = tabIndex == 0
+        ? ref.read(activityQueryProvider).search
+        : tabIndex == 1
+            ? ref.read(userHistoryQueryProvider).search
+            : ref.read(loginSessionsQueryProvider).search;
+    final hint = tabIndex == 0
+        ? 'Search description or user...'
+        : tabIndex == 1
+            ? 'Search user or admin...'
+            : 'Search username or name...';
+    final searchController = TextEditingController(text: currentSearch);
+    final searchFocusNode = FocusNode();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      searchFocusNode.requestFocus();
+    });
+
+    void applySearch(String value) {
+      if (tabIndex == 0) {
+        ref.read(activityQueryProvider.notifier).setSearch(value);
+      } else if (tabIndex == 1) {
+        ref.read(userHistoryQueryProvider.notifier).setSearch(value);
+      } else {
+        ref.read(loginSessionsQueryProvider.notifier).setSearch(value);
+      }
+    }
+
+    showDialog(
+      context: context,
+      barrierColor: Colors.black54,
+      builder: (ctx) {
+        final isDark = Theme.of(ctx).brightness == Brightness.dark;
+        return Align(
+          alignment: Alignment.topCenter,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, kToolbarHeight + 24, 16, 0),
+            child: Material(
+              color: isDark ? AppColors.darkSurfaceCard : Colors.white,
+              elevation: 4,
+              borderRadius: BorderRadius.circular(12),
+              child: AppSearchBar(
+                controller: searchController,
+                focusNode: searchFocusNode,
+                collapsible: false,
+                hint: hint,
+                maxWidth: 600,
+                debounceDuration: const Duration(milliseconds: 280),
+                onChanged: applySearch,
+                onSubmitted: (value) {
+                  Navigator.of(ctx).pop();
+                  applySearch(value);
+                },
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   void _initTabs() {
     final primaryTabsConfig = [
       {
@@ -373,7 +486,10 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
 
   @override
   void dispose() {
+    GuidedTourService.dismiss();
     _drawerController.dispose();
+    _pageFadeCurve.dispose();
+    _pageSlideCurve.dispose();
     _pageTransitionController.dispose();
     _holdTimer?.cancel();
     _drawerCloseTimer?.cancel();
@@ -384,10 +500,10 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
 
   void _openDrawer() {
     FocusManager.instance.primaryFocus?.unfocus();
-    HapticFeedback.selectionClick();
+    HapticFeedback.lightImpact();
     _drawerController.animateTo(
       1.0,
-      duration: const Duration(milliseconds: 280),
+      duration: const Duration(milliseconds: 220),
       curve: Curves.easeOutCubic,
     );
   }
@@ -396,8 +512,8 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
     _drawerCloseTimer?.cancel();
     _drawerController.animateTo(
       0.0,
-      duration: const Duration(milliseconds: 250),
-      curve: Curves.easeOutCubic,
+      duration: const Duration(milliseconds: 190),
+      curve: Curves.easeInOutCubic,
     );
   }
 
@@ -520,12 +636,104 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
     _reloadTabContent(label);
   }
 
+  void _selectTab(String label) => _onNavTapped(label);
+
+  List<TourStep> _buildTourSteps(bool isAdmin) {
+    return [
+      const TourStep(
+        id: 'welcome',
+        title: 'Welcome to TIS RMS',
+        description:
+            'Take a quick tour of the main sections. Swipe from the left edge or tap the menu icon anytime to open navigation.',
+        icon: Icons.waving_hand_rounded,
+      ),
+      TourStep(
+        id: 'dashboard',
+        title: 'Dashboard',
+        description:
+            'View live KPIs, the active school year summary, recent activity, and quick actions at a glance.',
+        icon: Icons.dashboard_rounded,
+        targetKey: _navKeyFor('Dashboard'),
+        onBeforeStep: () => _selectTab('Dashboard'),
+      ),
+      TourStep(
+        id: 'students',
+        title: 'Students',
+        description:
+            'Add students manually or with OCR scanning, run bulk CSV imports, and manage grade-level enrollments.',
+        icon: Icons.people_rounded,
+        targetKey: _navKeyFor('Students'),
+        onBeforeStep: () => _selectTab('Students'),
+      ),
+      TourStep(
+        id: 'documents',
+        title: 'Documents',
+        description:
+            'Browse student folders, upload with 1 Type → Auto-Match, manage the print queue, and recover files from the recycle bin.',
+        icon: Icons.folder_rounded,
+        targetKey: _navKeyFor('Documents'),
+        onBeforeStep: () => _selectTab('Documents'),
+      ),
+      if (isAdmin) ...[
+        TourStep(
+          id: 'archives',
+          title: 'Archives',
+          description:
+              'Access graduated and archived student records along with their historical documents.',
+          icon: Icons.archive_rounded,
+          targetKey: _navKeyFor('Archives'),
+          onBeforeStep: () => _selectTab('Archives'),
+        ),
+        TourStep(
+          id: 'users',
+          title: 'Users',
+          description:
+              'Manage teacher and admin accounts, assign roles, and review activity history.',
+          icon: Icons.manage_accounts_rounded,
+          targetKey: _navKeyFor('Users'),
+          onBeforeStep: () => _selectTab('Users'),
+        ),
+      ],
+      TourStep(
+        id: 'settings',
+        title: 'Settings',
+        description:
+            'Customize your profile avatar, configure 2FA and session security, manage academic years, sections, and requirements, or replay this tour anytime.',
+        icon: Icons.settings_rounded,
+        targetKey: _navKeyFor('Settings'),
+        onBeforeStep: () => _selectTab('Settings'),
+      ),
+    ];
+  }
+
+  Future<void> _startGuidedTour({int? markUserId}) async {
+    if (!mounted) return;
+    if (!_isDrawerOpen) {
+      _openDrawer();
+      await Future.delayed(const Duration(milliseconds: 350));
+      if (!mounted) return;
+    }
+    final isAdmin = widget.userRole == 'admin';
+    GuidedTourService.start(
+      context,
+      steps: _buildTourSteps(isAdmin),
+      onComplete: () {
+        if (mounted && _isDrawerOpen) {
+          _closeDrawer();
+        }
+        if (markUserId != null) {
+          GuidedTourService.markCompleted(markUserId);
+        }
+      },
+    );
+  }
+
   void _selectDrawerTab(String label, {required bool isSelected}) {
     HapticFeedback.selectionClick();
     if (!isSelected) {
       _onNavTapped(label);
       _drawerCloseTimer?.cancel();
-      _drawerCloseTimer = Timer(const Duration(milliseconds: 90), () {
+      _drawerCloseTimer = Timer(const Duration(milliseconds: 40), () {
         if (mounted) _closeDrawer();
       });
     } else {
@@ -545,6 +753,13 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
     ref.listen<String>(activeTabProvider, (prev, next) {
       if (prev != next) {
         _pageTransitionController.forward(from: 0.0);
+      }
+    });
+
+    ref.listen<int>(guidedTourTriggerProvider, (prev, next) {
+      if (prev != null && next != prev && mounted) {
+        final user = ref.read(authProvider).valueOrNull;
+        _startGuidedTour(markUserId: user?.id);
       }
     });
 
@@ -585,6 +800,9 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
         }
 
         if (activeTab != 'Dashboard') {
+          if (ref.read(tabBackRegistryProvider).tryHandle(activeTab)) {
+            return;
+          }
           if (activeTab == 'Students') {
             if (ref.read(studentMultiSelectProvider)) {
               ref.read(studentMultiSelectProvider.notifier).state = false;
@@ -606,44 +824,52 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
           return;
         }
 
-        final shouldExit = await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-            title: const Row(
-              children: [
-                Icon(Icons.warning_amber_rounded, color: Colors.redAccent),
-                SizedBox(width: 10),
-                Text('Confirm Exit'),
-              ],
-            ),
-            content: const Text('Are you sure you want to exit the app?'),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(false),
-                child: const Text(
-                  'CANCEL',
-                  style: TextStyle(color: Colors.grey),
-                ),
+        if (_isExitDialogOpen) return;
+        _isExitDialogOpen = true;
+        try {
+          final shouldExit = await showDialog<bool>(
+            context: context,
+            builder: (context) => AlertDialog(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
               ),
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(true),
-                child: const Text(
-                  'EXIT',
-                  style: TextStyle(
-                    color: Colors.redAccent,
-                    fontWeight: FontWeight.bold,
+              title: const Row(
+                children: [
+                  Icon(Icons.warning_amber_rounded, color: Colors.redAccent),
+                  SizedBox(width: 10),
+                  Text('Confirm Exit'),
+                ],
+              ),
+              content: const Text('Are you sure you want to exit the app?'),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(false),
+                  child: const Text(
+                    'CANCEL',
+                    style: TextStyle(color: Colors.grey),
                   ),
                 ),
-              ),
-            ],
-          ),
-        );
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(true),
+                  child: const Text(
+                    'EXIT',
+                    style: TextStyle(
+                      color: Colors.redAccent,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
 
-        if (shouldExit == true) {
-          SystemNavigator.pop();
+          if (shouldExit == true) {
+            SystemNavigator.pop();
+          }
+        } finally {
+          if (mounted) {
+            _isExitDialogOpen = false;
+          }
         }
       },
       child: Builder(
@@ -679,7 +905,7 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
 
           final mainScaffold = Scaffold(
             resizeToAvoidBottomInset: false,
-            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+            backgroundColor: Colors.transparent,
             appBar: isStudentMultiSelect
                     ? AppBar(
                         systemOverlayStyle: SystemUiOverlayStyle.light,
@@ -698,9 +924,12 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
                         ),
                         title: Consumer(
                           builder: (context, ref, _) {
-                            final selectedIds = ref.watch(studentSelectedIdsProvider);
+                            final selectedCount = ref.watch(
+                              studentSelectedIdsProvider
+                                  .select((ids) => ids.length),
+                            );
                             return Text(
-                              '${selectedIds.length} selected',
+                              '$selectedCount selected',
                               style: const TextStyle(
                                 fontSize: 17,
                                 fontWeight: FontWeight.bold,
@@ -738,8 +967,11 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
                           if (widget.userRole != 'teacher')
                             Consumer(
                               builder: (context, ref, _) {
-                                final selectedIds = ref.watch(studentSelectedIdsProvider);
-                                if (selectedIds.isEmpty) return const SizedBox(width: 4);
+                                final hasSelected = ref.watch(
+                                  studentSelectedIdsProvider
+                                      .select((ids) => ids.isNotEmpty),
+                                );
+                                if (!hasSelected) return const SizedBox(width: 4);
 
                                 return Row(
                                   mainAxisSize: MainAxisSize.min,
@@ -803,10 +1035,16 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
                         ],
                       )
                     : AppBar(
+                        toolbarHeight: 58,
+                        titleSpacing: 4,
                         systemOverlayStyle: overlayStyle,
-                        backgroundColor: Theme.of(context).appBarTheme.backgroundColor,
+                        backgroundColor: Colors.transparent,
                         foregroundColor: Theme.of(context).colorScheme.onSurface,
                         iconTheme: IconThemeData(color: Theme.of(context).colorScheme.onSurface),
+                        elevation: 0,
+                        scrolledUnderElevation: 0,
+                        surfaceTintColor: Colors.transparent,
+                        leadingWidth: 52,
                         leading: GestureDetector(
                           behavior: HitTestBehavior.opaque,
                           onHorizontalDragStart: _onHorizontalDragStart,
@@ -814,57 +1052,71 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
                               _onHorizontalDragUpdate(details, drawerWidth),
                           onHorizontalDragEnd: _onHorizontalDragEnd,
                           onHorizontalDragCancel: _onHorizontalDragCancel,
-                          child: IconButton(
-                            icon: AnimatedIcon(
-                              icon: AnimatedIcons.menu_close,
-                              progress: _drawerController,
+                          child: Center(
+                            child: Tooltip(
+                              message: 'Toggle navigation menu',
+                              child: InkWell(
+                                customBorder: const CircleBorder(),
+                                onTap: _toggleDrawer,
+                                child: SizedBox(
+                                  width: 40,
+                                  height: 40,
+                                  child: Center(
+                                    child: AnimatedIcon(
+                                      icon: AnimatedIcons.menu_close,
+                                      progress: _drawerController,
+                                      size: 22,
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ),
-                            tooltip: 'Toggle navigation menu',
-                            onPressed: _toggleDrawer,
                           ),
                         ),
                         title: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(
-                              activeTab,
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                color: Theme.of(context).colorScheme.onSurface,
+                            Flexible(
+                              child: Text(
+                                activeTab,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: -0.3,
+                                  color: Theme.of(context).colorScheme.onSurface,
+                                ),
                               ),
                             ),
-                            const SizedBox(width: 8),
                             const ServerConnectionPill(compact: true),
                           ],
                         ),
-                        elevation: 0,
-                        surfaceTintColor: Colors.transparent,
                         actions: [
                           if (activeTab == 'Dashboard') ...[
-                            // 1. Search Icon
-                            Consumer(
-                              builder: (context, ref, _) {
-                                return Tooltip(
-                                  message: 'Search Students',
-                                  child: IconButton(
-                                    icon: const Icon(Icons.search, size: 22),
-                                    onPressed: () => _showStudentSearchDialog(
-                                      context,
-                                      ref,
-                                      navigateToStudents: true,
-                                    ),
-                                  ),
-                                );
-                              },
+                            _headerIconBtn(
+                              isDark: isDark,
+                              tooltip: 'Search Students',
+                              icon: Icons.search_rounded,
+                              onTap: () => _showStudentSearchDialog(
+                                context,
+                                ref,
+                                navigateToStudents: true,
+                              ),
                             ),
-                            // 2. Notification Icon with Unread Badge
-                            const NotificationIconButton(iconSize: 22),
-                            // 3. Profile Avatar Dropdown
+                            const SizedBox(width: 2),
+                            const SizedBox(
+                              width: 40,
+                              height: 40,
+                              child: Center(
+                                child: NotificationIconButton(iconSize: 21),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
                             Consumer(
                               builder: (context, ref, _) {
                                 final user = ref.watch(authProvider).valueOrNull;
                                 return Padding(
-                                  padding: const EdgeInsets.only(left: 4, right: 12),
+                                  padding: const EdgeInsets.only(right: 12),
                                   child: ProfileDropdownMenu(
                                     user: user,
                                     onRefresh: () =>
@@ -876,216 +1128,177 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
                           ],
 
                           if (activeTab == 'Documents') ...[
-                            // 1. Search Icon (left side of Print List icon)
-                            Consumer(
-                              builder: (context, ref, _) {
-                                return Tooltip(
-                                  message: 'Search Documents',
-                                  child: IconButton(
-                                    icon: const Icon(Icons.search, size: 22),
-                                    onPressed: () =>
-                                        _showDocumentSearchDialog(context, ref),
-                                  ),
-                                );
-                              },
+                            _headerIconBtn(
+                              isDark: isDark,
+                              tooltip: 'Search Documents',
+                              icon: Icons.search_rounded,
+                              onTap: () => _showDocumentSearchDialog(context, ref),
                             ),
-                            // 2. Print List Icon (for non-teachers)
-                            if (widget.userRole != 'teacher')
+                            if (widget.userRole != 'teacher') ...[
+                              const SizedBox(width: 6),
                               Consumer(
                                 builder: (context, ref, _) {
-                                  final queueAsync = ref.watch(printQueueProvider);
-                                  final count = queueAsync.maybeWhen(
-                                    data: (items) => items.length,
-                                    orElse: () => 0,
+                                  final count = ref.watch(
+                                    printQueueProvider.select(
+                                      (a) => a.valueOrNull?.length ?? 0,
+                                    ),
                                   );
-                                  return Tooltip(
-                                    message: 'Print List',
-                                    child: IconButton(
-                                      icon: Badge(
-                                        isLabelVisible: count > 0,
-                                        label: Text(count.toString()),
-                                        child: const Icon(Icons.print_rounded, size: 22),
-                                      ),
-                                      onPressed: () => PrintQueueModal.show(context),
+                                  return KeyedSubtree(
+                                    key: DocumentsScreen.mobilePrintQueueTourKey,
+                                    child: _headerIconBtn(
+                                      isDark: isDark,
+                                      tooltip: 'Print List',
+                                      icon: Icons.print_rounded,
+                                      badgeCount: count,
+                                      onTap: () => PrintQueueModal.show(context),
                                     ),
                                   );
                                 },
                               ),
-                            // 3. Upload Document Icon (High-Attraction Elevated Primary CTA)
-                            Tooltip(
-                              message: 'Upload Document',
-                              child: Container(
-                                width: 36,
-                                height: 36,
-                                margin: const EdgeInsets.only(left: 4, right: 8),
-                                decoration: BoxDecoration(
-                                  gradient: const LinearGradient(
-                                    colors: [
-                                      Color(0xFF00B074),
-                                      AppColors.primaryGreen,
-                                    ],
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                  ),
-                                  borderRadius: BorderRadius.circular(10),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: AppColors.primaryGreen.withValues(alpha: 0.4),
-                                      blurRadius: 6,
-                                      offset: const Offset(0, 2),
-                                    ),
-                                  ],
-                                ),
-                                child: Material(
-                                  color: Colors.transparent,
-                                  child: InkWell(
-                                    borderRadius: BorderRadius.circular(10),
-                                    onTap: () {
-                                      final openedFolder = ref.read(openedFolderProvider);
-                                      final studentId = openedFolder?.id ??
-                                          ref.read(documentQueryProvider).studentId;
-                                      UploadOcrModal.show(
-                                        context,
-                                        prefilledStudentId: studentId,
-                                        prefilledLrn: openedFolder?.lrn,
-                                      );
-                                    },
-                                    child: const Center(
-                                      child: Icon(
-                                        Icons.cloud_upload_rounded,
-                                        size: 20,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                  ),
-                                ),
+                            ],
+                            const SizedBox(width: 8),
+                            KeyedSubtree(
+                              key: DocumentsScreen.mobileUploadTourKey,
+                              child: _headerPrimaryCta(
+                                tooltip: 'Upload Document',
+                                icon: Icons.cloud_upload_rounded,
+                                onTap: () {
+                                  final openedFolder = ref.read(openedFolderProvider);
+                                  final studentId = openedFolder?.id ??
+                                      ref.read(documentQueryProvider).studentId;
+                                  UploadOcrModal.show(
+                                    context,
+                                    prefilledStudentId: studentId,
+                                    prefilledLrn: openedFolder?.lrn,
+                                  );
+                                },
                               ),
                             ),
-                            const SizedBox(width: 4),
+                            const SizedBox(width: 12),
                           ],
                           if (activeTab == 'Archives') ...[
-                            // 1. Search Icon
-                            Consumer(
-                              builder: (context, ref, _) {
-                                return Tooltip(
-                                  message: 'Search Archives',
-                                  child: IconButton(
-                                    icon: const Icon(Icons.search, size: 22),
-                                    onPressed: () =>
-                                        _showArchiveSearchDialog(context, ref),
-                                  ),
-                                );
-                              },
+                            _headerIconBtn(
+                              isDark: isDark,
+                              tooltip: 'Search Archives',
+                              icon: Icons.search_rounded,
+                              onTap: () => _showArchiveSearchDialog(context, ref),
                             ),
-                            // 2. Print List Icon (for non-teachers)
-                            if (widget.userRole != 'teacher')
+                            if (widget.userRole != 'teacher') ...[
+                              const SizedBox(width: 6),
                               Consumer(
                                 builder: (context, ref, _) {
-                                  final queueAsync = ref.watch(printQueueProvider);
-                                  final count = queueAsync.maybeWhen(
-                                    data: (items) => items.length,
-                                    orElse: () => 0,
-                                  );
-                                  return Tooltip(
-                                    message: 'Print List',
-                                    child: IconButton(
-                                      icon: Badge(
-                                        isLabelVisible: count > 0,
-                                        label: Text(count.toString()),
-                                        child: const Icon(Icons.print_rounded, size: 22),
-                                      ),
-                                      onPressed: () => PrintQueueModal.show(context),
+                                  final count = ref.watch(
+                                    printQueueProvider.select(
+                                      (a) => a.valueOrNull?.length ?? 0,
                                     ),
+                                  );
+                                  return _headerIconBtn(
+                                    isDark: isDark,
+                                    tooltip: 'Print List',
+                                    icon: Icons.print_rounded,
+                                    badgeCount: count,
+                                    onTap: () => PrintQueueModal.show(context),
                                   );
                                 },
                               ),
-                            const SizedBox(width: 4),
+                            ],
+                            const SizedBox(width: 12),
                           ],
                           if (activeTab == 'Users') ...[
-                            // 1. Search Icon
                             Consumer(
                               builder: (context, ref, _) {
-                                final query = ref.watch(userSearchQueryProvider);
-                                return Tooltip(
-                                  message: query.isNotEmpty
+                                final hasQuery = ref.watch(
+                                  userSearchQueryProvider
+                                      .select((q) => q.isNotEmpty),
+                                );
+                                return _headerIconBtn(
+                                  isDark: isDark,
+                                  tooltip: hasQuery
                                       ? 'Clear Search'
                                       : 'Search Users',
-                                  child: IconButton(
-                                    icon: Icon(
-                                      query.isNotEmpty
-                                          ? Icons.close
-                                          : Icons.search,
-                                      size: 22,
-                                    ),
-                                    onPressed: () {
-                                      if (query.isNotEmpty) {
-                                        ref.read(userSearchQueryProvider.notifier).state = '';
-                                      } else {
-                                        _showUserSearchDialog(context, ref);
-                                      }
-                                    },
-                                  ),
+                                  icon: hasQuery
+                                      ? Icons.close_rounded
+                                      : Icons.search_rounded,
+                                  onTap: () {
+                                    if (hasQuery) {
+                                      ref.read(userSearchQueryProvider.notifier).state = '';
+                                    } else {
+                                      _showUserSearchDialog(context, ref);
+                                    }
+                                  },
                                 );
                               },
                             ),
-                            // 2. Academic & Class Management (Admin shortcut)
-                            if (widget.userRole == 'admin')
-                              Tooltip(
-                                message: 'Academic & Class Management',
-                                child: IconButton(
-                                  icon: const Icon(Icons.school_outlined, size: 22),
-                                  onPressed: () =>
-                                      TeacherManagementModal.open(context),
-                                ),
+                            if (widget.userRole == 'admin') ...[
+                              const SizedBox(width: 6),
+                              _headerIconBtn(
+                                isDark: isDark,
+                                tooltip: 'Academic & Class Management',
+                                icon: Icons.school_outlined,
+                                onTap: () => TeacherManagementModal.open(context),
                               ),
-                            // 3. Add User Button (High-Attraction Elevated Primary CTA)
-                            Tooltip(
-                              message: 'Add User',
-                              child: Container(
-                                width: 36,
-                                height: 36,
-                                margin: const EdgeInsets.only(left: 4, right: 8),
-                                decoration: BoxDecoration(
-                                  gradient: const LinearGradient(
-                                    colors: [
-                                      Color(0xFF00B074),
-                                      AppColors.primaryGreen,
-                                    ],
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                  ),
-                                  borderRadius: BorderRadius.circular(10),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: AppColors.primaryGreen.withValues(alpha: 0.4),
-                                      blurRadius: 6,
-                                      offset: const Offset(0, 2),
-                                    ),
-                                  ],
-                                ),
-                                child: Material(
-                                  color: Colors.transparent,
-                                  child: InkWell(
-                                    borderRadius: BorderRadius.circular(10),
-                                    onTap: () => AddEditUserModal.show(context),
-                                    child: const Center(
-                                      child: Icon(
-                                        Icons.person_add_rounded,
-                                        size: 20,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
+                            ],
+                            const SizedBox(width: 8),
+                            _headerPrimaryCta(
+                              tooltip: 'Add User',
+                              icon: Icons.person_add_rounded,
+                              onTap: () => AddEditUserModal.show(context),
                             ),
-                            const SizedBox(width: 4),
+                            const SizedBox(width: 12),
+                          ],
+                          if (activeTab == 'Activity History') ...[
+                            Consumer(
+                              builder: (context, ref, _) {
+                                final tabIndex =
+                                    ref.watch(auditTrailActiveTabProvider);
+                                final hasQuery = tabIndex == 0
+                                    ? ref.watch(activityQueryProvider
+                                        .select((q) => q.search.isNotEmpty))
+                                    : tabIndex == 1
+                                        ? ref.watch(userHistoryQueryProvider
+                                            .select((q) => q.search.isNotEmpty))
+                                        : ref.watch(loginSessionsQueryProvider
+                                            .select((q) => q.search.isNotEmpty));
+                                return _headerIconBtn(
+                                  isDark: isDark,
+                                  tooltip: hasQuery
+                                      ? 'Clear Search'
+                                      : 'Search Activity History',
+                                  icon: hasQuery
+                                      ? Icons.close_rounded
+                                      : Icons.search_rounded,
+                                  onTap: () {
+                                    if (hasQuery) {
+                                      if (tabIndex == 0) {
+                                        ref
+                                            .read(activityQueryProvider.notifier)
+                                            .setSearch('');
+                                      } else if (tabIndex == 1) {
+                                        ref
+                                            .read(userHistoryQueryProvider
+                                                .notifier)
+                                            .setSearch('');
+                                      } else {
+                                        ref
+                                            .read(loginSessionsQueryProvider
+                                                .notifier)
+                                            .setSearch('');
+                                      }
+                                    } else {
+                                      _showActivitySearchDialog(context, ref);
+                                    }
+                                  },
+                                );
+                              },
+                            ),
+                            const SizedBox(width: 12),
                           ],
                         ],
                       ),
-            body: AbstractBackground(
-              child: AnimatedBuilder(
-                animation: _pageTransitionController,
+            body: FadeTransition(
+              opacity: _pageFadeCurve,
+              child: SlideTransition(
+                position: _pageSlideAnimation,
                 child: RepaintBoundary(
                   child: IndexedStack(
                     index: currentIndex,
@@ -1096,25 +1309,6 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
                     }).toList(),
                   ),
                 ),
-                builder: (context, stackChild) {
-                  final t = _pageTransitionController.value;
-                  final glide = Curves.easeOutCubic.transform(t);
-                  final opacity = const Interval(
-                    0.0,
-                    0.85,
-                    curve: Curves.easeOut,
-                  ).transform(t);
-                  return Opacity(
-                    opacity: opacity.clamp(0.0, 1.0),
-                    child: Transform.translate(
-                      offset: Offset(0, 12.0 * (1.0 - glide)),
-                      child: Transform.scale(
-                        scale: 0.985 + (0.015 * glide),
-                        child: stackChild,
-                      ),
-                    ),
-                  );
-                },
               ),
             ),
           );
@@ -1124,140 +1318,132 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
                 isStudentMultiSelect ? SystemUiOverlayStyle.light : overlayStyle,
             child: MediaQuery(
               data: lockedMediaQuery,
-              child: ColoredBox(
-                color: drawerBackdropColor,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: isDark
+                        ? [
+                            Color.lerp(
+                              const Color(0xFF0E1411),
+                              AppColors.primaryGreen,
+                              0.12,
+                            )!,
+                            const Color(0xFF0E1411),
+                          ]
+                        : [
+                            Color.lerp(
+                              const Color(0xFFF3F6F4),
+                              AppColors.primaryGreen,
+                              0.07,
+                            )!,
+                            drawerBackdropColor,
+                          ],
+                  ),
+                ),
                 child: AnimatedBuilder(
                   animation: _drawerController,
-                  child: RepaintBoundary(child: mainScaffold),
+                  child: RepaintBoundary(
+                    child: AbstractBackground(child: mainScaffold),
+                  ),
                   builder: (context, child) {
                     final double t = _drawerController.value;
                     final bool drawerVisible = t > 0.001;
+                    final double cardScale = 1.0 - 0.10 * t;
+                    final Matrix4 pushTransform = Matrix4.identity()
+                      ..translateByDouble(drawerWidth * t, 0.0, 0.0, 1.0)
+                      ..scaleByDouble(cardScale, cardScale, 1.0, 1.0);
 
                     return Stack(
                       children: [
-                        if (drawerVisible)
-                          Positioned(
-                            left: 0,
-                            top: 0,
-                            bottom: 0,
-                            width: drawerWidth,
+                        // Keep drawer mounted via Offstage so frame 1 never stutters inflating widgets
+                        Positioned(
+                          left: 0,
+                          top: 0,
+                          bottom: 0,
+                          width: drawerWidth,
+                          child: Offstage(
+                            offstage: !drawerVisible,
                             child: Transform.translate(
-                              offset: Offset(-20.0 * (1.0 - t), 0),
-                              child: Opacity(
-                                opacity: t.clamp(0.0, 1.0),
-                                child: RepaintBoundary(
-                                  child: GestureDetector(
-                                    behavior: HitTestBehavior.translucent,
-                                    onHorizontalDragStart:
-                                        _onHorizontalDragStart,
-                                    onHorizontalDragUpdate: (d) {
-                                      if ((d.primaryDelta ?? 0) < 0) {
-                                        _onHorizontalDragUpdate(d, drawerWidth);
-                                      }
-                                    },
-                                    onHorizontalDragEnd: _onHorizontalDragEnd,
-                                    onHorizontalDragCancel:
-                                        _onHorizontalDragCancel,
-                                    child: _buildMinimalistDrawer(
-                                      context,
-                                      activeTab,
-                                      navPrimary,
-                                      navSecondary,
-                                    ),
+                              offset: Offset(-18.0 * (1.0 - t), 0),
+                              child: RepaintBoundary(
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.translucent,
+                                  onHorizontalDragStart:
+                                      _onHorizontalDragStart,
+                                  onHorizontalDragUpdate: (d) {
+                                    if ((d.primaryDelta ?? 0) < 0) {
+                                      _onHorizontalDragUpdate(
+                                        d,
+                                        drawerWidth,
+                                      );
+                                    }
+                                  },
+                                  onHorizontalDragEnd: _onHorizontalDragEnd,
+                                  onHorizontalDragCancel:
+                                      _onHorizontalDragCancel,
+                                  child: _buildMinimalistDrawer(
+                                    context,
+                                    activeTab,
+                                    navPrimary,
+                                    navSecondary,
                                   ),
                                 ),
                               ),
                             ),
                           ),
-                        if (drawerVisible)
-                          Positioned.fill(
-                            child: IgnorePointer(
-                              child: Transform.translate(
-                                offset: Offset((drawerWidth - 14.0) * t, 0),
-                                child: Transform.scale(
-                                  scale: 1.0 - 0.20 * t,
-                                  alignment: Alignment.centerLeft,
-                                  child: Container(
-                                    decoration: BoxDecoration(
-                                      color: isDark
-                                          ? AppColors.darkSurfaceCard
-                                              .withValues(alpha: 0.45 * t)
-                                          : Colors.white
-                                              .withValues(alpha: 0.55 * t),
-                                      borderRadius: BorderRadius.circular(
-                                        24.0 * t,
-                                      ),
-                                      border: Border.all(
-                                        color: (isDark
-                                                ? AppColors.darkBorder
-                                                : AppColors.borderLight)
-                                            .withValues(alpha: 0.6 * t),
-                                        width: 1,
-                                      ),
+                        ),
+                        Transform(
+                          transform: pushTransform,
+                          alignment: Alignment.centerLeft,
+                          child: DecoratedBox(
+                            decoration: drawerVisible
+                                ? BoxDecoration(
+                                    borderRadius: BorderRadius.circular(20),
+                                    border: Border.all(
+                                      color: (isDark
+                                              ? AppColors.darkBorder
+                                              : AppColors.borderLight)
+                                          .withValues(alpha: t),
+                                      width: 1,
                                     ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        Transform.translate(
-                          offset: Offset(drawerWidth * t, 0),
-                          child: Transform.scale(
-                            scale: 1.0 - 0.14 * t,
-                            alignment: Alignment.centerLeft,
-                            child: DecoratedBox(
-                              decoration: drawerVisible
-                                  ? BoxDecoration(
-                                      borderRadius: BorderRadius.circular(
-                                        24.0 * t,
-                                      ),
-                                      border: Border.all(
-                                        color: (isDark
-                                                ? AppColors.darkBorder
-                                                : AppColors.borderLight)
-                                            .withValues(alpha: t),
-                                        width: 1,
-                                      ),
-                                      boxShadow: [
-                                        BoxShadow(
+                                  )
+                                : const BoxDecoration(),
+                            child: ClipRRect(
+                              borderRadius: drawerVisible
+                                  ? BorderRadius.circular(20)
+                                  : BorderRadius.zero,
+                              clipBehavior: drawerVisible
+                                  ? Clip.hardEdge
+                                  : Clip.none,
+                              child: Stack(
+                                children: [
+                                  child!,
+                                  if (t > 0.01)
+                                    Positioned.fill(
+                                      child: GestureDetector(
+                                        behavior: HitTestBehavior.opaque,
+                                        onTap: _closeDrawer,
+                                        onHorizontalDragStart:
+                                            _onHorizontalDragStart,
+                                        onHorizontalDragUpdate: (d) =>
+                                            _onHorizontalDragUpdate(
+                                              d,
+                                              drawerWidth,
+                                            ),
+                                        onHorizontalDragEnd:
+                                            _onHorizontalDragEnd,
+                                        onHorizontalDragCancel:
+                                            _onHorizontalDragCancel,
+                                        child: ColoredBox(
                                           color: Colors.black.withValues(
-                                            alpha: (isDark ? 0.45 : 0.14) * t,
+                                            alpha: (isDark ? 0.24 : 0.08) * t,
                                           ),
-                                          blurRadius: 28,
-                                          offset: const Offset(-8, 12),
-                                        ),
-                                      ],
-                                    )
-                                  : const BoxDecoration(),
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(24.0 * t),
-                                clipBehavior: drawerVisible
-                                    ? Clip.antiAlias
-                                    : Clip.none,
-                                child: Stack(
-                                  children: [
-                                    child!,
-                                    if (t > 0.01)
-                                      Positioned.fill(
-                                        child: GestureDetector(
-                                          behavior: HitTestBehavior.opaque,
-                                          onTap: _closeDrawer,
-                                          onHorizontalDragStart:
-                                              _onHorizontalDragStart,
-                                          onHorizontalDragUpdate: (d) =>
-                                              _onHorizontalDragUpdate(
-                                                d,
-                                                drawerWidth,
-                                              ),
-                                          onHorizontalDragEnd:
-                                              _onHorizontalDragEnd,
-                                          onHorizontalDragCancel:
-                                              _onHorizontalDragCancel,
-                                          child: const SizedBox.expand(),
                                         ),
                                       ),
-                                  ],
-                                ),
+                                    ),
+                                ],
                               ),
                             ),
                           ),
@@ -1290,19 +1476,86 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
     );
   }
 
+  Widget _headerIconBtn({
+    required bool isDark,
+    required String tooltip,
+    required IconData icon,
+    required VoidCallback onTap,
+    int badgeCount = 0,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: SizedBox(
+          width: 40,
+          height: 40,
+          child: Center(
+            child: badgeCount > 0
+                ? Badge(
+                    label: Text(badgeCount.toString()),
+                    child: Icon(icon, size: 21),
+                  )
+                : Icon(icon, size: 21),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _headerPrimaryCta({
+    required String tooltip,
+    required IconData icon,
+    required VoidCallback onTap,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: Container(
+        width: 38,
+        height: 38,
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [
+              Color(0xFF00B074),
+              AppColors.primaryGreen,
+            ],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular(11),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.primaryGreen.withValues(alpha: 0.35),
+              blurRadius: 6,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(11),
+            onTap: onTap,
+            child: Center(
+              child: Icon(icon, size: 20, color: Colors.white),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildMinimalistDrawer(
     BuildContext context,
     String activeTab,
     List<Map<String, dynamic>> navPrimary,
     List<Map<String, dynamic>> navSecondary,
   ) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final onSurface = Theme.of(context).colorScheme.onSurface;
-    final user = ref.watch(authProvider).valueOrNull;
-    final initials =
-        user != null && user.firstName.isNotEmpty && user.lastName.isNotEmpty
-            ? '${user.firstName[0]}${user.lastName[0]}'.toUpperCase()
-            : 'SA';
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final onSurface = theme.colorScheme.onSurface;
+    final primaryColor = theme.colorScheme.primary;
     final isSettingsActive = activeTab == 'Settings';
 
     return Material(
@@ -1324,14 +1577,10 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
                     },
                     onLongPressEnd: (_) => _holdTimer?.cancel(),
                     onLongPressCancel: () => _holdTimer?.cancel(),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: Image.asset(
-                        'assets/images/logo.webp',
-                        width: 32,
-                        height: 32,
-                        fit: BoxFit.contain,
-                      ),
+                    child: const AppLogo(
+                      width: 32,
+                      height: 32,
+                      fit: BoxFit.contain,
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -1360,7 +1609,7 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
                           fontSize: 10.5,
                           fontWeight: FontWeight.w700,
                           letterSpacing: 1.1,
-                          color: onSurface.withValues(alpha: 0.42),
+                          color: onSurface.withValues(alpha: 0.68),
                         ),
                       ),
                     ),
@@ -1375,7 +1624,7 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
                           fontSize: 10.5,
                           fontWeight: FontWeight.w700,
                           letterSpacing: 1.1,
-                          color: onSurface.withValues(alpha: 0.42),
+                          color: onSurface.withValues(alpha: 0.68),
                         ),
                       ),
                     ),
@@ -1394,46 +1643,83 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
                   : AppColors.borderLight,
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(14, 10, 10, 14),
+              padding: const EdgeInsets.fromLTRB(10, 10, 10, 14),
               child: Row(
                 children: [
-                  CircleAvatar(
-                    radius: 17,
-                    backgroundColor: AppColors.primaryGreen,
-                    child: Text(
-                      initials,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          user?.fullName ?? 'Unknown User',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13,
-                            color: onSurface,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        ref.read(pendingSettingsCategoryProvider.notifier).state =
+                            'profile';
+                        _selectDrawerTab(
+                          'Settings',
+                          isSelected: isSettingsActive,
+                        );
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 4,
                         ),
-                        const SizedBox(height: 2),
-                        const ServerConnectionInline(),
-                      ],
+                        child: Consumer(
+                          builder: (context, ref, _) {
+                            final user = ref.watch(authProvider).valueOrNull;
+                            final initials = user != null &&
+                                    user.firstName.isNotEmpty &&
+                                    user.lastName.isNotEmpty
+                                ? '${user.firstName[0]}${user.lastName[0]}'
+                                    .toUpperCase()
+                                : 'SA';
+                            return Row(
+                              children: [
+                                CircleAvatar(
+                                  radius: 17,
+                                  backgroundColor: AppColors.primaryGreen,
+                                  child: Text(
+                                    initials,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        user?.fullName ?? 'Unknown User',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 13,
+                                          color: onSurface,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      const SizedBox(height: 2),
+                                      const ServerConnectionInline(),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 4),
                   Tooltip(
                     message: 'Settings',
                     child: Material(
+                      key: _navKeyFor('Settings'),
                       color: isSettingsActive
                           ? AppColors.primaryGreen
                               .withValues(alpha: isDark ? 0.18 : 0.12)
@@ -1454,7 +1740,7 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
                                 : Icons.settings_outlined,
                             size: 19,
                             color: isSettingsActive
-                                ? AppColors.primaryGreen
+                                ? primaryColor
                                 : onSurface.withValues(alpha: 0.6),
                           ),
                         ),
@@ -1499,12 +1785,15 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
     final icon = tab['icon'] as IconData;
     final activeIcon = tab['activeIcon'] as IconData? ?? icon;
     final isSelected = label == activeTab;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final onSurface = Theme.of(context).colorScheme.onSurface;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final onSurface = theme.colorScheme.onSurface;
+    final primaryColor = theme.colorScheme.primary;
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 1.5),
       child: Material(
+        key: _navKeyFor(label),
         color: Colors.transparent,
         child: InkWell(
           borderRadius: BorderRadius.circular(10),
@@ -1515,10 +1804,18 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
             height: 40,
             padding: const EdgeInsets.symmetric(horizontal: 10),
             decoration: BoxDecoration(
-              color: isSelected
-                  ? AppColors.primaryGreen
-                      .withValues(alpha: isDark ? 0.16 : 0.11)
-                  : Colors.transparent,
+              gradient: isSelected
+                  ? LinearGradient(
+                      colors: [
+                        AppColors.primaryGreen.withValues(
+                          alpha: isDark ? 0.22 : 0.14,
+                        ),
+                        AppColors.primaryGreen.withValues(
+                          alpha: isDark ? 0.08 : 0.05,
+                        ),
+                      ],
+                    )
+                  : null,
               borderRadius: BorderRadius.circular(10),
             ),
             child: Row(
@@ -1530,7 +1827,7 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
                   height: isSelected ? 18 : 0,
                   decoration: BoxDecoration(
                     color: isSelected
-                        ? AppColors.primaryGreen
+                        ? primaryColor
                         : Colors.transparent,
                     borderRadius: BorderRadius.circular(2),
                   ),
@@ -1539,7 +1836,7 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
                 Icon(
                   isSelected ? activeIcon : icon,
                   color: isSelected
-                      ? AppColors.primaryGreen
+                      ? primaryColor
                       : onSurface.withValues(alpha: 0.58),
                   size: 19,
                 ),
@@ -1552,7 +1849,7 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
                       fontWeight:
                           isSelected ? FontWeight.w600 : FontWeight.w500,
                       color: isSelected
-                          ? AppColors.primaryGreen
+                          ? primaryColor
                           : onSurface.withValues(alpha: 0.8),
                     ),
                     maxLines: 1,

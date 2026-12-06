@@ -4,6 +4,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../domain/entities/setup_models.dart';
 import '../../../providers/setup_provider.dart';
 import '../../../providers/student_provider.dart';
+import '../../../shared/widgets/adaptive_side_sheet.dart';
 
 class StudentFilterDialog extends ConsumerStatefulWidget {
   final StudentQueryParams initialQuery;
@@ -22,15 +23,21 @@ class StudentFilterDialog extends ConsumerStatefulWidget {
     required StudentQueryParams query,
     bool isEnrolledTab = false,
   }) {
-    final isMobile = MediaQuery.of(context).size.width < 700 ||
-        Theme.of(context).platform == TargetPlatform.android;
+    return showAdaptiveSideSheet(
+      context: context,
+      width: 420,
+      fallbackAsDialog: false,
+      barrierColor: Colors.black.withValues(alpha: 0.35),
+      builder: (ctx) {
+        if (isInsideAdaptiveSideSheet(ctx)) {
+          return StudentFilterDialog(
+            initialQuery: query,
+            isEnrolledTab: isEnrolledTab,
+            isBottomSheet: false,
+          );
+        }
 
-    if (isMobile) {
-      return showModalBottomSheet(
-        context: context,
-        isScrollControlled: true,
-        backgroundColor: Colors.transparent,
-        builder: (ctx) => FractionallySizedBox(
+        return FractionallySizedBox(
           heightFactor: 0.88,
           child: ClipRRect(
             borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
@@ -40,30 +47,8 @@ class StudentFilterDialog extends ConsumerStatefulWidget {
               isBottomSheet: true,
             ),
           ),
-        ),
-      );
-    }
-
-    return showDialog(
-      context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.35),
-      builder: (ctx) => Dialog(
-        backgroundColor: Colors.transparent,
-        insetPadding: EdgeInsets.symmetric(
-          horizontal: 20,
-          vertical: MediaQuery.of(context).size.height < 600 ? 16 : 40,
-        ),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: 460,
-            maxHeight: MediaQuery.of(context).size.height * 0.88,
-          ),
-          child: StudentFilterDialog(
-            initialQuery: query,
-            isEnrolledTab: isEnrolledTab,
-          ),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -215,110 +200,14 @@ class _StudentFilterDialogState extends ConsumerState<StudentFilterDialog> {
         ? 'Select Grade Level first'
         : (sectionItems.length <= 1 ? 'No sections available' : null);
 
-    return Container(
-      decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite,
-        borderRadius: widget.isBottomSheet
-            ? const BorderRadius.vertical(top: Radius.circular(20))
-            : BorderRadius.circular(16),
-        border: Border.all(
-          color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.12),
-            blurRadius: 24,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
+    final isSideSheet = isInsideAdaptiveSideSheet(context);
+
+    final scrollBody = SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(vertical: 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (widget.isBottomSheet) ...[
-            const SizedBox(height: 10),
-            Center(
-              child: Container(
-                width: 38,
-                height: 4.5,
-                decoration: BoxDecoration(
-                  color: isDark ? Colors.white24 : Colors.grey.shade300,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-          ],
-
-          // ── Header ──
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              20,
-              widget.isBottomSheet ? 10 : 18,
-              16,
-              0,
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        color: AppColors.primaryGreen.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Icon(
-                        Icons.tune_rounded,
-                        size: 20,
-                        color: AppColors.primaryGreen,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Text(
-                      widget.isEnrolledTab
-                          ? 'Filter Enrolled Students'
-                          : 'Filter All Students',
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                        color: isDark
-                            ? AppColors.darkTextPrimary
-                            : AppColors.textPrimary,
-                      ),
-                    ),
-                  ],
-                ),
-                IconButton(
-                  icon: Icon(
-                    Icons.close_rounded,
-                    size: 20,
-                    color: isDark
-                        ? AppColors.darkTextSecondary
-                        : AppColors.textSecondary,
-                  ),
-                  tooltip: 'Close',
-                  onPressed: () => Navigator.of(context).pop(),
-                ),
-              ],
-            ),
-          ),
-
-          Divider(
-            height: 20,
-            thickness: 1,
-            color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
-          ),
-
-          // ── Scrollable Filter Body ──
-          Flexible(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
                   // 1. School Year (Cascades to Grade & Section) - only shown for All Students
                   if (!widget.isEnrolledTab) ...[
                     _buildFilterSection(
@@ -477,119 +366,234 @@ class _StudentFilterDialogState extends ConsumerState<StudentFilterDialog> {
                       },
                     ),
                   ),
-                ],
+        ],
+      ),
+    );
+
+    final header = Padding(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        (!isSideSheet && widget.isBottomSheet) ? 10 : 18,
+        16,
+        0,
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: AppColors.primaryGreen.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(
+                  Icons.tune_rounded,
+                  size: 20,
+                  color: AppColors.primaryGreen,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Text(
+                widget.isEnrolledTab
+                    ? 'Filter Enrolled Students'
+                    : 'Filter All Students',
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  color: isDark
+                      ? AppColors.darkTextPrimary
+                      : AppColors.textPrimary,
+                ),
+              ),
+            ],
+          ),
+          IconButton(
+            icon: Icon(
+              Icons.close_rounded,
+              size: 20,
+              color: isDark
+                  ? AppColors.darkTextSecondary
+                  : AppColors.textSecondary,
+            ),
+            tooltip: 'Close',
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+        ],
+      ),
+    );
+
+    final stickyFooter = Padding(
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
+      child: Row(
+        children: [
+          // Reset all
+          Expanded(
+            flex: 1,
+            child: OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: isDark
+                    ? AppColors.darkTextSecondary
+                    : AppColors.textSecondary,
+                side: BorderSide(
+                  color: isDark
+                      ? AppColors.darkBorder
+                      : Colors.grey.shade300,
+                ),
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              onPressed: () {
+                setState(() {
+                  _pendingSchoolYear = widget.isEnrolledTab
+                      ? (widget.initialQuery.schoolYear.isEmpty
+                          ? 'All School Years'
+                          : widget.initialQuery.schoolYear)
+                      : 'All School Years';
+                  _pendingGradeLevel = 'All Grades';
+                  _pendingSection = 'All Sections';
+                  _pendingStatus = 'All Status';
+                  _pending4Ps = 'All';
+                  _pendingSortBy = '';
+                  _pendingSortOrder = '';
+                  _pendingLimit = 20;
+                });
+              },
+              child: const Text(
+                'Reset all',
+                style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13.5,
+                ),
               ),
             ),
           ),
+          const SizedBox(width: 12),
+          // Apply now
+          Expanded(
+            flex: 2,
+            child: ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primaryGreen,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                elevation: 0,
+              ),
+              onPressed: () {
+                String is4psVal = '';
+                if (_pending4Ps == 'Yes') is4psVal = 'true';
+                if (_pending4Ps == 'No') is4psVal = 'false';
 
+                ref.read(studentQueryProvider.notifier).setFilters(
+                      schoolYear: widget.isEnrolledTab
+                          ? widget.initialQuery.schoolYear
+                          : (_pendingSchoolYear == 'All School Years'
+                              ? ''
+                              : _pendingSchoolYear),
+                      gradeLevel: _pendingGradeLevel == 'All Grades'
+                          ? ''
+                          : _pendingGradeLevel,
+                      section: _pendingSection == 'All Sections'
+                          ? ''
+                          : _pendingSection,
+                      status: _pendingStatus == 'All Status'
+                          ? ''
+                          : _pendingStatus,
+                      is4Ps: is4psVal,
+                      sortBy: _pendingSortBy,
+                      sortOrder: _pendingSortOrder,
+                      limit: _pendingLimit,
+                    );
+
+                Navigator.of(context).pop();
+              },
+              child: const Text(
+                'Apply Filters',
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 14,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (isSideSheet) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          header,
+          Divider(
+            height: 20,
+            thickness: 1,
+            color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+          ),
+          Expanded(child: scrollBody),
           Divider(
             height: 1,
             thickness: 1,
             color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
           ),
+          stickyFooter,
+        ],
+      );
+    }
 
-          // ── Footer Buttons ──
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
-            child: Row(
-              children: [
-                // Reset all
-                Expanded(
-                  flex: 1,
-                  child: OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: isDark
-                          ? AppColors.darkTextSecondary
-                          : AppColors.textSecondary,
-                      side: BorderSide(
-                        color: isDark
-                            ? AppColors.darkBorder
-                            : Colors.grey.shade300,
-                      ),
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                    onPressed: () {
-                      setState(() {
-                        _pendingSchoolYear = widget.isEnrolledTab
-                            ? (widget.initialQuery.schoolYear.isEmpty
-                                ? 'All School Years'
-                                : widget.initialQuery.schoolYear)
-                            : 'All School Years';
-                        _pendingGradeLevel = 'All Grades';
-                        _pendingSection = 'All Sections';
-                        _pendingStatus = 'All Status';
-                        _pending4Ps = 'All';
-                        _pendingSortBy = '';
-                        _pendingSortOrder = '';
-                        _pendingLimit = 20;
-                      });
-                    },
-                    child: const Text(
-                      'Reset all',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 13.5,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                // Apply now
-                Expanded(
-                  flex: 2,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primaryGreen,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      elevation: 0,
-                    ),
-                    onPressed: () {
-                      String is4psVal = '';
-                      if (_pending4Ps == 'Yes') is4psVal = 'true';
-                      if (_pending4Ps == 'No') is4psVal = 'false';
-
-                      ref.read(studentQueryProvider.notifier).setFilters(
-                            schoolYear: widget.isEnrolledTab
-                                ? widget.initialQuery.schoolYear
-                                : (_pendingSchoolYear == 'All School Years'
-                                    ? ''
-                                    : _pendingSchoolYear),
-                            gradeLevel: _pendingGradeLevel == 'All Grades'
-                                ? ''
-                                : _pendingGradeLevel,
-                            section: _pendingSection == 'All Sections'
-                                ? ''
-                                : _pendingSection,
-                            status: _pendingStatus == 'All Status'
-                                ? ''
-                                : _pendingStatus,
-                            is4Ps: is4psVal,
-                            sortBy: _pendingSortBy,
-                            sortOrder: _pendingSortOrder,
-                            limit: _pendingLimit,
-                          );
-
-                      Navigator.of(context).pop();
-                    },
-                    child: const Text(
-                      'Apply Filters',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 14,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
+    return Container(
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite,
+        borderRadius: widget.isBottomSheet
+            ? const BorderRadius.vertical(top: Radius.circular(20))
+            : BorderRadius.circular(16),
+        border: Border.all(
+          color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.12),
+            blurRadius: 24,
+            offset: const Offset(0, 8),
           ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (widget.isBottomSheet) ...[
+            const SizedBox(height: 10),
+            Center(
+              child: Container(
+                width: 38,
+                height: 4.5,
+                decoration: BoxDecoration(
+                  color: isDark ? Colors.white24 : Colors.grey.shade300,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+          ],
+          header,
+          Divider(
+            height: 20,
+            thickness: 1,
+            color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+          ),
+          Flexible(child: scrollBody),
+          Divider(
+            height: 1,
+            thickness: 1,
+            color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+          ),
+          stickyFooter,
         ],
       ),
     );
