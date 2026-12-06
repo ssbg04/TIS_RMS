@@ -1143,12 +1143,15 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
                                       (a) => a.valueOrNull?.length ?? 0,
                                     ),
                                   );
-                                  return _headerIconBtn(
-                                    isDark: isDark,
-                                    tooltip: 'Print List',
-                                    icon: Icons.print_rounded,
-                                    badgeCount: count,
-                                    onTap: () => PrintQueueModal.show(context),
+                                  return KeyedSubtree(
+                                    key: DocumentsScreen.mobilePrintQueueTourKey,
+                                    child: _headerIconBtn(
+                                      isDark: isDark,
+                                      tooltip: 'Print List',
+                                      icon: Icons.print_rounded,
+                                      badgeCount: count,
+                                      onTap: () => PrintQueueModal.show(context),
+                                    ),
                                   );
                                 },
                               ),

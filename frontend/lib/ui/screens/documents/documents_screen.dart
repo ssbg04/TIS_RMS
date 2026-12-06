@@ -51,6 +51,7 @@ class DocumentsScreen extends ConsumerStatefulWidget {
   /// Tour key attached to the mobile/Android header Upload CTA in
   /// `AndroidBottomNavLayout` (where the desktop Upload button is hidden).
   static final GlobalKey mobileUploadTourKey = GlobalKey();
+  static final GlobalKey mobilePrintQueueTourKey = GlobalKey();
 
   final String userRole;
 
@@ -303,6 +304,8 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
 
   void _startDocumentsTour({int? markUserId}) {
     if (!mounted) return;
+    final hasMobilePrintBtn =
+        DocumentsScreen.mobilePrintQueueTourKey.currentContext != null;
     GuidedTourService.start(
       context,
       steps: [
@@ -327,14 +330,32 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
             if (_tabController.index != 0) _tabController.animateTo(0);
           },
         ),
-        TourStep(
-          id: 'docs_queue_bin',
-          title: 'Print Queue & Recycle Bin',
-          description:
-              'Queue multiple documents for batch printing, or restore/permanently delete files from the Recycle Bin.',
-          icon: Icons.print_outlined,
-          targetKey: _tourQueueBinKey,
-        ),
+        if (hasMobilePrintBtn) ...[
+          TourStep(
+            id: 'docs_print_queue',
+            title: 'Print Queue',
+            description:
+                'Queue multiple documents for batch printing and manage your print list.',
+            icon: Icons.print_outlined,
+            targetKey: DocumentsScreen.mobilePrintQueueTourKey,
+          ),
+          TourStep(
+            id: 'docs_more_options',
+            title: 'More Options & Recycle Bin',
+            description:
+                'Switch between List and Grid view, open Document Templates, restore deleted files from the Recycle Bin, or view the Download Guide.',
+            icon: Icons.more_vert_rounded,
+            targetKey: _tourQueueBinKey,
+          ),
+        ] else
+          TourStep(
+            id: 'docs_queue_bin',
+            title: 'Print Queue & More Options',
+            description:
+                'Queue multiple documents for batch printing, or open More Options (⋮) for Grid view, Document Templates, Recycle Bin, and Download Guide.',
+            icon: Icons.print_outlined,
+            targetKey: _tourQueueBinKey,
+          ),
         TourStep(
           id: 'docs_actions',
           title: 'File Actions (⋯)',
