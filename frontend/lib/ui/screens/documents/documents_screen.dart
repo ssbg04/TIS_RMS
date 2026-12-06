@@ -48,6 +48,10 @@ import 'widgets/requirements_settings_modal.dart';
 import '../templates/templates_screen.dart';
 
 class DocumentsScreen extends ConsumerStatefulWidget {
+  /// Tour key attached to the mobile/Android header Upload CTA in
+  /// `AndroidBottomNavLayout` (where the desktop Upload button is hidden).
+  static final GlobalKey mobileUploadTourKey = GlobalKey();
+
   final String userRole;
 
   /// When set, the screen auto-filters to this student's documents
@@ -308,7 +312,9 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
           description:
               'Upload a single file or batch-upload one document type and let TIS RMS auto-match files to students by LRN/name.',
           icon: Icons.cloud_upload_outlined,
-          targetKey: _tourUploadKey,
+          targetKey: _tourUploadKey.currentContext != null
+              ? _tourUploadKey
+              : DocumentsScreen.mobileUploadTourKey,
         ),
         TourStep(
           id: 'docs_filter',

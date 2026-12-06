@@ -1590,6 +1590,7 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
           Tooltip(
             message: 'Graduation & Academic Settings',
             child: SizedBox(
+              key: _tourGraduationKey,
               width: 36,
               height: 36,
               child: OutlinedButton(

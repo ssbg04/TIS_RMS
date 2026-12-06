@@ -1154,19 +1154,22 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
                               ),
                             ],
                             const SizedBox(width: 8),
-                            _headerPrimaryCta(
-                              tooltip: 'Upload Document',
-                              icon: Icons.cloud_upload_rounded,
-                              onTap: () {
-                                final openedFolder = ref.read(openedFolderProvider);
-                                final studentId = openedFolder?.id ??
-                                    ref.read(documentQueryProvider).studentId;
-                                UploadOcrModal.show(
-                                  context,
-                                  prefilledStudentId: studentId,
-                                  prefilledLrn: openedFolder?.lrn,
-                                );
-                              },
+                            KeyedSubtree(
+                              key: DocumentsScreen.mobileUploadTourKey,
+                              child: _headerPrimaryCta(
+                                tooltip: 'Upload Document',
+                                icon: Icons.cloud_upload_rounded,
+                                onTap: () {
+                                  final openedFolder = ref.read(openedFolderProvider);
+                                  final studentId = openedFolder?.id ??
+                                      ref.read(documentQueryProvider).studentId;
+                                  UploadOcrModal.show(
+                                    context,
+                                    prefilledStudentId: studentId,
+                                    prefilledLrn: openedFolder?.lrn,
+                                  );
+                                },
+                              ),
                             ),
                             const SizedBox(width: 12),
                           ],
