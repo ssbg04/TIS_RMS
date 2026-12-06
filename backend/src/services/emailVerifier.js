@@ -1,5 +1,17 @@
 'use strict';
+const dns = require('dns').promises;
 require('dotenv').config();
+
+const EMAIL_REGEX = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+$/;
+
+const DISPOSABLE_DOMAINS = new Set([
+    'mailinator.com', 'guerrillamail.com', 'guerrillamail.net', 'guerrillamail.org',
+    'yopmail.com', 'yopmail.fr', '10minutemail.com', '10minutemail.net',
+    'tempmail.com', 'temp-mail.org', 'temp-mail.io', 'throwawaymail.com',
+    'sharklasers.com', 'getnada.com', 'trashmail.com', 'trashmail.net',
+    'fakeinbox.com', 'dispostable.com', 'maildrop.cc', 'mintemail.com',
+    'mohmal.com', 'emailondeck.com', 'burnermail.io', 'mailsac.com'
+]);
 
 /**
  * Extracts a clean email address from string formats such as:
@@ -14,7 +26,41 @@ function extractEmail(to) {
 }
 
 /**
- * MyEmailVerifier (MEV) Single Email Validator
+ * Zero-signup native email validator (syntax + disposable blocklist + live DNS MX lookup).
+ */
+async function validateEmailNative(clean) {
+    if (!clean || !EMAIL_REGEX.test(clean)) {
+        return { valid: false, reason: 'Invalid email address format' };
+    }
+
+    const domain = clean.split('@')[1].toLowerCase();
+    if (DISPOSABLE_DOMAINS.has(domain)) {
+        return { valid: false, reason: 'Disposable email addresses are not allowed' };
+    }
+
+    try {
+        const mxPromise = dns.resolveMx(domain);
+        const timeoutPromise = new Promise((_, reject) =>
+            setTimeout(() => reject(new Error('DNS_TIMEOUT')), 5000)
+        );
+        const mxRecords = await Promise.race([mxPromise, timeoutPromise]);
+
+        if (!Array.isArray(mxRecords) || mxRecords.length === 0) {
+            return { valid: false, reason: `Domain '${domain}' has no mail servers (MX records)` };
+        }
+        return { valid: true, reason: 'valid', details: { provider: 'native-dns-mx', mx: mxRecords.length } };
+    } catch (err) {
+        if (err.code === 'ENOTFOUND' || err.code === 'ENODATA' || err.code === 'NXDOMAIN') {
+            return { valid: false, reason: `Domain '${domain}' cannot receive emails (${err.code})` };
+        }
+        // Offline / DNS timeout: allow gracefully so local/offline setups aren't blocked
+        console.warn('[EmailVerifier] DNS MX check skipped:', err.message);
+        return { valid: true, reason: 'DNS check unavailable – syntax valid' };
+    }
+}
+
+/**
+ * Email Validator (Native DNS MX + optional MyEmailVerifier API if MEV_API_KEY is set).
  * Returns { valid: bool, reason: string, details?: object } — never throws.
  */
 const validateEmailMEV = async (email) => {
@@ -23,10 +69,14 @@ const validateEmailMEV = async (email) => {
     }
 
     const clean = extractEmail(email);
+    const nativeResult = await validateEmailNative(clean);
+    if (!nativeResult.valid) {
+        return nativeResult;
+    }
+
     const apiKey = process.env.MEV_API_KEY;
     if (!apiKey) {
-        console.warn('[MEV] MEV_API_KEY not configured in .env – skipping verification');
-        return { valid: true, reason: 'MEV key not configured – skipping' };
+        return nativeResult;
     }
 
     try {

@@ -6,6 +6,7 @@ const morgan = require('morgan');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
+const zlib = require('zlib');
 const { initSocket } = require('./src/services/socketService');
 require('dotenv').config({ path: path.join(__dirname, '.env'), override: true });
 require('dotenv').config({ path: path.join(__dirname, '..', '.env'), override: true });
@@ -47,9 +48,39 @@ initSchema();
 
 // Middleware
 app.use(cors());
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    next();
+});
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(morgan('dev'));
+
+// Zero-dependency Gzip compression for JSON API responses > 1 KB
+app.use((req, res, next) => {
+    const accept = req.headers['accept-encoding'] || '';
+    if (!accept.includes('gzip')) return next();
+
+    const origJson = res.json.bind(res);
+    res.json = (body) => {
+        if (res.headersSent) return origJson(body);
+        const jsonStr = JSON.stringify(body);
+        if (!jsonStr || jsonStr.length < 1024) {
+            return origJson(body);
+        }
+        zlib.gzip(Buffer.from(jsonStr, 'utf8'), (err, compressed) => {
+            if (err || res.headersSent) return origJson(body);
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.setHeader('Content-Encoding', 'gzip');
+            res.setHeader('Vary', 'Accept-Encoding');
+            res.setHeader('Content-Length', compressed.length);
+            res.end(compressed);
+        });
+        return res;
+    };
+    next();
+});
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 // Routes
@@ -146,6 +177,18 @@ app.use((req, res) => {
     return res.status(404).sendFile(staticHtmlPath);
 });
 
+// Global Express Error Handler (prevents unhandled errors from leaking stack traces or returning HTML)
+app.use((err, req, res, next) => {
+    console.error('[Express Error]', err && err.stack ? err.stack : err);
+    if (res.headersSent) return next(err);
+    const status = err.status || err.statusCode || (err.type === 'entity.parse.failed' ? 400 : 500);
+    return res.status(status).json({
+        success: false,
+        error: err.name || 'Internal Server Error',
+        message: status === 400 ? 'Invalid request payload.' : (err.message || 'An unexpected server error occurred.')
+    });
+});
+
 server.listen(PORT, '0.0.0.0', () => {
     console.log(`Server running on port ${PORT} (0.0.0.0)`);
     // Run auto-graduation check on startup and daily
@@ -206,4 +249,43 @@ server.listen(PORT, '0.0.0.0', () => {
     } catch (err) {
         console.error('Failed to start UDP discovery beacon service:', err.message);
     }
+
+    // Periodic SQLite WAL checkpoint & query planner optimization (every 6 hours)
+    setInterval(() => {
+        try {
+            const db = require('./src/config/db');
+            db.pragma('wal_checkpoint(PASSIVE)');
+            db.pragma('optimize');
+        } catch (err) {
+            console.error('[SQLite Maintenance] Error:', err.message);
+        }
+    }, 6 * 60 * 60 * 1000).unref();
 });
+
+// Graceful Shutdown Handler (NSSM stop / Ctrl+C)
+let isShuttingDown = false;
+function gracefulShutdown(signal) {
+    if (isShuttingDown) return;
+    isShuttingDown = true;
+    console.log(`[Shutdown] Received ${signal}. Closing services cleanly...`);
+
+    try {
+        const { stopTunnel } = require('./src/services/tunnelService');
+        stopTunnel();
+    } catch (_) {}
+
+    server.close(() => {
+        try {
+            const db = require('./src/config/db');
+            db.pragma('wal_checkpoint(TRUNCATE)');
+            db.close();
+            console.log('[Shutdown] SQLite WAL checkpointed and closed.');
+        } catch (_) {}
+        process.exit(0);
+    });
+
+    setTimeout(() => process.exit(0), 4000).unref();
+}
+
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));
