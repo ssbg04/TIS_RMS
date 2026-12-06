@@ -676,7 +676,7 @@ Files backup/restore - mirror mode or zip -->
   - each section card integrates its visual chart and detailed comparative table seamlessly without sub-tabs.
 
 # ADD "UPDATE POP UP" AFTER SPLASH SCREEN
-- detect version based on installed app vs latest tag version from GitHub repo https://github.com/ssbg04/TIS_RMS.
+- detect version based on installed app vs latest tag version from GitHub repo https://github.com/ssbg04/tis-rms.
 - `AppUpdateService` queries latest release via GitHub API, compares semver (`PackageInfo`), and resolves platform asset (.exe / .apk).
 - `UpdateAvailableDialog` with installed vs latest version pill, platform asset tag, release notes, and download link.
 - `SplashScreen` check with 4-second timeout and non-blocking background error handling. -->

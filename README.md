@@ -6,11 +6,11 @@
 
 A multi-platform records management system for managing student records, documents, academic structures, and DepEd school forms.
 
-[![Stable Release](https://img.shields.io/github/v/release/ssbg04/TIS_RMS?label=Release&color=1D7D38)](https://github.com/ssbg04/TIS_RMS/releases/latest)
-[![Pre-release (Dev)](https://img.shields.io/github/v/release/ssbg04/TIS_RMS?include_prereleases&label=Pre-release%20(Dev)&color=D97706)](https://github.com/ssbg04/TIS_RMS/releases)
+[![Stable Release](https://img.shields.io/github/v/release/ssbg04/tis-rms?label=Release&color=1D7D38)](https://github.com/ssbg04/tis-rms/releases/latest)
+[![Pre-release (Dev)](https://img.shields.io/github/v/release/ssbg04/tis-rms?include_prereleases&label=Pre-release%20(Dev)&color=D97706)](https://github.com/ssbg04/tis-rms/releases)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](LICENSE)
 
-[Stable Release](https://github.com/ssbg04/TIS_RMS/releases/latest) · [Pre-releases (Dev)](https://github.com/ssbg04/TIS_RMS/releases) · [Landing Page](https://tisrms.de5.net) · [Documentation](https://docs.tisrms.de5.net)
+[Stable Release](https://github.com/ssbg04/tis-rms/releases/latest) · [Pre-releases (Dev)](https://github.com/ssbg04/tis-rms/releases) · [Landing Page](https://tisrms.de5.net) · [Documentation](https://docs.tisrms.de5.net)
 
 </div>
 
@@ -22,12 +22,12 @@ Pre-built client installers and packages for **Windows**, **Android**, **macOS**
 
 ### Stable Release
 
-- **Download:** [github.com/ssbg04/TIS_RMS/releases/latest](https://github.com/ssbg04/TIS_RMS/releases/latest)
+- **Download:** [github.com/ssbg04/tis-rms/releases/latest](https://github.com/ssbg04/tis-rms/releases/latest)
 - Recommended for production school deployments (`vX.Y.Z`).
 
 ### Pre-release (Dev Builds)
 
-- **Download:** [github.com/ssbg04/TIS_RMS/releases](https://github.com/ssbg04/TIS_RMS/releases) (look for the **Pre-release** label)
+- **Download:** [github.com/ssbg04/tis-rms/releases](https://github.com/ssbg04/tis-rms/releases) (look for the **Pre-release** label)
 - Automated builds from the `dev` branch (`v*-dev`) and Apple track (`v*-apple`) with the newest features, for testing only.
 
 ### Release Artifacts
@@ -133,8 +133,8 @@ using Inno Setup, or run:
 
 ## Links
 
-- **Stable Release:** [github.com/ssbg04/TIS_RMS/releases/latest](https://github.com/ssbg04/TIS_RMS/releases/latest)
-- **Pre-releases (Dev):** [github.com/ssbg04/TIS_RMS/releases](https://github.com/ssbg04/TIS_RMS/releases)
+- **Stable Release:** [github.com/ssbg04/tis-rms/releases/latest](https://github.com/ssbg04/tis-rms/releases/latest)
+- **Pre-releases (Dev):** [github.com/ssbg04/tis-rms/releases](https://github.com/ssbg04/tis-rms/releases)
 - **Documentation:** [docs.tisrms.de5.net](https://docs.tisrms.de5.net)
 - **Website:** [tisrms.de5.net](https://tisrms.de5.net)
 

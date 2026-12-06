@@ -39,7 +39,7 @@ class AppUpdateInfo {
 
 class AppUpdateService {
   static const String _repoReleasesUrl =
-      'https://api.github.com/repos/ssbg04/TIS_RMS/releases/latest';
+      'https://api.github.com/repos/ssbg04/tis-rms/releases/latest';
 
   /// Fallback version if PackageInfo fails to resolve on platform.
   static const String defaultFallbackVersion = '1.0.22';
@@ -135,7 +135,7 @@ class AppUpdateService {
 
       final releaseTitle = (data['name'] as String? ?? rawTagName).trim();
       final releaseNotes = (data['body'] as String? ?? '').trim();
-      final htmlUrl = (data['html_url'] as String? ?? 'https://github.com/ssbg04/TIS_RMS/releases').trim();
+      final htmlUrl = (data['html_url'] as String? ?? 'https://github.com/ssbg04/tis-rms/releases').trim();
       DateTime? publishedAt;
       if (data['published_at'] != null) {
         publishedAt = DateTime.tryParse(data['published_at'].toString());
