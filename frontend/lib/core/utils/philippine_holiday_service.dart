@@ -26,6 +26,8 @@ class PhilippineHoliday {
   final PhilippineHolidayType type;
   final String key;
   final String name;
+  final String greeting;
+  final String categoryLabel;
   final Color primaryAccent;
   final Color secondaryAccent;
   final IconData badgeIcon;
@@ -34,6 +36,8 @@ class PhilippineHoliday {
     required this.type,
     required this.key,
     required this.name,
+    required this.greeting,
+    required this.categoryLabel,
     required this.primaryAccent,
     required this.secondaryAccent,
     required this.badgeIcon,
@@ -107,6 +111,8 @@ class PhilippineHolidayService {
         type: PhilippineHolidayType.newYearsDay,
         key: 'new_years_day',
         name: "New Year's Day",
+        greeting: 'Manigong Bagong Taon!',
+        categoryLabel: 'Regular Holiday',
         primaryAccent: Color(0xFFF59E0B),
         secondaryAccent: Color(0xFFEF4444),
         badgeIcon: Icons.celebration_rounded,
@@ -118,6 +124,8 @@ class PhilippineHolidayService {
         type: PhilippineHolidayType.edsaRevolution,
         key: 'edsa_revolution',
         name: 'EDSA People Power Anniversary',
+        greeting: 'Remembering EDSA People Power',
+        categoryLabel: 'Special Working Day',
         primaryAccent: Color(0xFF0038A8),
         secondaryAccent: Color(0xFFFCD116),
         badgeIcon: Icons.flag_rounded,
@@ -129,6 +137,8 @@ class PhilippineHolidayService {
         type: PhilippineHolidayType.arawNgKagitingan,
         key: 'araw_ng_kagitingan',
         name: 'Araw ng Kagitingan',
+        greeting: 'Honoring Filipino Valor',
+        categoryLabel: 'Regular Holiday',
         primaryAccent: Color(0xFFCE1126),
         secondaryAccent: Color(0xFF0038A8),
         badgeIcon: Icons.military_tech_rounded,
@@ -140,6 +150,8 @@ class PhilippineHolidayService {
         type: PhilippineHolidayType.laborDay,
         key: 'labor_day',
         name: 'Labor Day',
+        greeting: 'Happy Labor Day!',
+        categoryLabel: 'Regular Holiday',
         primaryAccent: Color(0xFFD97706),
         secondaryAccent: Color(0xFF1D7D38),
         badgeIcon: Icons.handyman_rounded,
@@ -151,6 +163,8 @@ class PhilippineHolidayService {
         type: PhilippineHolidayType.independenceDay,
         key: 'independence_day',
         name: 'Philippine Independence Day',
+        greeting: 'Maligayang Araw ng Kalayaan!',
+        categoryLabel: 'Regular Holiday',
         primaryAccent: Color(0xFF0038A8),
         secondaryAccent: Color(0xFFCE1126),
         badgeIcon: Icons.flag_rounded,
@@ -162,6 +176,8 @@ class PhilippineHolidayService {
         type: PhilippineHolidayType.ninoyAquinoDay,
         key: 'ninoy_aquino_day',
         name: 'Ninoy Aquino Day',
+        greeting: 'Remembering Ninoy Aquino Day',
+        categoryLabel: 'Special Non-Working Day',
         primaryAccent: Color(0xFFEAB308),
         secondaryAccent: Color(0xFF0038A8),
         badgeIcon: Icons.flag_rounded,
@@ -173,6 +189,8 @@ class PhilippineHolidayService {
         type: PhilippineHolidayType.undas,
         key: 'undas',
         name: d == 1 ? "All Saints' Day" : "All Souls' Day",
+        greeting: 'Remembering Our Loved Ones',
+        categoryLabel: 'Special Non-Working Day',
         primaryAccent: const Color(0xFFF59E0B),
         secondaryAccent: const Color(0xFF7C3AED),
         badgeIcon: Icons.local_fire_department_rounded,
@@ -184,6 +202,8 @@ class PhilippineHolidayService {
         type: PhilippineHolidayType.bonifacioDay,
         key: 'bonifacio_day',
         name: 'Bonifacio Day',
+        greeting: 'Honoring Andres Bonifacio',
+        categoryLabel: 'Regular Holiday',
         primaryAccent: Color(0xFFCE1126),
         secondaryAccent: Color(0xFFFCD116),
         badgeIcon: Icons.flag_rounded,
@@ -195,6 +215,8 @@ class PhilippineHolidayService {
         type: PhilippineHolidayType.immaculateConception,
         key: 'immaculate_conception',
         name: 'Feast of the Immaculate Conception',
+        greeting: 'Blessed Feast Day',
+        categoryLabel: 'Special Non-Working Day',
         primaryAccent: Color(0xFF0284C7),
         secondaryAccent: Color(0xFFFACC15),
         badgeIcon: Icons.auto_awesome_rounded,
@@ -211,6 +233,12 @@ class PhilippineHolidayService {
             : d == 25
                 ? 'Christmas Day'
                 : 'Christmas Season',
+        greeting: 'Maligayang Pasko!',
+        categoryLabel: d == 25
+            ? 'Regular Holiday'
+            : d == 24
+                ? 'Special Non-Working Day'
+                : 'Holiday Season',
         primaryAccent: const Color(0xFFDC2626),
         secondaryAccent: const Color(0xFF16A34A),
         badgeIcon: Icons.ac_unit_rounded,
@@ -222,6 +250,8 @@ class PhilippineHolidayService {
         type: PhilippineHolidayType.rizalDay,
         key: 'rizal_day',
         name: 'Rizal Day',
+        greeting: 'Honoring Dr. Jose Rizal',
+        categoryLabel: 'Regular Holiday',
         primaryAccent: Color(0xFF0038A8),
         secondaryAccent: Color(0xFFCE1126),
         badgeIcon: Icons.menu_book_rounded,
@@ -233,6 +263,8 @@ class PhilippineHolidayService {
         type: PhilippineHolidayType.newYearsEve,
         key: 'new_years_eve',
         name: "New Year's Eve",
+        greeting: 'Happy New Year’s Eve!',
+        categoryLabel: 'Special Non-Working Day',
         primaryAccent: Color(0xFFF59E0B),
         secondaryAccent: Color(0xFF8B5CF6),
         badgeIcon: Icons.celebration_rounded,
@@ -246,6 +278,8 @@ class PhilippineHolidayService {
         type: PhilippineHolidayType.nationalHeroesDay,
         key: 'national_heroes_day',
         name: 'National Heroes Day',
+        greeting: 'Saluting Our National Heroes',
+        categoryLabel: 'Regular Holiday',
         primaryAccent: Color(0xFF0038A8),
         secondaryAccent: Color(0xFFFCD116),
         badgeIcon: Icons.shield_rounded,
@@ -266,6 +300,10 @@ class PhilippineHolidayService {
         type: PhilippineHolidayType.holyWeek,
         key: 'holy_week',
         name: label,
+        greeting: 'Blessed Holy Week',
+        categoryLabel: diffDays == -1
+            ? 'Special Non-Working Day'
+            : 'Regular Holiday',
         primaryAccent: const Color(0xFF6D28D9),
         secondaryAccent: const Color(0xFFA855F7),
         badgeIcon: Icons.church_rounded,
@@ -279,6 +317,8 @@ class PhilippineHolidayService {
         type: PhilippineHolidayType.chineseNewYear,
         key: 'chinese_new_year',
         name: 'Chinese New Year',
+        greeting: 'Kung Hei Fat Choi!',
+        categoryLabel: 'Special Non-Working Day',
         primaryAccent: Color(0xFFDC2626),
         secondaryAccent: Color(0xFFF59E0B),
         badgeIcon: Icons.brightness_7_rounded,
@@ -291,6 +331,8 @@ class PhilippineHolidayService {
         type: PhilippineHolidayType.eidulFitr,
         key: 'eidul_fitr',
         name: "Eid'l Fitr",
+        greeting: 'Eid Mubarak!',
+        categoryLabel: 'Regular Holiday',
         primaryAccent: Color(0xFF059669),
         secondaryAccent: Color(0xFFFBBF24),
         badgeIcon: Icons.nights_stay_rounded,
@@ -303,6 +345,8 @@ class PhilippineHolidayService {
         type: PhilippineHolidayType.eidulAdha,
         key: 'eidul_adha',
         name: "Eid'l Adha",
+        greeting: 'Eid Mubarak!',
+        categoryLabel: 'Regular Holiday',
         primaryAccent: Color(0xFF059669),
         secondaryAccent: Color(0xFFFBBF24),
         badgeIcon: Icons.nights_stay_rounded,

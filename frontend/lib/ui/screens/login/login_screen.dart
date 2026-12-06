@@ -21,6 +21,7 @@ import '../../shared/dialogs/privacy_compliance_dialog.dart';
 import '../../shared/dialogs/success_dialog.dart';
 import '../../shared/widgets/abstract_background.dart';
 import '../../shared/widgets/app_logo.dart';
+import '../../shared/widgets/holiday_greeting_banner.dart';
 import '../../../core/utils/validators.dart';
 import '../../../core/network/api_constants.dart';
 import '../../../core/network/server_discovery.dart';
@@ -747,6 +748,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
                                             ),
                                           ),
                                         ),
+                                        const HolidayGreetingPill(),
                                         const SizedBox(height: 16),
                                         _buildServerFooterPill(isDark),
                                       ],
@@ -837,6 +839,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
                                               : AppColors.textSecondary,
                                         ),
                                       ),
+                                      const HolidayGreetingPill(compact: true),
                                     ],
                                   ),
                                 ),
