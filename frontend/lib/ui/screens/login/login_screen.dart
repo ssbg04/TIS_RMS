@@ -24,7 +24,6 @@ import '../../shared/widgets/app_logo.dart';
 import '../../shared/widgets/holiday_greeting_banner.dart';
 import '../../../core/utils/validators.dart';
 import '../../../core/network/api_constants.dart';
-import '../../../core/network/server_discovery.dart';
 import '../../../core/services/biometric_auth_service.dart';
 import '../../shared/inputs/password_strength_indicator.dart';
 import '../../shared/widgets/adaptive_side_sheet.dart';
@@ -43,7 +42,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
   final TextEditingController _passwordController = TextEditingController();
   bool _obscurePassword = true;
   bool _rememberMe = false;
-  int _logoTapCount = 0;
   bool _biometricSupported = false;
   DeviceAuthType _deviceAuthType = DeviceAuthType.none;
   IconData _deviceAuthIcon = Icons.fingerprint_rounded;
@@ -85,14 +83,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
   late Animation<Offset> _headerSlide;
   late Animation<double> _cardFade;
   late Animation<Offset> _cardSlide;
-
-  void _handleLogoTap() {
-    _logoTapCount++;
-    if (_logoTapCount >= 3) {
-      _logoTapCount = 0;
-      _showServerConfigDialog();
-    }
-  }
 
   @override
   void initState() {
@@ -708,12 +698,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
                                       mainAxisAlignment: MainAxisAlignment.center,
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
-                                        GestureDetector(
-                                          onTap: _handleLogoTap,
-                                          child: const AppLogo(
-                                            width: 112,
-                                            height: 112,
-                                          ),
+                                        const AppLogo(
+                                          width: 112,
+                                          height: 112,
                                         ),
                                         const SizedBox(height: AppSizes.p24),
                                         Text(
@@ -758,8 +745,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
                                           ),
                                         ),
                                         const HolidayGreetingPill(),
-                                        const SizedBox(height: 16),
-                                        _buildServerFooterPill(isDark),
                                       ],
                                     ),
                                   ),
@@ -818,12 +803,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
                                   position: _headerSlide,
                                   child: Column(
                                     children: [
-                                      GestureDetector(
-                                        onTap: _handleLogoTap,
-                                        child: const AppLogo(
-                                          width: 72,
-                                          height: 72,
-                                        ),
+                                      const AppLogo(
+                                        width: 72,
+                                        height: 72,
                                       ),
                                       const SizedBox(height: 12),
                                       Text(
@@ -869,8 +851,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
                                     ),
                                 ),
                               ),
-                              const SizedBox(height: 16),
-                              _buildServerFooterPill(isDark),
                             ],
                           ),
                         ),
@@ -915,128 +895,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
         ],
       ),
       child: child,
-    );
-  }
-
-  Widget _buildServerFooterPill(bool isDark) {
-    final uri = Uri.tryParse(ApiConstants.baseUrl);
-    final hostLabel = (uri != null && uri.host.isNotEmpty)
-        ? '${uri.host}${uri.hasPort ? ':${uri.port}' : ''}'
-        : ApiConstants.baseUrl;
-
-    return InkWell(
-      borderRadius: BorderRadius.circular(20),
-      onTap: _showServerConfigDialog,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(
-          color: (isDark ? Colors.black : Colors.white)
-              .withValues(alpha: isDark ? 0.30 : 0.55),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: (isDark ? Colors.white : Colors.black)
-                .withValues(alpha: isDark ? 0.10 : 0.08),
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.dns_outlined,
-              size: 13,
-              color: AppColors.primaryGreen,
-            ),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                'Server: $hostLabel • Configure',
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w500,
-                  color: isDark
-                      ? AppColors.darkTextSecondary
-                      : AppColors.textSecondary,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _showServerConfigDialog() async {
-    final controller = TextEditingController(text: ApiConstants.baseUrl);
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text(
-          'Server Configuration',
-          style: TextStyle(fontWeight: FontWeight.bold),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AppTextField(
-              controller: controller,
-              label: 'Server URL',
-              hintText: 'https://tis-rms.cc.cd/api',
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () async {
-              ApiConstants.setBaseUrl(ApiConstants.tunnelUrl);
-              await ServerDiscoveryService.save(ApiConstants.baseUrl);
-              if (mounted) setState(() {});
-              if (ctx.mounted) Navigator.pop(ctx);
-              _checkSetupStatus();
-            },
-            child: const Text('Use Tunnel'),
-          ),
-          TextButton(
-            onPressed: () async {
-              Navigator.pop(ctx);
-              await showDialog(
-                context: context,
-                barrierDismissible: false,
-                builder: (scanCtx) => const _NetworkScanDialog(),
-              );
-              if (mounted) {
-                setState(() {});
-                _checkSetupStatus();
-              }
-            },
-            child: const Text('Scan LAN'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColors.primaryGreen,
-            ),
-            onPressed: () async {
-              final newUrl = controller.text.trim();
-              if (newUrl.isNotEmpty) {
-                ApiConstants.setBaseUrl(newUrl);
-                await ServerDiscoveryService.save(ApiConstants.baseUrl);
-                if (mounted) setState(() {});
-              }
-              if (ctx.mounted) Navigator.pop(ctx);
-              if (newUrl.isNotEmpty) {
-                _checkSetupStatus();
-              }
-            },
-            child: const Text('Save'),
-          ),
-        ],
-      ),
     );
   }
 
@@ -2209,70 +2067,6 @@ class _ForgotPasswordDialogState extends ConsumerState<_ForgotPasswordDialog> {
               ],
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-
-class _NetworkScanDialog extends StatefulWidget {
-  const _NetworkScanDialog();
-
-  @override
-  State<_NetworkScanDialog> createState() => _NetworkScanDialogState();
-}
-
-class _NetworkScanDialogState extends State<_NetworkScanDialog> {
-  String _status = 'Scanning local network…';
-
-  @override
-  void initState() {
-    super.initState();
-    _scan();
-  }
-
-  Future<void> _scan() async {
-    final found = await ServerDiscoveryService.scanLanOnly(
-      onProgress: (msg) {
-        if (mounted) setState(() => _status = msg);
-      },
-    );
-    if (!mounted) return;
-    Navigator.pop(context);
-    if (found != null) {
-      showSuccessDialog(
-        context,
-        title: 'LAN Server Connected',
-        message: 'Successfully discovered and connected to local server: $found',
-      );
-    } else {
-      showErrorDialog(
-        context,
-        'LAN Server Not Found',
-        'No TIS RMS server was found on your local network (LAN).\n\n'
-        '• Ensure the TIS RMS Server Manager is running on the host computer.\n'
-        '• Ensure this device is connected to the same Wi-Fi / network.\n\n'
-        'Your connection remains active on Cloud Tunnel (${ApiConstants.tunnelUrl}).',
-      );
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return PopScope(
-      canPop: false,
-      child: AlertDialog(
-        title: const Text('Local Network Scan'),
-        content: Row(
-          children: [
-            const SizedBox.square(
-              dimension: 24,
-              child: CircularProgressIndicator(strokeWidth: 2.5),
-            ),
-            const SizedBox(width: 20),
-            Expanded(child: Text(_status)),
-          ],
         ),
       ),
     );
