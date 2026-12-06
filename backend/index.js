@@ -81,7 +81,11 @@ app.use((req, res, next) => {
     };
     next();
 });
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+const isBundled = path.basename(__dirname) === 'dist';
+const uploadsDir = process.env.UPLOAD_PATH
+    ? path.resolve(process.env.UPLOAD_PATH)
+    : path.resolve(__dirname, isBundled ? '../uploads' : 'uploads');
+app.use('/uploads', express.static(uploadsDir));
 
 // Routes
 app.use('/api/auth', authRoutes);

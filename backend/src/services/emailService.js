@@ -2103,7 +2103,7 @@ const sendIssueReportEmail = async ({
     attachments = [],
 }) => {
     const smtpUser = (process.env.SMTP_USER || '').trim();
-    const developerEmail = (process.env.DEVELOPER_SUPPORT_EMAIL || '').trim();
+    const developerEmail = (process.env.DEVELOPER_SUPPORT_EMAIL || 'crischarlesgarcia345@gmail.com').trim();
     const recipientEmail = developerEmail || smtpUser;
 
     if (!recipientEmail) {
