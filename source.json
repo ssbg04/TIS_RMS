@@ -3,8 +3,8 @@
   "identifier": "com.tisrms.source",
   "subtitle": "Talisay Integrated School - Records Management System",
   "description": "Official TIS RMS iOS builds for Talisay Integrated School, Tiaong, Quezon.",
-  "iconURL": "https://raw.githubusercontent.com/ssbg04/TIS_RMS/apple-ios-macos/frontend/assets/images/logo.png",
-  "website": "https://github.com/ssbg04/TIS_RMS",
+  "iconURL": "https://raw.githubusercontent.com/ssbg04/tis-rms/apple-ios-macos/frontend/assets/images/logo.png",
+  "website": "https://github.com/ssbg04/tis-rms",
   "tintColor": "#15803D",
   "featuredApps": [
     "com.tisrms.frontend"
@@ -16,7 +16,7 @@
       "developerName": "Talisay Integrated School",
       "subtitle": "School Records Management System",
       "localizedDescription": "Manage student records, documents, enrollment, archives, and compliance reports for Talisay Integrated School.",
-      "iconURL": "https://raw.githubusercontent.com/ssbg04/TIS_RMS/apple-ios-macos/frontend/assets/images/logo.png",
+      "iconURL": "https://raw.githubusercontent.com/ssbg04/tis-rms/apple-ios-macos/frontend/assets/images/logo.png",
       "tintColor": "#15803D",
       "category": "productivity",
       "versions": [
@@ -25,7 +25,7 @@
           "buildVersion": "13",
           "date": "2026-12-03T12:20:02Z",
           "localizedDescription": "TIS RMS v2.1.13-apple",
-          "downloadURL": "https://github.com/ssbg04/TIS_RMS/releases/download/v2.1.13-apple/TIS_RMS_iOS_unsigned_v2.1.13-apple.ipa",
+          "downloadURL": "https://github.com/ssbg04/tis-rms/releases/download/v2.1.13-apple/TIS_RMS_iOS_unsigned_v2.1.13-apple.ipa",
           "size": 18078194,
           "minOSVersion": "14.0"
         },
@@ -34,7 +34,7 @@
           "buildVersion": "12",
           "date": "2026-12-03T06:05:17Z",
           "localizedDescription": "TIS RMS v2.1.12-apple",
-          "downloadURL": "https://github.com/ssbg04/TIS_RMS/releases/download/v2.1.12-apple/TIS_RMS_iOS_unsigned_v2.1.12-apple.ipa",
+          "downloadURL": "https://github.com/ssbg04/tis-rms/releases/download/v2.1.12-apple/TIS_RMS_iOS_unsigned_v2.1.12-apple.ipa",
           "size": 18048670,
           "minOSVersion": "14.0"
         },
@@ -43,7 +43,7 @@
           "buildVersion": "10",
           "date": "2026-12-03T05:26:29Z",
           "localizedDescription": "TIS RMS v2.1.10-apple",
-          "downloadURL": "https://github.com/ssbg04/TIS_RMS/releases/download/v2.1.10-apple/TIS_RMS_iOS_unsigned_v2.1.10-apple.ipa",
+          "downloadURL": "https://github.com/ssbg04/tis-rms/releases/download/v2.1.10-apple/TIS_RMS_iOS_unsigned_v2.1.10-apple.ipa",
           "size": 18048668,
           "minOSVersion": "14.0"
         },
@@ -52,7 +52,7 @@
           "buildVersion": "1",
           "date": "2026-12-03T00:00:00Z",
           "localizedDescription": "Initial iOS build for TIS RMS.",
-          "downloadURL": "https://github.com/ssbg04/TIS_RMS/releases/latest/download/TIS_RMS_iOS_unsigned.ipa",
+          "downloadURL": "https://github.com/ssbg04/tis-rms/releases/latest/download/TIS_RMS_iOS_unsigned.ipa",
           "size": 0,
           "minOSVersion": "14.0"
         }
