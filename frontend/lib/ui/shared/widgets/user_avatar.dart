@@ -714,7 +714,7 @@ class _AvatarPickerDialogState extends State<AvatarPickerDialog> {
                         crossAxisCount: 4,
                         crossAxisSpacing: 10,
                         mainAxisSpacing: 10,
-                        childAspectRatio: 0.86,
+                        mainAxisExtent: 96,
                       ),
                       itemBuilder: (context, index) {
                         final preset = kAvatarPresets[index];
