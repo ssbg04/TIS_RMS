@@ -28,6 +28,7 @@ import '../providers/connected_users_provider.dart';
 import '../shared/widgets/server_connection_pill.dart';
 import '../shared/widgets/user_avatar.dart';
 import '../shared/widgets/app_guided_tour.dart';
+import '../shared/widgets/app_logo.dart';
 import '../../core/services/biometric_auth_service.dart';
 
 import 'dart:io' show Platform;
@@ -123,7 +124,7 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
       begin: const Offset(0, 0.012),
       end: Offset.zero,
     ).animate(_pageSlideCurve);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       ref.read(heartbeatServiceProvider).onConnectionLost = () {
         if (mounted) {
           DisconnectedDialog.show(
@@ -139,26 +140,26 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
       final pendingBioUser = ref.read(pendingBiometricPromptUsernameProvider);
       if (pendingBioUser != null) {
         ref.read(pendingBiometricPromptUsernameProvider.notifier).state = null;
-        Future.delayed(const Duration(milliseconds: 350), () {
-          if (mounted) {
-            BiometricAuthService.promptEnableIfEligible(
-              context,
-              ref,
-              pendingBioUser,
-            );
-          }
-        });
+        await Future.delayed(const Duration(milliseconds: 350));
+        if (!mounted) return;
+        await BiometricAuthService.promptEnableIfEligible(
+          context,
+          ref,
+          pendingBioUser,
+        );
+        if (!mounted) return;
+        await Future.delayed(const Duration(milliseconds: 300));
+      } else {
+        await Future.delayed(const Duration(milliseconds: 700));
       }
 
-      Future.delayed(const Duration(milliseconds: 700), () async {
-        if (!mounted) return;
-        final user = ref.read(authProvider).valueOrNull;
-        if (user != null &&
-            await GuidedTourService.shouldAutoStart(user.id) &&
-            mounted) {
-          _startGuidedTour(markUserId: user.id);
-        }
-      });
+      if (!mounted) return;
+      final user = ref.read(authProvider).valueOrNull;
+      if (user != null &&
+          await GuidedTourService.shouldAutoStart(user.id) &&
+          mounted) {
+        _startGuidedTour(markUserId: user.id);
+      }
     });
   }
 
@@ -824,16 +825,10 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
                 },
                 onLongPressEnd: (_) => _holdTimer?.cancel(),
                 onLongPressCancel: () => _holdTimer?.cancel(),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(7),
-                  child: Image.asset(
-                    'assets/images/logo.webp',
-                    width: 28,
-                    height: 28,
-                    cacheWidth: 56,
-                    cacheHeight: 56,
-                    fit: BoxFit.contain,
-                  ),
+                child: const AppLogo(
+                  width: 28,
+                  height: 28,
+                  fit: BoxFit.contain,
                 ),
               ),
               const SizedBox(width: 10),

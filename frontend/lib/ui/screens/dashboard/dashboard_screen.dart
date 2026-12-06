@@ -32,6 +32,7 @@ import 'widgets/dashboard_kpis.dart';
 import 'widgets/needs_attention_card.dart';
 import 'widgets/recent_activity_feed.dart';
 import '../../shared/widgets/app_error_state.dart';
+import '../../shared/widgets/holiday_greeting_banner.dart';
 import 'models/dashboard_card_config.dart';
 import '../../providers/dashboard_layout_provider.dart';
 import 'widgets/customizable_dashboard_card.dart';
@@ -527,7 +528,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                             color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
                           ),
                         ),
-                        const SizedBox(height: 24),
+                        const SizedBox(height: 16),
+                        const HolidayGreetingBanner(),
+                        const SizedBox(height: 8),
                         if (_isCustomizing) ...[
                           DashboardCustomizeBanner(
                             hiddenCards: hiddenCards,

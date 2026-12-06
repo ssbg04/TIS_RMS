@@ -7,6 +7,12 @@ import 'package:local_auth/local_auth.dart';
 import '../constants/app_colors.dart';
 import '../../ui/providers/auth_provider.dart';
 
+enum DeviceAuthType {
+  none,
+  biometric,
+  deviceCredential,
+}
+
 class BiometricAuthService {
   BiometricAuthService._();
 
@@ -69,16 +75,91 @@ class BiometricAuthService {
     }
   }
 
-  static Future<bool> isSupported() async {
+  /// Returns `true` only when the device has biometric hardware AND at least
+  /// one biometric (e.g. fingerprint or face) is enrolled.
+  static Future<bool> hasEnrolledBiometrics() async {
     if (kIsWeb) return false;
     try {
       final canCheck = await _auth.canCheckBiometrics;
-      final isSupported = await _auth.isDeviceSupported();
-      if (!canCheck && !isSupported) return false;
+      if (!canCheck) return false;
       final available = await _auth.getAvailableBiometrics();
-      return available.isNotEmpty || isSupported;
+      return available.isNotEmpty;
     } catch (_) {
       return false;
+    }
+  }
+
+  /// Returns whether quick unlock is supported via either enrolled biometrics
+  /// or device lock credentials (PIN, pattern, or passcode).
+  static Future<bool> isSupported() async {
+    if (kIsWeb) return false;
+    try {
+      if (await hasEnrolledBiometrics()) return true;
+      return await _auth.isDeviceSupported();
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Returns the specific local authentication type available on this device.
+  static Future<DeviceAuthType> getAuthType() async {
+    if (kIsWeb) return DeviceAuthType.none;
+    try {
+      if (await hasEnrolledBiometrics()) {
+        return DeviceAuthType.biometric;
+      }
+      if (await _auth.isDeviceSupported()) {
+        return DeviceAuthType.deviceCredential;
+      }
+      return DeviceAuthType.none;
+    } catch (_) {
+      return DeviceAuthType.none;
+    }
+  }
+
+  static String labelFor(DeviceAuthType type) {
+    switch (type) {
+      case DeviceAuthType.biometric:
+        return 'Biometric Login';
+      case DeviceAuthType.deviceCredential:
+        return 'Device Lock (PIN / Pattern / Passcode)';
+      case DeviceAuthType.none:
+        return 'Device Lock';
+    }
+  }
+
+  static String shortLabelFor(DeviceAuthType type) {
+    switch (type) {
+      case DeviceAuthType.biometric:
+        return 'Biometric';
+      case DeviceAuthType.deviceCredential:
+      case DeviceAuthType.none:
+        return 'Device Lock';
+    }
+  }
+
+  static IconData iconFor(DeviceAuthType type, {bool faceOnly = false}) {
+    switch (type) {
+      case DeviceAuthType.biometric:
+        return faceOnly ? Icons.face_rounded : Icons.fingerprint_rounded;
+      case DeviceAuthType.deviceCredential:
+      case DeviceAuthType.none:
+        return Icons.lock_outline_rounded;
+    }
+  }
+
+  static Future<IconData> getAuthIcon() async {
+    final type = await getAuthType();
+    if (type != DeviceAuthType.biometric) {
+      return iconFor(type);
+    }
+    try {
+      final available = await _auth.getAvailableBiometrics();
+      final faceOnly =
+          available.length == 1 && available.first == BiometricType.face;
+      return iconFor(type, faceOnly: faceOnly);
+    } catch (_) {
+      return iconFor(type);
     }
   }
 
@@ -282,12 +363,15 @@ class BiometricAuthService {
     }
   }
 
-  /// Authenticate device owner (e.g. before registering new biometric token).
+  /// Authenticate device owner (e.g. before registering new quick-unlock token).
   static Future<bool> authenticate({String? reason}) async {
     try {
+      final effectiveReason = reason ??
+          ((await getAuthType()) == DeviceAuthType.biometric
+              ? 'Verify your identity to enable biometric sign-in'
+              : 'Verify your device lock (PIN, pattern, or passcode) to enable quick sign-in');
       return await _auth.authenticate(
-        localizedReason:
-            reason ?? 'Verify your identity to enable biometric sign-in',
+        localizedReason: effectiveReason,
         biometricOnly: false,
         persistAcrossBackgrounding: true,
       );
@@ -296,31 +380,40 @@ class BiometricAuthService {
     }
   }
 
-  /// Shows the biometric enrollment modal on Dashboard if the device supports
-  /// biometrics, [username] hasn't enrolled yet, and [username] hasn't chosen "Don't Ask".
+  /// Shows the quick-unlock enrollment modal on Dashboard if the device supports
+  /// biometrics or device lock, [username] hasn't enrolled yet, and [username]
+  /// hasn't chosen "Don't Ask".
   static Future<void> promptEnableIfEligible(
     BuildContext context,
     WidgetRef ref,
     String username,
   ) async {
-    if (!await isSupported() || !context.mounted) return;
+    final authType = await getAuthType();
+    if (authType == DeviceAuthType.none || !context.mounted) return;
     if (await hasSavedCredentialsFor(username) || !context.mounted) return;
     if (await wasPromptDeclinedFor(username) || !context.mounted) return;
+
+    final authIcon = await getAuthIcon();
+    if (!context.mounted) return;
+    final isBiometric = authType == DeviceAuthType.biometric;
+    final dialogTitle =
+        isBiometric ? 'Enable Biometric Login?' : 'Enable Device Lock Login?';
+    final dialogBody = isBiometric
+        ? 'Use your fingerprint or face to sign in faster as @$username next time on this device.'
+        : 'Use your device PIN, pattern, or passcode to sign in faster as @$username next time on this device.';
 
     final result = await showDialog<String>(
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
-        title: const Row(
+        title: Row(
           children: [
-            Icon(Icons.fingerprint_rounded, color: AppColors.primaryGreen),
-            SizedBox(width: 10),
-            Expanded(child: Text('Enable Biometric Login?')),
+            Icon(authIcon, color: AppColors.primaryGreen),
+            const SizedBox(width: 10),
+            Expanded(child: Text(dialogTitle)),
           ],
         ),
-        content: Text(
-          'Use your fingerprint or device biometrics to sign in faster as @$username next time on this device.',
-        ),
+        content: Text(dialogBody),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop('never'),
@@ -344,7 +437,9 @@ class BiometricAuthService {
 
     if (result == 'enable') {
       final verified = await authenticate(
-        reason: 'Scan your fingerprint or face to enable biometric sign-in',
+        reason: isBiometric
+            ? 'Scan your fingerprint or face to enable biometric sign-in'
+            : 'Enter your device PIN, pattern, or passcode to enable Device Lock sign-in',
       );
       if (!verified || !context.mounted) return;
 
@@ -356,17 +451,24 @@ class BiometricAuthService {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
-                  'Sign in with biometrics enabled for @$username on this device.'),
+                isBiometric
+                    ? 'Biometric Login enabled for @$username on this device.'
+                    : 'Device Lock sign-in enabled for @$username on this device.',
+              ),
               backgroundColor: AppColors.primaryGreen,
             ),
           );
         }
       } catch (e) {
-        debugPrint('Failed to register biometrics: $e');
+        debugPrint('Failed to register quick unlock: $e');
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('Failed to enable biometrics: $e'),
+              content: Text(
+                isBiometric
+                    ? 'Failed to enable Biometric Login: $e'
+                    : 'Failed to enable Device Lock sign-in: $e',
+              ),
               backgroundColor: Colors.red,
             ),
           );

@@ -4,9 +4,10 @@ const path = require('path');
 const fs = require('fs');
 
 // ── Storage root for template files ──────────────────────────────────────────
+const isBundled = path.basename(__dirname) === 'dist';
 const TEMPLATES_DIR = process.env.TEMPLATES_DIR
     ? path.resolve(process.env.TEMPLATES_DIR)
-    : path.resolve(__dirname, '../../../data/templates');
+    : path.resolve(__dirname, isBundled ? '../data/templates' : '../../data/templates');
 
 if (!fs.existsSync(TEMPLATES_DIR)) {
     fs.mkdirSync(TEMPLATES_DIR, { recursive: true });

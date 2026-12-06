@@ -12,6 +12,7 @@ import '../../layouts/android_bottom_nav_layout.dart';
 import '../../providers/auth_provider.dart';
 import '../../shared/widgets/abstract_background.dart';
 import '../../shared/widgets/app_button_loader.dart';
+import '../../shared/widgets/app_logo.dart';
 import '../../shared/dialogs/disconnected_dialog.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/services/app_update_service.dart';
@@ -218,12 +219,10 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                               ),
                             ],
                           ),
-                          child: Image.asset(
-                            'assets/images/logo.webp',
+                          child: const AppLogo(
                             width: 140,
                             height: 140,
-                            cacheWidth: 280,
-                            cacheHeight: 280,
+                            showTooltip: false,
                           ),
                         ),
                       ),

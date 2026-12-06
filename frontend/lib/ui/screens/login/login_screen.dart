@@ -20,9 +20,10 @@ import '../../shared/dialogs/error_dialog.dart';
 import '../../shared/dialogs/privacy_compliance_dialog.dart';
 import '../../shared/dialogs/success_dialog.dart';
 import '../../shared/widgets/abstract_background.dart';
+import '../../shared/widgets/app_logo.dart';
+import '../../shared/widgets/holiday_greeting_banner.dart';
 import '../../../core/utils/validators.dart';
 import '../../../core/network/api_constants.dart';
-import '../../../core/network/server_discovery.dart';
 import '../../../core/services/biometric_auth_service.dart';
 import '../../shared/inputs/password_strength_indicator.dart';
 import '../../shared/widgets/adaptive_side_sheet.dart';
@@ -41,8 +42,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
   final TextEditingController _passwordController = TextEditingController();
   bool _obscurePassword = true;
   bool _rememberMe = false;
-  int _logoTapCount = 0;
   bool _biometricSupported = false;
+  DeviceAuthType _deviceAuthType = DeviceAuthType.none;
+  IconData _deviceAuthIcon = Icons.fingerprint_rounded;
   bool _hasBiometricCredentials = false;
   List<String> _enrolledBiometricUsers = [];
   String? _biometricUsername;
@@ -81,14 +83,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
   late Animation<Offset> _headerSlide;
   late Animation<double> _cardFade;
   late Animation<Offset> _cardSlide;
-
-  void _handleLogoTap() {
-    _logoTapCount++;
-    if (_logoTapCount >= 3) {
-      _logoTapCount = 0;
-      _showServerConfigDialog();
-    }
-  }
 
   @override
   void initState() {
@@ -281,13 +275,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
   }
 
   Future<void> _loadBiometricStatus() async {
-    final supported = await BiometricAuthService.isSupported();
-    if (!supported || !mounted) return;
+    final authType = await BiometricAuthService.getAuthType();
+    if (authType == DeviceAuthType.none || !mounted) return;
+    final authIcon = await BiometricAuthService.getAuthIcon();
     final enrolled = await BiometricAuthService.getEnrolledUsernames();
     final lastUser = await BiometricAuthService.getLastUsername();
     if (!mounted) return;
     setState(() {
-      _biometricSupported = supported;
+      _biometricSupported = true;
+      _deviceAuthType = authType;
+      _deviceAuthIcon = authIcon;
       _enrolledBiometricUsers = enrolled;
       _hasBiometricCredentials = enrolled.isNotEmpty;
       _biometricUsername = (lastUser != null && enrolled.contains(lastUser))
@@ -348,9 +345,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
       final hasCreds =
           await BiometricAuthService.hasSavedCredentialsFor(typedUser);
       if (!hasCreds) {
+        final isBio = _deviceAuthType == DeviceAuthType.biometric;
         setState(() {
-          _inlineError =
-              '@$typedUser has not enabled biometric sign-in on this device. Please enter your password.';
+          _inlineError = isBio
+              ? '@$typedUser has not enabled biometric sign-in on this device. Please enter your password.'
+              : '@$typedUser has not enabled Device Lock sign-in on this device. Please enter your password.';
         });
         return;
       }
@@ -388,10 +387,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
         await BiometricAuthService.clearCredentialsFor(bioData.username);
         _loadBiometricStatus();
         if (mounted) {
+          final isBio = _deviceAuthType == DeviceAuthType.biometric;
           showErrorDialog(
             context,
-            'Biometric Sign-In Expired',
-            'Your biometric session has expired or was revoked. Please log in with your password to re-enable biometrics.',
+            isBio ? 'Biometric Sign-In Expired' : 'Device Lock Sign-In Expired',
+            isBio
+                ? 'Your biometric session has expired or was revoked. Please log in with your password to re-enable biometrics.'
+                : 'Your Device Lock session has expired or was revoked. Please log in with your password to re-enable Device Lock sign-in.',
           );
         }
       }
@@ -423,8 +425,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
               children: [
               Row(
                 children: [
-                  const Icon(Icons.fingerprint_rounded,
-                      color: AppColors.primaryGreen),
+                  Icon(_deviceAuthIcon, color: AppColors.primaryGreen),
                   const SizedBox(width: 8),
                   Text(
                     'Select Account to Unlock',
@@ -697,15 +698,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
                                       mainAxisAlignment: MainAxisAlignment.center,
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
-                                        GestureDetector(
-                                          onTap: _handleLogoTap,
-                                          child: Image.asset(
-                                            'assets/images/logo.webp',
-                                            width: 112,
-                                            height: 112,
-                                            cacheWidth: 224,
-                                            cacheHeight: 224,
-                                          ),
+                                        const AppLogo(
+                                          width: 112,
+                                          height: 112,
                                         ),
                                         const SizedBox(height: AppSizes.p24),
                                         Text(
@@ -749,8 +744,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
                                             ),
                                           ),
                                         ),
-                                        const SizedBox(height: 16),
-                                        _buildServerFooterPill(isDark),
+                                        const HolidayGreetingPill(),
                                       ],
                                     ),
                                   ),
@@ -809,15 +803,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
                                   position: _headerSlide,
                                   child: Column(
                                     children: [
-                                      GestureDetector(
-                                        onTap: _handleLogoTap,
-                                        child: Image.asset(
-                                          'assets/images/logo.webp',
-                                          width: 72,
-                                          height: 72,
-                                          cacheWidth: 144,
-                                          cacheHeight: 144,
-                                        ),
+                                      const AppLogo(
+                                        width: 72,
+                                        height: 72,
                                       ),
                                       const SizedBox(height: 12),
                                       Text(
@@ -842,6 +830,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
                                               : AppColors.textSecondary,
                                         ),
                                       ),
+                                      const HolidayGreetingPill(compact: true),
                                     ],
                                   ),
                                 ),
@@ -862,8 +851,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
                                     ),
                                 ),
                               ),
-                              const SizedBox(height: 16),
-                              _buildServerFooterPill(isDark),
                             ],
                           ),
                         ),
@@ -908,128 +895,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
         ],
       ),
       child: child,
-    );
-  }
-
-  Widget _buildServerFooterPill(bool isDark) {
-    final uri = Uri.tryParse(ApiConstants.baseUrl);
-    final hostLabel = (uri != null && uri.host.isNotEmpty)
-        ? '${uri.host}${uri.hasPort ? ':${uri.port}' : ''}'
-        : ApiConstants.baseUrl;
-
-    return InkWell(
-      borderRadius: BorderRadius.circular(20),
-      onTap: _showServerConfigDialog,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(
-          color: (isDark ? Colors.black : Colors.white)
-              .withValues(alpha: isDark ? 0.30 : 0.55),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: (isDark ? Colors.white : Colors.black)
-                .withValues(alpha: isDark ? 0.10 : 0.08),
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.dns_outlined,
-              size: 13,
-              color: AppColors.primaryGreen,
-            ),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                'Server: $hostLabel • Configure',
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w500,
-                  color: isDark
-                      ? AppColors.darkTextSecondary
-                      : AppColors.textSecondary,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _showServerConfigDialog() async {
-    final controller = TextEditingController(text: ApiConstants.baseUrl);
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text(
-          'Server Configuration',
-          style: TextStyle(fontWeight: FontWeight.bold),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AppTextField(
-              controller: controller,
-              label: 'Server URL',
-              hintText: 'https://tis-rms.cc.cd/api',
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () async {
-              ApiConstants.setBaseUrl(ApiConstants.tunnelUrl);
-              await ServerDiscoveryService.save(ApiConstants.baseUrl);
-              if (mounted) setState(() {});
-              if (ctx.mounted) Navigator.pop(ctx);
-              _checkSetupStatus();
-            },
-            child: const Text('Use Tunnel'),
-          ),
-          TextButton(
-            onPressed: () async {
-              Navigator.pop(ctx);
-              await showDialog(
-                context: context,
-                barrierDismissible: false,
-                builder: (scanCtx) => const _NetworkScanDialog(),
-              );
-              if (mounted) {
-                setState(() {});
-                _checkSetupStatus();
-              }
-            },
-            child: const Text('Scan LAN'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColors.primaryGreen,
-            ),
-            onPressed: () async {
-              final newUrl = controller.text.trim();
-              if (newUrl.isNotEmpty) {
-                ApiConstants.setBaseUrl(newUrl);
-                await ServerDiscoveryService.save(ApiConstants.baseUrl);
-                if (mounted) setState(() {});
-              }
-              if (ctx.mounted) Navigator.pop(ctx);
-              if (newUrl.isNotEmpty) {
-                _checkSetupStatus();
-              }
-            },
-            child: const Text('Save'),
-          ),
-        ],
-      ),
     );
   }
 
@@ -1478,8 +1343,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
                 Tooltip(
                   message: _biometricUsername != null &&
                           _biometricUsername!.isNotEmpty
-                      ? 'Sign in with Biometrics ($_biometricUsername)'
-                      : 'Sign in with Biometrics',
+                      ? 'Sign in with ${BiometricAuthService.shortLabelFor(_deviceAuthType)} ($_biometricUsername)'
+                      : 'Sign in with ${BiometricAuthService.shortLabelFor(_deviceAuthType)}',
                   child: SizedBox(
                     width: 48,
                     height: 48,
@@ -1510,9 +1375,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
                                   color: AppColors.primaryGreen,
                                 ),
                               )
-                            : const Icon(
-                                key: ValueKey('bio-icon'),
-                                Icons.fingerprint_rounded,
+                            : Icon(
+                                _deviceAuthIcon,
+                                key: const ValueKey('bio-icon'),
                                 color: AppColors.primaryGreen,
                                 size: 24,
                               ),
@@ -1528,6 +1393,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
             Center(
               child: Builder(builder: (context) {
                 final typed = _usernameController.text.trim();
+                final isBio = _deviceAuthType == DeviceAuthType.biometric;
+                final authShort =
+                    BiometricAuthService.shortLabelFor(_deviceAuthType);
                 final String caption;
                 final bool isWarning;
 
@@ -1535,18 +1403,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
                   final hasCreds = _enrolledBiometricUsers
                       .any((u) => u.toLowerCase() == typed.toLowerCase());
                   if (hasCreds) {
-                    caption = 'Biometric unlock ready for @$typed';
+                    caption = '$authShort unlock ready for @$typed';
                     isWarning = false;
                   } else {
-                    caption = '@$typed has not enabled biometrics';
+                    caption = isBio
+                        ? '@$typed has not enabled biometrics'
+                        : '@$typed has not enabled Device Lock';
                     isWarning = true;
                   }
                 } else if (_enrolledBiometricUsers.length > 1) {
-                  caption = 'Tap fingerprint to select account to unlock';
+                  caption = isBio
+                      ? 'Tap fingerprint to select account to unlock'
+                      : 'Tap Device Lock to select account to unlock';
                   isWarning = false;
                 } else if (_enrolledBiometricUsers.isNotEmpty) {
                   caption =
-                      'Biometric unlock ready for @${_enrolledBiometricUsers.first}';
+                      '$authShort unlock ready for @${_enrolledBiometricUsers.first}';
                   isWarning = false;
                 } else {
                   caption = '';
@@ -2195,70 +2067,6 @@ class _ForgotPasswordDialogState extends ConsumerState<_ForgotPasswordDialog> {
               ],
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-
-class _NetworkScanDialog extends StatefulWidget {
-  const _NetworkScanDialog();
-
-  @override
-  State<_NetworkScanDialog> createState() => _NetworkScanDialogState();
-}
-
-class _NetworkScanDialogState extends State<_NetworkScanDialog> {
-  String _status = 'Scanning local network…';
-
-  @override
-  void initState() {
-    super.initState();
-    _scan();
-  }
-
-  Future<void> _scan() async {
-    final found = await ServerDiscoveryService.scanLanOnly(
-      onProgress: (msg) {
-        if (mounted) setState(() => _status = msg);
-      },
-    );
-    if (!mounted) return;
-    Navigator.pop(context);
-    if (found != null) {
-      showSuccessDialog(
-        context,
-        title: 'LAN Server Connected',
-        message: 'Successfully discovered and connected to local server: $found',
-      );
-    } else {
-      showErrorDialog(
-        context,
-        'LAN Server Not Found',
-        'No TIS RMS server was found on your local network (LAN).\n\n'
-        '• Ensure the TIS RMS Server Manager is running on the host computer.\n'
-        '• Ensure this device is connected to the same Wi-Fi / network.\n\n'
-        'Your connection remains active on Cloud Tunnel (${ApiConstants.tunnelUrl}).',
-      );
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return PopScope(
-      canPop: false,
-      child: AlertDialog(
-        title: const Text('Local Network Scan'),
-        content: Row(
-          children: [
-            const SizedBox.square(
-              dimension: 24,
-              child: CircularProgressIndicator(strokeWidth: 2.5),
-            ),
-            const SizedBox(width: 20),
-            Expanded(child: Text(_status)),
-          ],
         ),
       ),
     );

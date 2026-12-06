@@ -1367,16 +1367,18 @@ class _TemplateFormDialogState extends ConsumerState<_TemplateFormDialog> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(
-                              isEdit ? 'Upload New File Version (Optional)' : 'Template File *',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold,
-                                color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+                            Expanded(
+                              child: Text(
+                                isEdit ? 'Upload New File Version (Optional)' : 'Template File *',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.bold,
+                                  color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+                                ),
                               ),
                             ),
+                            const SizedBox(width: 8),
                             OutlinedButton.icon(
                               onPressed: _pickFile,
                               icon: const Icon(Icons.attach_file, size: 16),
@@ -1455,37 +1457,42 @@ class _TemplateFormDialogState extends ConsumerState<_TemplateFormDialog> {
                   const SizedBox(height: 18),
 
                   // Actions
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      TextButton(
-                        onPressed: _isSaving ? null : () => Navigator.pop(context),
-                        child: const Text('CANCEL'),
-                      ),
-                      const SizedBox(width: 10),
-                      ElevatedButton(
-                        onPressed:
-                            (_isSaving || (isEdit && !_hasChanges))
-                                ? null
-                                : _save,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primaryGreen,
-                          foregroundColor: Colors.white,
-                          elevation: 0,
-                          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: Wrap(
+                      alignment: WrapAlignment.end,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 10,
+                      runSpacing: 8,
+                      children: [
+                        TextButton(
+                          onPressed: _isSaving ? null : () => Navigator.pop(context),
+                          child: const Text('CANCEL'),
                         ),
-                        child: _isSaving
-                            ? const Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  AppButtonLoader(size: 16),
-                                  SizedBox(width: 8),
-                                  Text('Saving...'),
-                                ],
-                              )
-                            : Text(isEdit ? 'SAVE CHANGES' : 'CREATE TEMPLATE'),
-                      ),
-                    ],
+                        ElevatedButton(
+                          onPressed:
+                              (_isSaving || (isEdit && !_hasChanges))
+                                  ? null
+                                  : _save,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.primaryGreen,
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                          ),
+                          child: _isSaving
+                              ? const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    AppButtonLoader(size: 16),
+                                    SizedBox(width: 8),
+                                    Text('Saving...'),
+                                  ],
+                                )
+                              : Text(isEdit ? 'SAVE CHANGES' : 'CREATE TEMPLATE'),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),

@@ -26,6 +26,7 @@ import '../providers/setup_provider.dart';
 import '../providers/system_settings_provider.dart';
 import '../shared/dialogs/logout_dialog.dart';
 import '../shared/widgets/abstract_background.dart';
+import '../shared/widgets/app_logo.dart';
 import '../providers/navigation_provider.dart';
 import '../providers/connected_users_provider.dart';
 import '../screens/capstone_members/capstone_members_screen.dart';
@@ -105,7 +106,7 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
       end: Offset.zero,
     ).animate(_pageSlideCurve);
     _initTabs();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       ref.read(heartbeatServiceProvider).onConnectionLost = () {
         if (mounted) {
           DisconnectedDialog.show(
@@ -121,26 +122,26 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
       final pendingBioUser = ref.read(pendingBiometricPromptUsernameProvider);
       if (pendingBioUser != null) {
         ref.read(pendingBiometricPromptUsernameProvider.notifier).state = null;
-        Future.delayed(const Duration(milliseconds: 350), () {
-          if (mounted) {
-            BiometricAuthService.promptEnableIfEligible(
-              context,
-              ref,
-              pendingBioUser,
-            );
-          }
-        });
+        await Future.delayed(const Duration(milliseconds: 350));
+        if (!mounted) return;
+        await BiometricAuthService.promptEnableIfEligible(
+          context,
+          ref,
+          pendingBioUser,
+        );
+        if (!mounted) return;
+        await Future.delayed(const Duration(milliseconds: 300));
+      } else {
+        await Future.delayed(const Duration(milliseconds: 700));
       }
 
-      Future.delayed(const Duration(milliseconds: 700), () async {
-        if (!mounted) return;
-        final user = ref.read(authProvider).valueOrNull;
-        if (user != null &&
-            await GuidedTourService.shouldAutoStart(user.id) &&
-            mounted) {
-          _startGuidedTour(markUserId: user.id);
-        }
-      });
+      if (!mounted) return;
+      final user = ref.read(authProvider).valueOrNull;
+      if (user != null &&
+          await GuidedTourService.shouldAutoStart(user.id) &&
+          mounted) {
+        _startGuidedTour(markUserId: user.id);
+      }
     });
   }
 
@@ -705,10 +706,12 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
     ];
   }
 
-  void _startGuidedTour({int? markUserId}) {
+  Future<void> _startGuidedTour({int? markUserId}) async {
     if (!mounted) return;
     if (!_isDrawerOpen) {
       _openDrawer();
+      await Future.delayed(const Duration(milliseconds: 350));
+      if (!mounted) return;
     }
     final isAdmin = widget.userRole == 'admin';
     GuidedTourService.start(
@@ -1140,30 +1143,36 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
                                       (a) => a.valueOrNull?.length ?? 0,
                                     ),
                                   );
-                                  return _headerIconBtn(
-                                    isDark: isDark,
-                                    tooltip: 'Print List',
-                                    icon: Icons.print_rounded,
-                                    badgeCount: count,
-                                    onTap: () => PrintQueueModal.show(context),
+                                  return KeyedSubtree(
+                                    key: DocumentsScreen.mobilePrintQueueTourKey,
+                                    child: _headerIconBtn(
+                                      isDark: isDark,
+                                      tooltip: 'Print List',
+                                      icon: Icons.print_rounded,
+                                      badgeCount: count,
+                                      onTap: () => PrintQueueModal.show(context),
+                                    ),
                                   );
                                 },
                               ),
                             ],
                             const SizedBox(width: 8),
-                            _headerPrimaryCta(
-                              tooltip: 'Upload Document',
-                              icon: Icons.cloud_upload_rounded,
-                              onTap: () {
-                                final openedFolder = ref.read(openedFolderProvider);
-                                final studentId = openedFolder?.id ??
-                                    ref.read(documentQueryProvider).studentId;
-                                UploadOcrModal.show(
-                                  context,
-                                  prefilledStudentId: studentId,
-                                  prefilledLrn: openedFolder?.lrn,
-                                );
-                              },
+                            KeyedSubtree(
+                              key: DocumentsScreen.mobileUploadTourKey,
+                              child: _headerPrimaryCta(
+                                tooltip: 'Upload Document',
+                                icon: Icons.cloud_upload_rounded,
+                                onTap: () {
+                                  final openedFolder = ref.read(openedFolderProvider);
+                                  final studentId = openedFolder?.id ??
+                                      ref.read(documentQueryProvider).studentId;
+                                  UploadOcrModal.show(
+                                    context,
+                                    prefilledStudentId: studentId,
+                                    prefilledLrn: openedFolder?.lrn,
+                                  );
+                                },
+                              ),
                             ),
                             const SizedBox(width: 12),
                           ],
@@ -1568,16 +1577,10 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
                     },
                     onLongPressEnd: (_) => _holdTimer?.cancel(),
                     onLongPressCancel: () => _holdTimer?.cancel(),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: Image.asset(
-                        'assets/images/logo.webp',
-                        width: 32,
-                        height: 32,
-                        cacheWidth: 64,
-                        cacheHeight: 64,
-                        fit: BoxFit.contain,
-                      ),
+                    child: const AppLogo(
+                      width: 32,
+                      height: 32,
+                      fit: BoxFit.contain,
                     ),
                   ),
                   const SizedBox(width: 10),

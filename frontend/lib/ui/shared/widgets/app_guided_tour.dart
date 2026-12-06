@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -116,19 +118,22 @@ class _GuidedTourOverlay extends StatefulWidget {
 }
 
 class _GuidedTourOverlayState extends State<_GuidedTourOverlay>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   int _index = 0;
   Rect? _prevRect;
   Rect? _targetRect;
   late final AnimationController _animCtrl;
   late final CurvedAnimation _curve;
   final FocusNode _focusNode = FocusNode();
+  final GlobalKey _overlayStackKey = GlobalKey();
+  final List<Timer> _remeasureTimers = [];
 
   TourStep get _current => widget.steps[_index];
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _animCtrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 300),
@@ -142,10 +147,48 @@ class _GuidedTourOverlayState extends State<_GuidedTourOverlay>
 
   @override
   void dispose() {
+    _cancelRemeasureTimers();
+    WidgetsBinding.instance.removeObserver(this);
     _curve.dispose();
     _animCtrl.dispose();
     _focusNode.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeMetrics() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _syncTargetRect(_current, animate: false);
+    });
+  }
+
+  void _cancelRemeasureTimers() {
+    for (final timer in _remeasureTimers) {
+      timer.cancel();
+    }
+    _remeasureTimers.clear();
+  }
+
+  bool _rectsClose(Rect? a, Rect? b) {
+    if (a == null && b == null) return true;
+    if (a == null || b == null) return false;
+    return (a.left - b.left).abs() < 0.5 &&
+        (a.top - b.top).abs() < 0.5 &&
+        (a.right - b.right).abs() < 0.5 &&
+        (a.bottom - b.bottom).abs() < 0.5;
+  }
+
+  void _syncTargetRect(TourStep step, {bool animate = true}) {
+    final measured = _measureTarget(step);
+    if (_rectsClose(measured, _targetRect)) return;
+    setState(() {
+      _prevRect = animate ? _targetRect : measured;
+      _targetRect = measured;
+    });
+    if (animate) {
+      _animCtrl.forward(from: 0.0);
+    }
   }
 
   Rect? _measureTarget(TourStep step) {
@@ -155,8 +198,37 @@ class _GuidedTourOverlayState extends State<_GuidedTourOverlay>
     if (renderBox == null || !renderBox.hasSize || !renderBox.attached) {
       return null;
     }
-    final offset = renderBox.localToGlobal(Offset.zero);
-    final raw = offset & renderBox.size;
+
+    final stackBox =
+        _overlayStackKey.currentContext?.findRenderObject() as RenderBox?;
+    final overlayBox = Overlay.maybeOf(
+      context,
+      rootOverlay: true,
+    )?.context.findRenderObject() as RenderBox?;
+
+    final Rect raw;
+    if (stackBox != null && stackBox.attached) {
+      final topLeft = stackBox.globalToLocal(
+        renderBox.localToGlobal(Offset.zero),
+      );
+      final bottomRight = stackBox.globalToLocal(
+        renderBox.localToGlobal(renderBox.size.bottomRight(Offset.zero)),
+      );
+      raw = Rect.fromPoints(topLeft, bottomRight);
+    } else if (overlayBox != null && overlayBox.attached) {
+      final topLeft = renderBox.localToGlobal(
+        Offset.zero,
+        ancestor: overlayBox,
+      );
+      final bottomRight = renderBox.localToGlobal(
+        renderBox.size.bottomRight(Offset.zero),
+        ancestor: overlayBox,
+      );
+      raw = Rect.fromPoints(topLeft, bottomRight);
+    } else {
+      raw = renderBox.localToGlobal(Offset.zero) & renderBox.size;
+    }
+
     return Rect.fromLTRB(
       raw.left - step.highlightPadding.left,
       raw.top - step.highlightPadding.top,
@@ -167,6 +239,7 @@ class _GuidedTourOverlayState extends State<_GuidedTourOverlay>
 
   void _enterStep(int newIndex) {
     if (!mounted) return;
+    _cancelRemeasureTimers();
     final step = widget.steps[newIndex];
     step.onBeforeStep?.call();
 
@@ -177,12 +250,22 @@ class _GuidedTourOverlayState extends State<_GuidedTourOverlay>
 
     // Wait one frame in case onBeforeStep switched tabs or scrolled
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      if (!mounted || _index != newIndex) return;
       final measured = _measureTarget(step);
       setState(() {
         _targetRect = measured;
       });
       _animCtrl.forward(from: 0.0);
+
+      // Re-measure after drawer/scroll/layout animations settle (especially on Android)
+      for (final delayMs in const [150, 350]) {
+        _remeasureTimers.add(
+          Timer(Duration(milliseconds: delayMs), () {
+            if (!mounted || _index != newIndex) return;
+            _syncTargetRect(step, animate: true);
+          }),
+        );
+      }
     });
   }
 
@@ -233,6 +316,7 @@ class _GuidedTourOverlayState extends State<_GuidedTourOverlay>
                 : _targetRect;
 
             return Stack(
+              key: _overlayStackKey,
               children: [
                 // Full-screen spotlight scrim (absorbs taps so user doesn't click behind)
                 Positioned.fill(

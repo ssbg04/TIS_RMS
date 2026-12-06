@@ -38,9 +38,9 @@ router.post('/avatar', authenticateToken, optionalAvatarUpload, authController.u
 router.put('/change-password', authenticateToken, authController.changePassword);
 
 // Self-Service Password Reset via Email OTP
-router.post('/lookup-reset-options', authController.lookupResetOptions);
-router.post('/send-email-otp', authController.sendEmailOtp);
-router.post('/reset-password-email-otp', authController.resetPasswordEmailOtp);
+router.post('/lookup-reset-options', loginRateLimiter, authController.lookupResetOptions);
+router.post('/send-email-otp', loginRateLimiter, authController.sendEmailOtp);
+router.post('/reset-password-email-otp', loginRateLimiter, authController.resetPasswordEmailOtp);
 
 // Admin-initiated Email Password Reset (Web Form & Completion)
 router.get('/reset-password-web', authController.resetPasswordWebPage);
