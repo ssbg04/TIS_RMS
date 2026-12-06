@@ -26,6 +26,7 @@ import '../providers/setup_provider.dart';
 import '../providers/system_settings_provider.dart';
 import '../shared/dialogs/logout_dialog.dart';
 import '../shared/widgets/abstract_background.dart';
+import '../shared/widgets/app_logo.dart';
 import '../providers/navigation_provider.dart';
 import '../providers/connected_users_provider.dart';
 import '../screens/capstone_members/capstone_members_screen.dart';
@@ -1568,16 +1569,10 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
                     },
                     onLongPressEnd: (_) => _holdTimer?.cancel(),
                     onLongPressCancel: () => _holdTimer?.cancel(),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: Image.asset(
-                        'assets/images/logo.webp',
-                        width: 32,
-                        height: 32,
-                        cacheWidth: 64,
-                        cacheHeight: 64,
-                        fit: BoxFit.contain,
-                      ),
+                    child: const AppLogo(
+                      width: 32,
+                      height: 32,
+                      fit: BoxFit.contain,
                     ),
                   ),
                   const SizedBox(width: 10),

@@ -28,6 +28,7 @@ import '../providers/connected_users_provider.dart';
 import '../shared/widgets/server_connection_pill.dart';
 import '../shared/widgets/user_avatar.dart';
 import '../shared/widgets/app_guided_tour.dart';
+import '../shared/widgets/app_logo.dart';
 import '../../core/services/biometric_auth_service.dart';
 
 import 'dart:io' show Platform;
@@ -824,16 +825,10 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
                 },
                 onLongPressEnd: (_) => _holdTimer?.cancel(),
                 onLongPressCancel: () => _holdTimer?.cancel(),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(7),
-                  child: Image.asset(
-                    'assets/images/logo.webp',
-                    width: 28,
-                    height: 28,
-                    cacheWidth: 56,
-                    cacheHeight: 56,
-                    fit: BoxFit.contain,
-                  ),
+                child: const AppLogo(
+                  width: 28,
+                  height: 28,
+                  fit: BoxFit.contain,
                 ),
               ),
               const SizedBox(width: 10),

@@ -20,6 +20,7 @@ import '../../shared/dialogs/error_dialog.dart';
 import '../../shared/dialogs/privacy_compliance_dialog.dart';
 import '../../shared/dialogs/success_dialog.dart';
 import '../../shared/widgets/abstract_background.dart';
+import '../../shared/widgets/app_logo.dart';
 import '../../../core/utils/validators.dart';
 import '../../../core/network/api_constants.dart';
 import '../../../core/network/server_discovery.dart';
@@ -699,12 +700,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
                                       children: [
                                         GestureDetector(
                                           onTap: _handleLogoTap,
-                                          child: Image.asset(
-                                            'assets/images/logo.webp',
+                                          child: const AppLogo(
                                             width: 112,
                                             height: 112,
-                                            cacheWidth: 224,
-                                            cacheHeight: 224,
                                           ),
                                         ),
                                         const SizedBox(height: AppSizes.p24),
@@ -811,12 +809,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
                                     children: [
                                       GestureDetector(
                                         onTap: _handleLogoTap,
-                                        child: Image.asset(
-                                          'assets/images/logo.webp',
+                                        child: const AppLogo(
                                           width: 72,
                                           height: 72,
-                                          cacheWidth: 144,
-                                          cacheHeight: 144,
                                         ),
                                       ),
                                       const SizedBox(height: 12),

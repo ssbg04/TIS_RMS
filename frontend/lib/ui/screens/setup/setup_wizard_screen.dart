@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../shared/widgets/abstract_background.dart';
 import '../../shared/widgets/app_button_loader.dart';
+import '../../shared/widgets/app_logo.dart';
 import '../login/login_screen.dart';
 import '../../../core/services/fcm_service.dart';
 import '../../../core/services/notification_service.dart';
@@ -298,11 +299,8 @@ class _SetupWizardScreenState extends State<SetupWizardScreen>
                                       ],
                                     ),
                                     padding: const EdgeInsets.all(12),
-                                    child: Image.asset(
-                                      'assets/images/logo.webp',
+                                    child: AppLogo(
                                       fit: BoxFit.contain,
-                                      cacheWidth: 160,
-                                      cacheHeight: 160,
                                       errorBuilder: (context, error, stackTrace) => const Icon(
                                         Icons.school_rounded,
                                         size: 40,
