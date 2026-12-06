@@ -28,7 +28,7 @@ function extractEmail(to) {
 /**
  * Zero-signup native email validator (syntax + disposable blocklist + live DNS MX lookup).
  */
-async function validateEmailNative(clean) {
+async function validateEmailNative(clean, { checkMx = true } = {}) {
     if (!clean || !EMAIL_REGEX.test(clean)) {
         return { valid: false, reason: 'Invalid email address format' };
     }
@@ -36,6 +36,10 @@ async function validateEmailNative(clean) {
     const domain = clean.split('@')[1].toLowerCase();
     if (DISPOSABLE_DOMAINS.has(domain)) {
         return { valid: false, reason: 'Disposable email addresses are not allowed' };
+    }
+
+    if (!checkMx) {
+        return { valid: true, reason: 'valid', details: { provider: 'native-syntax' } };
     }
 
     try {
@@ -63,14 +67,18 @@ async function validateEmailNative(clean) {
  * Email Validator (Native DNS MX + optional MyEmailVerifier API if MEV_API_KEY is set).
  * Returns { valid: bool, reason: string, details?: object } — never throws.
  */
-const validateEmailMEV = async (email) => {
+const validateEmailMEV = async (email, options = {}) => {
     if (!email || !email.trim()) {
         return { valid: false, reason: 'Email is empty' };
     }
 
     const clean = extractEmail(email);
-    const nativeResult = await validateEmailNative(clean);
+    const nativeResult = await validateEmailNative(clean, options);
     if (!nativeResult.valid) {
+        return nativeResult;
+    }
+
+    if (options.checkMx === false) {
         return nativeResult;
     }
 

@@ -140,18 +140,18 @@ exports.createUser = async (req, res) => {
         return res.status(400).json({ message: 'Invalid role. Must be admin or teacher.' });
     }
 
-    // Validate email with MyEmailVerifier before creating user
+    // Validate email syntax/disposable blocklist before creating user (skip strict DNS MX so local/test domains aren't blocked)
     if (email && email.trim()) {
         try {
-            const mevResult = await getMEV()(email.trim());
+            const mevResult = await getMEV()(email.trim(), { checkMx: false });
             if (!mevResult.valid) {
                 return res.status(400).json({
-                    message: 'Invalid or undeliverable email address.',
+                    message: mevResult.reason || 'Invalid email address format.',
                     reason: mevResult.reason,
                 });
             }
         } catch (mevErr) {
-            console.warn('[UserController] MEV pre-check skipped due to error:', mevErr.message);
+            console.warn('[UserController] Email pre-check skipped due to error:', mevErr.message);
         }
     }
 
@@ -245,18 +245,18 @@ exports.updateUser = async (req, res) => {
         const user = db.prepare('SELECT id, username, role, first_name, middle_name, last_name, extension, email, phone, is_hidden FROM users WHERE id = ?').get(id);
         if (!user) return res.status(404).json({ message: 'User not found.' });
 
-        // Validate email with MyEmailVerifier if changed and not empty
+        // Validate email syntax/disposable blocklist if changed and not empty
         if (email !== undefined && email !== null && email.trim() !== '' && email.trim().toLowerCase() !== (user.email || '').trim().toLowerCase()) {
             try {
-                const mevResult = await getMEV()(email.trim());
+                const mevResult = await getMEV()(email.trim(), { checkMx: false });
                 if (!mevResult.valid) {
                     return res.status(400).json({
-                        message: 'Invalid or undeliverable email address.',
+                        message: mevResult.reason || 'Invalid email address format.',
                         reason: mevResult.reason,
                     });
                 }
             } catch (mevErr) {
-                console.warn('[UserController] MEV pre-check skipped due to error:', mevErr.message);
+                console.warn('[UserController] Email pre-check skipped due to error:', mevErr.message);
             }
         }
 
