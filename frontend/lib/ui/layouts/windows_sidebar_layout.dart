@@ -124,7 +124,7 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
       begin: const Offset(0, 0.012),
       end: Offset.zero,
     ).animate(_pageSlideCurve);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       ref.read(heartbeatServiceProvider).onConnectionLost = () {
         if (mounted) {
           DisconnectedDialog.show(
@@ -140,26 +140,26 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
       final pendingBioUser = ref.read(pendingBiometricPromptUsernameProvider);
       if (pendingBioUser != null) {
         ref.read(pendingBiometricPromptUsernameProvider.notifier).state = null;
-        Future.delayed(const Duration(milliseconds: 350), () {
-          if (mounted) {
-            BiometricAuthService.promptEnableIfEligible(
-              context,
-              ref,
-              pendingBioUser,
-            );
-          }
-        });
+        await Future.delayed(const Duration(milliseconds: 350));
+        if (!mounted) return;
+        await BiometricAuthService.promptEnableIfEligible(
+          context,
+          ref,
+          pendingBioUser,
+        );
+        if (!mounted) return;
+        await Future.delayed(const Duration(milliseconds: 300));
+      } else {
+        await Future.delayed(const Duration(milliseconds: 700));
       }
 
-      Future.delayed(const Duration(milliseconds: 700), () async {
-        if (!mounted) return;
-        final user = ref.read(authProvider).valueOrNull;
-        if (user != null &&
-            await GuidedTourService.shouldAutoStart(user.id) &&
-            mounted) {
-          _startGuidedTour(markUserId: user.id);
-        }
-      });
+      if (!mounted) return;
+      final user = ref.read(authProvider).valueOrNull;
+      if (user != null &&
+          await GuidedTourService.shouldAutoStart(user.id) &&
+          mounted) {
+        _startGuidedTour(markUserId: user.id);
+      }
     });
   }
 

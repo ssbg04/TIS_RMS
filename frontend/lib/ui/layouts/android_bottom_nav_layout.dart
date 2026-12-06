@@ -106,7 +106,7 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
       end: Offset.zero,
     ).animate(_pageSlideCurve);
     _initTabs();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       ref.read(heartbeatServiceProvider).onConnectionLost = () {
         if (mounted) {
           DisconnectedDialog.show(
@@ -122,26 +122,26 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
       final pendingBioUser = ref.read(pendingBiometricPromptUsernameProvider);
       if (pendingBioUser != null) {
         ref.read(pendingBiometricPromptUsernameProvider.notifier).state = null;
-        Future.delayed(const Duration(milliseconds: 350), () {
-          if (mounted) {
-            BiometricAuthService.promptEnableIfEligible(
-              context,
-              ref,
-              pendingBioUser,
-            );
-          }
-        });
+        await Future.delayed(const Duration(milliseconds: 350));
+        if (!mounted) return;
+        await BiometricAuthService.promptEnableIfEligible(
+          context,
+          ref,
+          pendingBioUser,
+        );
+        if (!mounted) return;
+        await Future.delayed(const Duration(milliseconds: 300));
+      } else {
+        await Future.delayed(const Duration(milliseconds: 700));
       }
 
-      Future.delayed(const Duration(milliseconds: 700), () async {
-        if (!mounted) return;
-        final user = ref.read(authProvider).valueOrNull;
-        if (user != null &&
-            await GuidedTourService.shouldAutoStart(user.id) &&
-            mounted) {
-          _startGuidedTour(markUserId: user.id);
-        }
-      });
+      if (!mounted) return;
+      final user = ref.read(authProvider).valueOrNull;
+      if (user != null &&
+          await GuidedTourService.shouldAutoStart(user.id) &&
+          mounted) {
+        _startGuidedTour(markUserId: user.id);
+      }
     });
   }
 
@@ -706,10 +706,12 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
     ];
   }
 
-  void _startGuidedTour({int? markUserId}) {
+  Future<void> _startGuidedTour({int? markUserId}) async {
     if (!mounted) return;
     if (!_isDrawerOpen) {
       _openDrawer();
+      await Future.delayed(const Duration(milliseconds: 350));
+      if (!mounted) return;
     }
     final isAdmin = widget.userRole == 'admin';
     GuidedTourService.start(

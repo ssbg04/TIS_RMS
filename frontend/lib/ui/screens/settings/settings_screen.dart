@@ -181,7 +181,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         id: 'settings_security',
         title: 'Account Security & Devices',
         description:
-            'Set up 2FA, biometric sign-in, and instantly sign out any other logged-in device remotely.',
+            'Set up 2FA, biometric or device lock sign-in, and instantly sign out any other logged-in device remotely.',
         icon: Icons.security_rounded,
         targetKey: _tourSecurityKey,
         onBeforeStep: () => _ensureTourTargetVisible(_tourSecurityKey),

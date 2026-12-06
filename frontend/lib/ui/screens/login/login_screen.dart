@@ -45,6 +45,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
   bool _rememberMe = false;
   int _logoTapCount = 0;
   bool _biometricSupported = false;
+  DeviceAuthType _deviceAuthType = DeviceAuthType.none;
+  IconData _deviceAuthIcon = Icons.fingerprint_rounded;
   bool _hasBiometricCredentials = false;
   List<String> _enrolledBiometricUsers = [];
   String? _biometricUsername;
@@ -283,13 +285,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
   }
 
   Future<void> _loadBiometricStatus() async {
-    final supported = await BiometricAuthService.isSupported();
-    if (!supported || !mounted) return;
+    final authType = await BiometricAuthService.getAuthType();
+    if (authType == DeviceAuthType.none || !mounted) return;
+    final authIcon = await BiometricAuthService.getAuthIcon();
     final enrolled = await BiometricAuthService.getEnrolledUsernames();
     final lastUser = await BiometricAuthService.getLastUsername();
     if (!mounted) return;
     setState(() {
-      _biometricSupported = supported;
+      _biometricSupported = true;
+      _deviceAuthType = authType;
+      _deviceAuthIcon = authIcon;
       _enrolledBiometricUsers = enrolled;
       _hasBiometricCredentials = enrolled.isNotEmpty;
       _biometricUsername = (lastUser != null && enrolled.contains(lastUser))
@@ -350,9 +355,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
       final hasCreds =
           await BiometricAuthService.hasSavedCredentialsFor(typedUser);
       if (!hasCreds) {
+        final isBio = _deviceAuthType == DeviceAuthType.biometric;
         setState(() {
-          _inlineError =
-              '@$typedUser has not enabled biometric sign-in on this device. Please enter your password.';
+          _inlineError = isBio
+              ? '@$typedUser has not enabled biometric sign-in on this device. Please enter your password.'
+              : '@$typedUser has not enabled Device Lock sign-in on this device. Please enter your password.';
         });
         return;
       }
@@ -390,10 +397,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
         await BiometricAuthService.clearCredentialsFor(bioData.username);
         _loadBiometricStatus();
         if (mounted) {
+          final isBio = _deviceAuthType == DeviceAuthType.biometric;
           showErrorDialog(
             context,
-            'Biometric Sign-In Expired',
-            'Your biometric session has expired or was revoked. Please log in with your password to re-enable biometrics.',
+            isBio ? 'Biometric Sign-In Expired' : 'Device Lock Sign-In Expired',
+            isBio
+                ? 'Your biometric session has expired or was revoked. Please log in with your password to re-enable biometrics.'
+                : 'Your Device Lock session has expired or was revoked. Please log in with your password to re-enable Device Lock sign-in.',
           );
         }
       }
@@ -425,8 +435,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
               children: [
               Row(
                 children: [
-                  const Icon(Icons.fingerprint_rounded,
-                      color: AppColors.primaryGreen),
+                  Icon(_deviceAuthIcon, color: AppColors.primaryGreen),
                   const SizedBox(width: 8),
                   Text(
                     'Select Account to Unlock',
@@ -1476,8 +1485,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
                 Tooltip(
                   message: _biometricUsername != null &&
                           _biometricUsername!.isNotEmpty
-                      ? 'Sign in with Biometrics ($_biometricUsername)'
-                      : 'Sign in with Biometrics',
+                      ? 'Sign in with ${BiometricAuthService.shortLabelFor(_deviceAuthType)} ($_biometricUsername)'
+                      : 'Sign in with ${BiometricAuthService.shortLabelFor(_deviceAuthType)}',
                   child: SizedBox(
                     width: 48,
                     height: 48,
@@ -1508,9 +1517,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
                                   color: AppColors.primaryGreen,
                                 ),
                               )
-                            : const Icon(
-                                key: ValueKey('bio-icon'),
-                                Icons.fingerprint_rounded,
+                            : Icon(
+                                _deviceAuthIcon,
+                                key: const ValueKey('bio-icon'),
                                 color: AppColors.primaryGreen,
                                 size: 24,
                               ),
@@ -1526,6 +1535,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
             Center(
               child: Builder(builder: (context) {
                 final typed = _usernameController.text.trim();
+                final isBio = _deviceAuthType == DeviceAuthType.biometric;
+                final authShort =
+                    BiometricAuthService.shortLabelFor(_deviceAuthType);
                 final String caption;
                 final bool isWarning;
 
@@ -1533,18 +1545,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
                   final hasCreds = _enrolledBiometricUsers
                       .any((u) => u.toLowerCase() == typed.toLowerCase());
                   if (hasCreds) {
-                    caption = 'Biometric unlock ready for @$typed';
+                    caption = '$authShort unlock ready for @$typed';
                     isWarning = false;
                   } else {
-                    caption = '@$typed has not enabled biometrics';
+                    caption = isBio
+                        ? '@$typed has not enabled biometrics'
+                        : '@$typed has not enabled Device Lock';
                     isWarning = true;
                   }
                 } else if (_enrolledBiometricUsers.length > 1) {
-                  caption = 'Tap fingerprint to select account to unlock';
+                  caption = isBio
+                      ? 'Tap fingerprint to select account to unlock'
+                      : 'Tap Device Lock to select account to unlock';
                   isWarning = false;
                 } else if (_enrolledBiometricUsers.isNotEmpty) {
                   caption =
-                      'Biometric unlock ready for @${_enrolledBiometricUsers.first}';
+                      '$authShort unlock ready for @${_enrolledBiometricUsers.first}';
                   isWarning = false;
                 } else {
                   caption = '';
