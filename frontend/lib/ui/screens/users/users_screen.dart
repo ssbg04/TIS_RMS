@@ -1415,17 +1415,7 @@ class _AddUserModalContentState extends ConsumerState<_AddUserModalContent> {
               Icons.email_outlined,
               _emailCtrl,
               onChanged: (_) => setState(() {}),
-              validator: (v) {
-                final email = _emailCtrl.text.trim();
-                final phone = _phoneCtrl.text.trim();
-                if (email.isEmpty && phone.isEmpty) {
-                  return 'Either email or phone number is required';
-                }
-                if (v != null && v.trim().isNotEmpty) {
-                  return AppValidators.validateEmail(v.trim());
-                }
-                return null;
-              },
+              validator: (v) => AppValidators.validateEmail(v?.trim()),
               keyboardType: TextInputType.emailAddress,
             ),
             _buildEmailDomainSuggestions(
@@ -1434,21 +1424,11 @@ class _AddUserModalContentState extends ConsumerState<_AddUserModalContent> {
             ),
             const SizedBox(height: AppSizes.p12),
             _field(
-              'Phone Number (Starts with 09)',
+              'Phone Number (Optional)',
               Icons.phone_outlined,
               _phoneCtrl,
               onChanged: (_) => setState(() {}),
-              validator: (v) {
-                final email = _emailCtrl.text.trim();
-                final phone = _phoneCtrl.text.trim();
-                if (email.isEmpty && phone.isEmpty) {
-                  return 'Either email or phone number is required';
-                }
-                if (v != null && v.trim().isNotEmpty) {
-                  return AppValidators.validatePhone(v.trim());
-                }
-                return null;
-              },
+              validator: (v) => AppValidators.validatePhone(v?.trim()),
               maxLength: 11,
               keyboardType: TextInputType.phone,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],

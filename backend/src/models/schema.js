@@ -747,14 +747,16 @@ const initSchema = () => {
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 performed_by INTEGER,
                 target_user_id INTEGER,
-                action TEXT NOT NULL,        -- created, updated, deleted
+                action TEXT NOT NULL,        -- created, updated, deleted, deactivated, activated, reset_password_link, avatar_updated, avatar_removed
                 username TEXT NOT NULL,
                 full_name TEXT NOT NULL,
                 role TEXT NOT NULL,
+                details TEXT,
                 created_at DATETIME DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
                 FOREIGN KEY (performed_by) REFERENCES users(id) ON DELETE SET NULL
             )
         `).run();
+        try { db.prepare('ALTER TABLE user_history ADD COLUMN details TEXT').run(); } catch (_) {}
 
         db.prepare(`
             CREATE TABLE IF NOT EXISTS deleted_users_history (

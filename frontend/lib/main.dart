@@ -24,8 +24,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
 import 'core/services/sound_service.dart';
 import 'core/services/haptic_service.dart';
+import 'core/services/windows_desktop_service.dart';
 
-void main() async {
+void main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
 
   // Cap decoded image bitmap cache to keep RAM flat on low/midrange devices
@@ -40,6 +41,7 @@ void main() async {
 
   if (!kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
     await windowManager.ensureInitialized();
+    final startMinimized = args.contains('--minimized');
 
     WindowOptions windowOptions = const WindowOptions(
       size: Size(1280, 720),
@@ -50,9 +52,17 @@ void main() async {
       titleBarStyle: TitleBarStyle.hidden,
     );
     windowManager.waitUntilReadyToShow(windowOptions, () async {
-      await windowManager.show();
-      await windowManager.focus();
+      if (!startMinimized) {
+        await windowManager.show();
+        await windowManager.focus();
+      }
     });
+
+    if (Platform.isWindows) {
+      await WindowsDesktopService.instance.initialize(
+        startMinimized: startMinimized,
+      );
+    }
   }
 
   SystemChrome.setSystemUIOverlayStyle(
