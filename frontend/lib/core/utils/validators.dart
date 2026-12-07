@@ -1,12 +1,12 @@
 class AppValidators {
-  /// Validates a phone number. Must start with 09 and have exactly 11 digits.
+  /// Validates an optional phone number. If provided, must start with 09 and have exactly 11 digits.
   static String? validatePhone(String? value) {
     if (value == null || value.trim().isEmpty) {
-      return 'Phone number is required';
+      return null;
     }
     // Only use 09... format exactly 11 digits
     final regex = RegExp(r'^09\d{9}$');
-    if (!regex.hasMatch(value)) {
+    if (!regex.hasMatch(value.trim())) {
       return 'Must be an 11-digit number starting with 09 (e.g., 09123456789)';
     }
     return null;

@@ -2,6 +2,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter/foundation.dart' show kIsWeb, debugPrint;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:io' show Platform;
+import 'windows_desktop_service.dart';
 
 class NotificationService {
   static final NotificationService _instance = NotificationService._internal();
@@ -135,8 +136,8 @@ class NotificationService {
     required String title,
     required String body,
   }) async {
-    // Skip on Web and Windows
-    if (kIsWeb || Platform.isWindows) return;
+    // Skip on Web
+    if (kIsWeb) return;
 
     if (!_initialized) await initialize();
 
@@ -173,6 +174,15 @@ class NotificationService {
       soundEnabled = prefs.getBool('pref_sound_enabled') ?? false;
       vibrationEnabled = prefs.getBool('pref_vibration_enabled') ?? false;
     } catch (_) {}
+
+    if (Platform.isWindows) {
+      await WindowsDesktopService.instance.showToast(
+        title: title,
+        body: body,
+        sound: soundEnabled,
+      );
+      return;
+    }
 
     String channelId;
     if (soundEnabled && vibrationEnabled) {

@@ -410,6 +410,20 @@ class _AvatarPickerDialogState extends State<AvatarPickerDialog> {
       );
       if (croppedFile == null || !mounted) return;
 
+      final confirmed = await _confirmAvatarChange(
+        title: 'Save Profile Picture?',
+        message: 'Save this photo as the new profile picture?',
+        confirmLabel: 'Save Photo',
+      );
+      if (!confirmed || !mounted) {
+        try {
+          if (await croppedFile.exists()) {
+            await croppedFile.delete();
+          }
+        } catch (_) {}
+        return;
+      }
+
       setState(() => _isSaving = true);
       try {
         final updatedUrl = await widget.onUploadFile(croppedFile);
@@ -438,8 +452,48 @@ class _AvatarPickerDialogState extends State<AvatarPickerDialog> {
     }
   }
 
+  Future<bool> _confirmAvatarChange({
+    required String title,
+    required String message,
+    required String confirmLabel,
+    bool isDanger = false,
+  }) async {
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor:
+                  isDanger ? Colors.red.shade700 : AppColors.primaryGreen,
+              foregroundColor: Colors.white,
+            ),
+            child: Text(confirmLabel),
+          ),
+        ],
+      ),
+    );
+    return result == true;
+  }
+
   Future<void> _handleSelectPreset(AvatarPreset preset) async {
     if (_isSaving) return;
+    if (_previewAvatarUrl == preset.id) return;
+
+    final confirmed = await _confirmAvatarChange(
+      title: 'Change Profile Avatar?',
+      message: 'Set profile picture to the "${preset.label}" preset avatar?',
+      confirmLabel: 'Save Avatar',
+    );
+    if (!confirmed || !mounted) return;
+
     setState(() {
       _errorMessage = null;
       _isSaving = true;
@@ -469,6 +523,15 @@ class _AvatarPickerDialogState extends State<AvatarPickerDialog> {
 
   Future<void> _handleRemoveAvatar() async {
     if (_isSaving) return;
+
+    final confirmed = await _confirmAvatarChange(
+      title: 'Remove Profile Picture?',
+      message: 'Remove the current profile picture and revert to default initials?',
+      confirmLabel: 'Remove',
+      isDanger: true,
+    );
+    if (!confirmed || !mounted) return;
+
     setState(() {
       _errorMessage = null;
       _isSaving = true;

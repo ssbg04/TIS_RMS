@@ -17,6 +17,8 @@ final notificationsProvider =
 
 class NotificationNotifier extends AsyncNotifier<List<NotificationModel>> {
   Timer? _pollingTimer;
+  Set<int>? _knownIds;
+  bool _isRefreshing = false;
 
   @override
   FutureOr<List<NotificationModel>> build() async {
@@ -34,35 +36,39 @@ class NotificationNotifier extends AsyncNotifier<List<NotificationModel>> {
     final repo = ref.read(notificationRepositoryProvider);
     final list = await repo.getNotifications();
 
-    // On initial app load, sync last_seen_notification_id to latest without re-popping banners for past items
+    // Seed known IDs on initial load without re-popping banners for past items
+    _knownIds = list.map((e) => e.id).toSet();
+
+    // Keep SharedPreferences last_seen_notification_id in sync for mobile background sync
     if (list.isNotEmpty) {
       final prefs = await SharedPreferences.getInstance();
-      final highestOldId = prefs.getInt('last_seen_notification_id') ?? 0;
       final highestId = list.map((e) => e.id).reduce(math.max);
-      await prefs.setInt('last_seen_notification_id', math.max(highestOldId, highestId));
+      await prefs.setInt('last_seen_notification_id', highestId);
     }
 
     return list;
   }
 
   Future<void> refreshNotifications() async {
+    if (_isRefreshing) return;
+    _isRefreshing = true;
     try {
       final repo = ref.read(notificationRepositoryProvider);
       final list = await repo.getNotifications();
 
-      final prefs = await SharedPreferences.getInstance();
-      final highestOldId = prefs.getInt('last_seen_notification_id') ?? 0;
+      if (_knownIds == null) {
+        // First fetch arrived before build() finished seeding
+        _knownIds = list.map((e) => e.id).toSet();
+      } else if (list.isNotEmpty) {
+        final newNotes = list
+            .where((e) => !e.isRead && !_knownIds!.contains(e.id))
+            .toList();
 
-      if (list.isNotEmpty) {
-        final newNotes = list.where((e) {
-          if (!e.isRead && highestOldId > 0) {
-            return e.id > highestOldId;
-          }
-          return false;
-        }).toList();
+        // Mark all fetched IDs as known immediately so overlapping polls never duplicate
+        _knownIds!.addAll(list.map((e) => e.id));
 
         if (newNotes.isNotEmpty) {
-          for (var note in newNotes) {
+          for (final note in newNotes) {
             await NotificationService().showNotification(
               id: note.id,
               title: note.title,
@@ -70,14 +76,19 @@ class NotificationNotifier extends AsyncNotifier<List<NotificationModel>> {
             );
           }
         }
+      }
 
+      if (list.isNotEmpty) {
+        final prefs = await SharedPreferences.getInstance();
         final highestId = list.map((e) => e.id).reduce(math.max);
-        await prefs.setInt('last_seen_notification_id', math.max(highestOldId, highestId));
+        await prefs.setInt('last_seen_notification_id', highestId);
       }
 
       state = AsyncData(list);
     } catch (e, st) {
       state = AsyncError(e, st);
+    } finally {
+      _isRefreshing = false;
     }
   }
 

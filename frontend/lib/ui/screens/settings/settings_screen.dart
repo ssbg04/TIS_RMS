@@ -27,6 +27,7 @@ import 'security_screen.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/services/app_update_service.dart';
+import '../../../core/services/windows_desktop_service.dart';
 import '../capstone_members/capstone_members_screen.dart';
 import '../documentation/documentation_screen.dart';
 import '../setup/setup_wizard_screen.dart';
@@ -1905,7 +1906,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               ),
                               const SizedBox(height: AppSizes.p16),
                               AppTextField(
-                                hintText: 'Phone Number (Starts with 09)',
+                                hintText: 'Phone Number (Optional, starts with 09)',
                                 prefixIcon: Icons.phone_outlined,
                                 controller: _phoneCtrl,
                                 inputFormatters: [
@@ -2847,6 +2848,151 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 );
                               },
                             ),
+                            if (!kIsWeb && Platform.isWindows) ...[
+                              const SizedBox(height: AppSizes.p16),
+                              // Minimize to System Tray Toggle
+                              Consumer(
+                                builder: (context, ref, _) {
+                                  final minimizeToTray =
+                                      ref.watch(windowsMinimizeToTrayProvider);
+                                  final isDark =
+                                      Theme.of(context).brightness ==
+                                      Brightness.dark;
+                                  return Row(
+                                    children: [
+                                      const Icon(
+                                        Icons.notifications_active_outlined,
+                                        color: AppColors.primaryGreen,
+                                        size: 22,
+                                      ),
+                                      const SizedBox(width: AppSizes.p12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            const Text(
+                                              'Minimize to System Tray',
+                                              style: TextStyle(
+                                                fontSize: 15,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              'Keep running in the tray on close to receive Windows alerts',
+                                              style: TextStyle(
+                                                fontSize: 13,
+                                                color: isDark
+                                                    ? AppColors.darkTextSecondary
+                                                    : Colors.grey.shade600,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      Switch(
+                                        value: minimizeToTray,
+                                        activeThumbColor: AppColors.primaryGreen,
+                                        onChanged: (val) {
+                                          ref
+                                              .read(
+                                                windowsMinimizeToTrayProvider
+                                                    .notifier,
+                                              )
+                                              .setEnabled(val);
+                                        },
+                                      ),
+                                    ],
+                                  );
+                                },
+                              ),
+                              const SizedBox(height: AppSizes.p16),
+                              // Launch on Windows Startup Toggle
+                              Consumer(
+                                builder: (context, ref, _) {
+                                  final autoStartup =
+                                      ref.watch(windowsAutoStartupProvider);
+                                  final isDark =
+                                      Theme.of(context).brightness ==
+                                      Brightness.dark;
+                                  return Row(
+                                    children: [
+                                      const Icon(
+                                        Icons.power_settings_new_rounded,
+                                        color: AppColors.primaryGreen,
+                                        size: 22,
+                                      ),
+                                      const SizedBox(width: AppSizes.p12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            const Text(
+                                              'Launch on Windows Startup',
+                                              style: TextStyle(
+                                                fontSize: 15,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              'Start minimized in the system tray when signing in to Windows',
+                                              style: TextStyle(
+                                                fontSize: 13,
+                                                color: isDark
+                                                    ? AppColors.darkTextSecondary
+                                                    : Colors.grey.shade600,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      Switch(
+                                        value: autoStartup,
+                                        activeThumbColor: AppColors.primaryGreen,
+                                        onChanged: (val) {
+                                          ref
+                                              .read(
+                                                windowsAutoStartupProvider
+                                                    .notifier,
+                                              )
+                                              .setEnabled(val);
+                                        },
+                                      ),
+                                    ],
+                                  );
+                                },
+                              ),
+                              const SizedBox(height: AppSizes.p12),
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: OutlinedButton.icon(
+                                  onPressed: () async {
+                                    final sound = ref.read(soundEnabledProvider);
+                                    await WindowsDesktopService.instance
+                                        .showToast(
+                                      title: 'TIS RMS Notification Test',
+                                      body:
+                                          'Windows desktop alerts are working!',
+                                      sound: sound,
+                                    );
+                                  },
+                                  icon: const Icon(
+                                    Icons.notifications_outlined,
+                                    size: 16,
+                                  ),
+                                  label: const Text('Test Windows Alert'),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: AppColors.primaryGreen,
+                                    side: const BorderSide(
+                                      color: AppColors.primaryGreen,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
                             if (kIsWeb || !Platform.isWindows) ...[
                               const SizedBox(height: AppSizes.p16),
                               // Vibration & Haptics Toggle
