@@ -517,3 +517,58 @@ jobs:
           make_latest: ${{ needs.prepare.outputs.is_prerelease != 'true' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Cleanup Old GitHub Releases (Keep 5 Stable & 5 Prereleases)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          $repo = "${{ github.repository }}"
+          $currentTag = "${{ needs.prepare.outputs.tag }}"
+          $keepCount = 5
+
+          $rawLines = @(gh api --paginate --jq '.[]' "repos/$repo/releases?per_page=100")
+          $releases = @(
+            $rawLines |
+              Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
+              ForEach-Object { $_ | ConvertFrom-Json }
+          )
+
+          $published = @($releases | Where-Object { -not $_.draft })
+          $stable = @(
+            $published |
+              Where-Object { -not $_.prerelease } |
+              Sort-Object -Property {
+                if ($_.published_at) { [datetimeoffset]$_.published_at } else { [datetimeoffset]$_.created_at }
+              } -Descending
+          )
+          $prereleases = @(
+            $published |
+              Where-Object { $_.prerelease } |
+              Sort-Object -Property {
+                if ($_.published_at) { [datetimeoffset]$_.published_at } else { [datetimeoffset]$_.created_at }
+              } -Descending
+          )
+
+          Write-Host "Found $($stable.Count) stable release(s) and $($prereleases.Count) prerelease(s)."
+
+          $toDelete = @(
+            @($stable | Select-Object -Skip $keepCount) +
+            @($prereleases | Select-Object -Skip $keepCount)
+          ) | Where-Object { $_.tag_name -and $_.tag_name -ne $currentTag }
+
+          if ($toDelete.Count -eq 0) {
+            Write-Host "No old releases to delete (policy: keep $keepCount stable, $keepCount prereleases)."
+            exit 0
+          }
+
+          foreach ($rel in $toDelete) {
+            $kind = if ($rel.prerelease) { 'prerelease' } else { 'stable' }
+            Write-Host "Deleting old $kind release: $($rel.tag_name) (published: $($rel.published_at))"
+            gh release delete $rel.tag_name --repo $repo --yes --cleanup-tag
+            if ($LASTEXITCODE -ne 0) {
+              Write-Warning "Failed to delete release $($rel.tag_name) (exit code $LASTEXITCODE)."
+            }
+          }
