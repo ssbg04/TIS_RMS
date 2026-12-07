@@ -6,6 +6,7 @@ on:
       - 'v*'
     branches:
       - dev
+      - main
     paths-ignore:
       - '**.md'
       - 'docs/**'
@@ -62,10 +63,6 @@ jobs:
           $verParts = $rawVer.Split('+')
           $semVer = $verParts[0]
 
-          $semParts = $semVer.Split('.')
-          $major = if ($semParts.Length -ge 1) { $semParts[0] } else { "1" }
-          $minor = if ($semParts.Length -ge 2) { $semParts[1] } else { "0" }
-
           $isTagPush = '${{ github.event_name }}' -eq 'push' -and '${{ github.ref }}'.StartsWith('refs/tags/')
           $branch = '${{ github.ref_name }}'
           $isDevBranch = $branch -eq 'dev' -or '${{ github.ref }}' -eq 'refs/heads/dev'
@@ -84,13 +81,13 @@ jobs:
             $releaseTitle = if ($isPrerelease) { "Dev Build $tag" } else { "Release $tag" }
           }
           elseif ($isDevBranch) {
-            $verName = "$major.$minor.$runNumber-dev"
+            $verName = "$semVer-dev.$runNumber"
             $tag = "v$verName"
             $isPrerelease = $true
             $releaseTitle = "Dev Build $tag"
           }
           else {
-            $verName = "$major.$minor.$runNumber"
+            $verName = "$semVer"
             $tag = "v$verName"
             $isPrerelease = $false
             $releaseTitle = "Release $tag"
