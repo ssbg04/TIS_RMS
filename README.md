@@ -2,7 +2,7 @@
 
 # TIS RMS
 
-**Records Management System**
+**Records Management System** 
 
 A multi-platform records management system for managing student records, documents, academic structures, and DepEd school forms.
 
