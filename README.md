@@ -7,7 +7,7 @@
 A multi-platform records management system for managing student records, documents, academic structures, and DepEd school forms.
 
 [![Stable Release](https://img.shields.io/github/v/release/ssbg04/tis-rms?label=Release&color=1D7D38)](https://github.com/ssbg04/tis-rms/releases/latest)
-[![Pre-release (Dev)](https://img.shields.io/github/v/release/ssbg04/tis-rms?include_prereleases&label=Pre-release%20(Dev)&color=D97706)](https://github.com/ssbg04/tis-rms/releases)
+[![Pre-release (Dev)](https://img.shields.io/github/v/tag/ssbg04/tis-rms?filter=*-dev&sort=date&label=Pre-release%20(Dev)&color=D97706)](https://github.com/ssbg04/tis-rms/releases)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](LICENSE)
 
 [Stable Release](https://github.com/ssbg04/tis-rms/releases/latest) · [Pre-releases (Dev)](https://github.com/ssbg04/tis-rms/releases) · [Landing Page](https://tisrms.de5.net) · [Documentation](https://docs.tisrms.de5.net)
