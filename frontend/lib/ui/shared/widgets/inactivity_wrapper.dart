@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../providers/auth_provider.dart';
 import '../../screens/login/login_screen.dart';
+import '../../../core/services/windows_desktop_service.dart';
 
 /// Wraps the root MaterialApp and logs the user out after [inactivityTimeout]
 /// of no pointer or keyboard activity (including backgrounded time).
@@ -34,14 +35,33 @@ class _InactivityWrapperState extends ConsumerState<InactivityWrapper>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     HardwareKeyboard.instance.addHandler(_handleKeyEvent);
+    WindowsDesktopService.instance.isHiddenInTray.addListener(
+      _onTrayVisibilityChanged,
+    );
   }
 
   @override
   void dispose() {
     _inactivityTimer?.cancel();
+    WindowsDesktopService.instance.isHiddenInTray.removeListener(
+      _onTrayVisibilityChanged,
+    );
     HardwareKeyboard.instance.removeHandler(_handleKeyEvent);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  void _onTrayVisibilityChanged() {
+    if (WindowsDesktopService.instance.isHiddenInTray.value) {
+      _stopTimer();
+    } else if (_isLoggedIn && !_isLoggingOut) {
+      final elapsed = DateTime.now().difference(_lastActivityAt);
+      if (elapsed >= widget.inactivityTimeout) {
+        _onInactivityTimeout();
+      } else {
+        _scheduleTimer(widget.inactivityTimeout - elapsed);
+      }
+    }
   }
 
   bool _handleKeyEvent(KeyEvent event) {
@@ -67,6 +87,7 @@ class _InactivityWrapperState extends ConsumerState<InactivityWrapper>
 
   void _scheduleTimer(Duration delay) {
     _inactivityTimer?.cancel();
+    if (WindowsDesktopService.instance.isHiddenInTray.value) return;
     _inactivityTimer = Timer(delay, _onInactivityTimeout);
   }
 
@@ -88,7 +109,12 @@ class _InactivityWrapperState extends ConsumerState<InactivityWrapper>
   }
 
   Future<void> _onInactivityTimeout() async {
-    if (_isLoggingOut || !_isLoggedIn || !mounted) return;
+    if (_isLoggingOut ||
+        !_isLoggedIn ||
+        !mounted ||
+        WindowsDesktopService.instance.isHiddenInTray.value) {
+      return;
+    }
     _isLoggingOut = true;
     _stopTimer();
 

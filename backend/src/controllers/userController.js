@@ -95,10 +95,10 @@ const logActivity = (userId, action, entityType, entityId, description) => {
     } catch (err) { console.error('logActivity error:', err.message); }
 };
 
-const logUserHistory = (performedBy, targetUserId, action, username, fullName, role) => {
+const logUserHistory = (performedBy, targetUserId, action, username, fullName, role, details = null) => {
     try {
-        db.prepare('INSERT INTO user_history (performed_by,target_user_id,action,username,full_name,role) VALUES (?,?,?,?,?,?)')
-            .run(performedBy ?? null, targetUserId ?? null, action, username, fullName, role);
+        db.prepare('INSERT INTO user_history (performed_by,target_user_id,action,username,full_name,role,details) VALUES (?,?,?,?,?,?,?)')
+            .run(performedBy ?? null, targetUserId ?? null, action, username, fullName, role, details ?? null);
     } catch (err) { console.error('logUserHistory error:', err.message); }
 };
 
@@ -296,10 +296,11 @@ exports.updateUser = async (req, res) => {
         if (phone !== undefined && phone !== (user.phone || '')) changes.push(`Phone: "${user.phone || ''}" → "${phone || ''}"`);
 
         const changesText = changes.length ? `\n• ${changes.join('\n• ')}` : '';
+        const historyDetails = changes.length ? changes.join('\n') : 'Updated profile details';
         logActivity(req.user?.id, 'UPDATE', 'user', id, `Updated user: ${updatedUsername}${changesText}`);
         logUserHistory(req.user?.id, id, 'updated',
             updatedUsername,
-            fullName, effectiveRole);
+            fullName, effectiveRole, historyDetails);
 
         res.json({ message: 'User updated successfully' });
     } catch (error) {
@@ -379,8 +380,9 @@ exports.resetPassword = async (req, res) => {
             });
 
             // Log activity and history
+            const resetDetails = `Password reset link sent to ${user.email.trim()} (expires in ${expMinutes}m)`;
             logActivity(adminId, 'UPDATE', 'user', id, `Sent password reset email link to @${user.username} (${user.email}) - expires in ${expMinutes}m`);
-            logUserHistory(adminId, id, 'reset_password_link', user.username, fullName, user.role);
+            logUserHistory(adminId, id, 'reset_password_link', user.username, fullName, user.role, resetDetails);
 
             // Push notification to the initiating Admin
             createNotification(
@@ -506,8 +508,11 @@ exports.toggleUserStatus = (req, res) => {
 
         const statusLabel = newStatus === 1 ? 'Activated' : 'Deactivated';
         const fullName = [user.first_name, user.last_name].filter(Boolean).join(' ');
+        const statusDetails = newStatus === 1
+            ? 'Account reactivated'
+            : 'Account deactivated and active sessions revoked';
         logActivity(adminId, 'UPDATE', 'user', id, `${statusLabel} user: ${user.username}`);
-        logUserHistory(adminId, id, statusLabel.toLowerCase(), user.username, fullName, user.role);
+        logUserHistory(adminId, id, statusLabel.toLowerCase(), user.username, fullName, user.role, statusDetails);
 
         // Asynchronously send status change email if user has a registered email
         if (user.email && user.email.trim()) {
@@ -627,8 +632,8 @@ exports.getUserHistory = (req, res) => {
         }
 
         if (search) {
-            conditions.push("(h.username LIKE ? OR h.full_name LIKE ? OR COALESCE(u.username, dh.username, 'System') LIKE ? OR COALESCE(u.first_name || ' ' || u.last_name, dh.full_name, 'System') LIKE ?)");
-            params.push(`%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`);
+            conditions.push("(h.username LIKE ? OR h.full_name LIKE ? OR COALESCE(h.details, '') LIKE ? OR COALESCE(u.username, dh.username, 'System') LIKE ? OR COALESCE(u.first_name || ' ' || u.last_name, dh.full_name, 'System') LIKE ?)");
+            params.push(`%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`);
         }
 
         const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
@@ -643,7 +648,7 @@ exports.getUserHistory = (req, res) => {
 
         const rows = db.prepare(`
             SELECT
-                h.id, h.action, h.username, h.full_name, h.role, h.created_at,
+                h.id, h.action, h.username, h.full_name, h.role, h.details, h.created_at,
                 COALESCE(u.username, dh.username, 'System') AS performed_by_username,
                 COALESCE(u.first_name || ' ' || u.last_name, dh.full_name, 'System') AS performed_by_name
             FROM user_history h
