@@ -18,22 +18,23 @@ A multi-platform records management system for managing student records, documen
 
 ## Downloads & Releases
 
-Pre-built client installers and packages for **Windows**, **Android**, **macOS**, and **iOS** are published on GitHub Releases in two separate tracks:
+Pre-built client installers and packages for **Windows** and **Android** (official supported platforms) — plus **experimental** builds for **macOS**, **iOS**, and **Web** — are published on GitHub Releases in two separate tracks:
 
 ### Stable Release
 
 - **Download:** [github.com/ssbg04/tis-rms/releases/latest](https://github.com/ssbg04/tis-rms/releases/latest)
-- Recommended for production school deployments (`vX.Y.Z`).
+- Recommended for production school deployments (`vX.Y.Z`, Windows & Android).
 
 ### Pre-release (Dev Builds)
 
 - **Download:** [github.com/ssbg04/tis-rms/releases](https://github.com/ssbg04/tis-rms/releases) (look for the **Pre-release** label)
-- Automated builds from the `dev` branch (`v*-dev`) and Apple track (`v*-apple`) with the newest features, for testing only.
+- Automated builds from the `dev` branch (`v*-dev.*`) with the newest features, for testing only.
 
-### Release Artifacts
-- **Windows:** Installer (`.exe`) and portable package
-- **Android:** Universal and per-ABI `.apk` builds
-- **macOS / iOS:** Apple release builds on the `apple-ios-macos` track
+### Release Artifacts & Platform Status
+- **Windows (Official):** Installer (`.exe`) and portable package
+- **Android (Official):** Universal and per-ABI `.apk` builds
+- **macOS / iOS (Experimental Only):** Builds on the `apple-ios-macos` branch, provided for testing/experimentation only
+- **Web (Experimental Only):** Browser client experiments on a separate branch, not part of the core production scope
 
 ---
 
