@@ -5,6 +5,34 @@ import 'package:google_fonts/google_fonts.dart';
 import '../constants/app_colors.dart';
 import '../constants/app_sizes.dart';
 
+class AppScrollBehavior extends MaterialScrollBehavior {
+  const AppScrollBehavior();
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) {
+    final platform = getPlatform(context);
+    if (platform == TargetPlatform.android || platform == TargetPlatform.iOS) {
+      return const BouncingScrollPhysics(
+        parent: AlwaysScrollableScrollPhysics(),
+      );
+    }
+    return const ClampingScrollPhysics();
+  }
+
+  @override
+  Widget buildOverscrollIndicator(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) {
+    final platform = getPlatform(context);
+    if (platform == TargetPlatform.android || platform == TargetPlatform.iOS) {
+      return child;
+    }
+    return super.buildOverscrollIndicator(context, child, details);
+  }
+}
+
 class AppTheme {
   // Prevent instantiation
   AppTheme._();
@@ -151,12 +179,26 @@ class AppTheme {
         ? BorderSide(color: inputBorderColor, width: 1.5)
         : BorderSide.none;
 
+    final defaultHairline = isDark
+        ? Colors.white.withValues(alpha: 0.10)
+        : Colors.black.withValues(alpha: 0.07);
+    final effectiveBorderColor = cardBorderColor ?? defaultHairline;
+    final effectiveBorderWidth = cardBorderColor != null ? 1.5 : 0.5;
+
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
       scaffoldBackgroundColor: scaffoldBackground,
       primaryColor: filledButtonBg,
-      dividerColor: dividerColor,
+      dividerColor: dividerColor ?? defaultHairline,
+      splashFactory: NoSplash.splashFactory,
+      splashColor: Colors.transparent,
+      highlightColor: (isDark ? Colors.white : Colors.black)
+          .withValues(alpha: isDark ? 0.08 : 0.05),
+      cupertinoOverrideTheme: CupertinoThemeData(
+        brightness: brightness,
+        primaryColor: primary,
+      ),
 
       // Color Scheme
       colorScheme: ColorScheme.fromSeed(
@@ -168,19 +210,22 @@ class AppTheme {
         surface: surface,
         onSurface: onSurface,
         onSurfaceVariant: onSurfaceVariant,
-        outline: outlineColor,
+        outline: outlineColor ?? defaultHairline,
         error: errorColor,
       ),
 
-      // AppBar Theme
+      // AppBar Theme — crisp 0.5px hairline divider, zero elevation shadow
       appBarTheme: AppBarTheme(
         backgroundColor: appBarSurface,
-        elevation: cardBorderColor != null ? 0 : 1,
-        shadowColor: appBarShadowColor,
+        elevation: 0,
+        shadowColor: Colors.transparent,
         scrolledUnderElevation: 0,
-        shape: cardBorderColor != null
-            ? Border(bottom: BorderSide(color: cardBorderColor, width: 1.5))
-            : null,
+        shape: Border(
+          bottom: BorderSide(
+            color: effectiveBorderColor,
+            width: effectiveBorderWidth,
+          ),
+        ),
         iconTheme: IconThemeData(color: onSurface),
         systemOverlayStyle: SystemUiOverlayStyle(
           statusBarColor: Colors.transparent,
@@ -191,32 +236,71 @@ class AppTheme {
         ),
         titleTextStyle: GoogleFonts.inter(
           color: onSurface,
-          fontSize: 20,
+          fontSize: 19,
           fontWeight: FontWeight.w600,
+          letterSpacing: -0.2,
         ),
       ),
 
-      // Card Theme
+      // Card Theme — iOS-style flat 14px rounded card with 0.5px hairline border (zero shadow GPU cost)
       cardTheme: CardThemeData(
         color: cardSurface,
-        elevation: cardBorderColor != null ? 0 : 2,
-        shadowColor: cardShadowColor,
+        elevation: 0,
+        shadowColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppSizes.radiusMedium),
-          side: cardBorderColor != null
-              ? BorderSide(color: cardBorderColor, width: 1.5)
-              : BorderSide.none,
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(
+            color: effectiveBorderColor,
+            width: effectiveBorderWidth,
+          ),
         ),
         margin: EdgeInsets.zero,
       ),
 
-      // Elevated Button Theme — always dark green bg + white text for >= 4.5:1 contrast
+      // Dialog Theme — crisp iOS rounded dialog with hairline border
+      dialogTheme: DialogThemeData(
+        backgroundColor: cardSurface,
+        elevation: 0,
+        shadowColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(
+            color: effectiveBorderColor,
+            width: effectiveBorderWidth,
+          ),
+        ),
+      ),
+
+      // Bottom Sheet Theme — clean iOS sheet corners
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: cardSurface,
+        elevation: 0,
+        shadowColor: Colors.transparent,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+      ),
+
+      // Switch Theme — iOS-style pill switch
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.all(Colors.white),
+        trackColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return filledButtonBg;
+          }
+          return (isDark ? Colors.white : Colors.black)
+              .withValues(alpha: isDark ? 0.22 : 0.16);
+        }),
+        trackOutlineColor: WidgetStateProperty.all(Colors.transparent),
+      ),
+
+      // Elevated Button Theme — flat iOS-style filled button, zero elevation shadow
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: filledButtonBg,
           foregroundColor: Colors.white,
-          elevation: 2,
-          shadowColor: filledButtonBg.withValues(alpha: 0.4),
+          elevation: 0,
+          shadowColor: Colors.transparent,
           padding: const EdgeInsets.symmetric(
             horizontal: AppSizes.p24,
             vertical: AppSizes.p16,
@@ -227,7 +311,7 @@ class AppTheme {
           textStyle: GoogleFonts.inter(
             fontSize: 14,
             fontWeight: FontWeight.w600,
-            letterSpacing: 0.5,
+            letterSpacing: 0.2,
           ),
         ),
       ),

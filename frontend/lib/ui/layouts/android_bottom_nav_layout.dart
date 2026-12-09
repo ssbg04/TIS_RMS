@@ -501,18 +501,24 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
   void _openDrawer() {
     FocusManager.instance.primaryFocus?.unfocus();
     HapticFeedback.lightImpact();
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     _drawerController.animateTo(
       1.0,
-      duration: const Duration(milliseconds: 220),
-      curve: Curves.easeOutCubic,
+      duration: reduceMotion
+          ? Duration.zero
+          : const Duration(milliseconds: 240),
+      curve: Curves.easeOutQuart,
     );
   }
 
   void _closeDrawer() {
     _drawerCloseTimer?.cancel();
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     _drawerController.animateTo(
       0.0,
-      duration: const Duration(milliseconds: 190),
+      duration: reduceMotion
+          ? Duration.zero
+          : const Duration(milliseconds: 200),
       curve: Curves.easeInOutCubic,
     );
   }
@@ -881,9 +887,7 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
           );
           final isDark = Theme.of(context).brightness == Brightness.dark;
           final double screenWidth = mediaQuery.size.width;
-          final double drawerWidth = (screenWidth * 0.68).clamp(220.0, 260.0);
-          final Color drawerBackdropColor =
-              isDark ? const Color(0xFF101613) : const Color(0xFFF0F4F1);
+          final double drawerWidth = (screenWidth * 0.78).clamp(264.0, 304.0);
 
           final overlayStyle = SystemUiOverlayStyle(
             statusBarColor: Colors.transparent,
@@ -1313,161 +1317,96 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
             ),
           );
 
+          final Widget cachedDrawer = RepaintBoundary(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onHorizontalDragStart: _onHorizontalDragStart,
+              onHorizontalDragUpdate: (d) {
+                if ((d.primaryDelta ?? 0) < 0) {
+                  _onHorizontalDragUpdate(d, drawerWidth);
+                }
+              },
+              onHorizontalDragEnd: _onHorizontalDragEnd,
+              onHorizontalDragCancel: _onHorizontalDragCancel,
+              child: _buildMinimalistDrawer(
+                context,
+                activeTab,
+                navPrimary,
+                navSecondary,
+              ),
+            ),
+          );
+
           return AnnotatedRegion<SystemUiOverlayStyle>(
             value:
                 isStudentMultiSelect ? SystemUiOverlayStyle.light : overlayStyle,
             child: MediaQuery(
               data: lockedMediaQuery,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: isDark
-                        ? [
-                            Color.lerp(
-                              const Color(0xFF0E1411),
-                              AppColors.primaryGreen,
-                              0.12,
-                            )!,
-                            const Color(0xFF0E1411),
-                          ]
-                        : [
-                            Color.lerp(
-                              const Color(0xFFF3F6F4),
-                              AppColors.primaryGreen,
-                              0.07,
-                            )!,
-                            drawerBackdropColor,
-                          ],
-                  ),
+              child: AnimatedBuilder(
+                animation: _drawerController,
+                child: RepaintBoundary(
+                  child: AbstractBackground(child: mainScaffold),
                 ),
-                child: AnimatedBuilder(
-                  animation: _drawerController,
-                  child: RepaintBoundary(
-                    child: AbstractBackground(child: mainScaffold),
-                  ),
-                  builder: (context, child) {
-                    final double t = _drawerController.value;
-                    final bool drawerVisible = t > 0.001;
-                    final double cardScale = 1.0 - 0.10 * t;
-                    final Matrix4 pushTransform = Matrix4.identity()
-                      ..translateByDouble(drawerWidth * t, 0.0, 0.0, 1.0)
-                      ..scaleByDouble(cardScale, cardScale, 1.0, 1.0);
+                builder: (context, child) {
+                  final double t = _drawerController.value;
+                  final bool drawerVisible = t > 0.001;
 
-                    return Stack(
-                      children: [
-                        // Keep drawer mounted via Offstage so frame 1 never stutters inflating widgets
+                  return Stack(
+                    children: [
+                      // Main screen stays 100% stationary — zero Transform/ClipRRect GPU overhead
+                      child!,
+                      // Flat dimmed scrim
+                      if (drawerVisible)
+                        Positioned.fill(
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: _closeDrawer,
+                            onHorizontalDragStart: _onHorizontalDragStart,
+                            onHorizontalDragUpdate: (d) =>
+                                _onHorizontalDragUpdate(d, drawerWidth),
+                            onHorizontalDragEnd: _onHorizontalDragEnd,
+                            onHorizontalDragCancel: _onHorizontalDragCancel,
+                            child: ColoredBox(
+                              color: Colors.black.withValues(
+                                alpha: (isDark ? 0.48 : 0.30) * t,
+                              ),
+                            ),
+                          ),
+                        ),
+                      // Pre-cached RepaintBoundary drawer slides in via pure compositor translation
+                      Positioned(
+                        left: 0,
+                        top: 0,
+                        bottom: 0,
+                        width: drawerWidth,
+                        child: Offstage(
+                          offstage: !drawerVisible,
+                          child: Transform.translate(
+                            offset: Offset(-drawerWidth * (1.0 - t), 0),
+                            child: cachedDrawer,
+                          ),
+                        ),
+                      ),
+                      // Left-edge swipe gesture target when closed
+                      if ((t <= 0.05 || _isDragging) && !isStudentMultiSelect)
                         Positioned(
                           left: 0,
                           top: 0,
                           bottom: 0,
-                          width: drawerWidth,
-                          child: Offstage(
-                            offstage: !drawerVisible,
-                            child: Transform.translate(
-                              offset: Offset(-18.0 * (1.0 - t), 0),
-                              child: RepaintBoundary(
-                                child: GestureDetector(
-                                  behavior: HitTestBehavior.translucent,
-                                  onHorizontalDragStart:
-                                      _onHorizontalDragStart,
-                                  onHorizontalDragUpdate: (d) {
-                                    if ((d.primaryDelta ?? 0) < 0) {
-                                      _onHorizontalDragUpdate(
-                                        d,
-                                        drawerWidth,
-                                      );
-                                    }
-                                  },
-                                  onHorizontalDragEnd: _onHorizontalDragEnd,
-                                  onHorizontalDragCancel:
-                                      _onHorizontalDragCancel,
-                                  child: _buildMinimalistDrawer(
-                                    context,
-                                    activeTab,
-                                    navPrimary,
-                                    navSecondary,
-                                  ),
-                                ),
-                              ),
-                            ),
+                          width: 32.0,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.translucent,
+                            onHorizontalDragStart: _onHorizontalDragStart,
+                            onHorizontalDragUpdate: (d) =>
+                                _onHorizontalDragUpdate(d, drawerWidth),
+                            onHorizontalDragEnd: _onHorizontalDragEnd,
+                            onHorizontalDragCancel: _onHorizontalDragCancel,
+                            child: const SizedBox.expand(),
                           ),
                         ),
-                        Transform(
-                          transform: pushTransform,
-                          alignment: Alignment.centerLeft,
-                          child: DecoratedBox(
-                            decoration: drawerVisible
-                                ? BoxDecoration(
-                                    borderRadius: BorderRadius.circular(20),
-                                    border: Border.all(
-                                      color: (isDark
-                                              ? AppColors.darkBorder
-                                              : AppColors.borderLight)
-                                          .withValues(alpha: t),
-                                      width: 1,
-                                    ),
-                                  )
-                                : const BoxDecoration(),
-                            child: ClipRRect(
-                              borderRadius: drawerVisible
-                                  ? BorderRadius.circular(20)
-                                  : BorderRadius.zero,
-                              clipBehavior: drawerVisible
-                                  ? Clip.hardEdge
-                                  : Clip.none,
-                              child: Stack(
-                                children: [
-                                  child!,
-                                  if (t > 0.01)
-                                    Positioned.fill(
-                                      child: GestureDetector(
-                                        behavior: HitTestBehavior.opaque,
-                                        onTap: _closeDrawer,
-                                        onHorizontalDragStart:
-                                            _onHorizontalDragStart,
-                                        onHorizontalDragUpdate: (d) =>
-                                            _onHorizontalDragUpdate(
-                                              d,
-                                              drawerWidth,
-                                            ),
-                                        onHorizontalDragEnd:
-                                            _onHorizontalDragEnd,
-                                        onHorizontalDragCancel:
-                                            _onHorizontalDragCancel,
-                                        child: ColoredBox(
-                                          color: Colors.black.withValues(
-                                            alpha: (isDark ? 0.24 : 0.08) * t,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                        if ((t <= 0.05 || _isDragging) && !isStudentMultiSelect)
-                          Positioned(
-                            left: 0,
-                            top: 0,
-                            bottom: 0,
-                            width: 56.0,
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.translucent,
-                              onHorizontalDragStart: _onHorizontalDragStart,
-                              onHorizontalDragUpdate: (d) =>
-                                  _onHorizontalDragUpdate(d, drawerWidth),
-                              onHorizontalDragEnd: _onHorizontalDragEnd,
-                              onHorizontalDragCancel: _onHorizontalDragCancel,
-                              child: const SizedBox.expand(),
-                            ),
-                          ),
-                      ],
-                    );
-                  },
-                ),
+                    ],
+                  );
+                },
               ),
             ),
           );
@@ -1558,222 +1497,307 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
     final primaryColor = theme.colorScheme.primary;
     final isSettingsActive = activeTab == 'Settings';
 
-    return Material(
-      type: MaterialType.transparency,
-      child: SafeArea(
-        right: false,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 18, 14, 14),
-              child: Row(
-                children: [
-                  GestureDetector(
-                    onLongPressStart: (_) {
-                      _holdTimer = Timer(const Duration(seconds: 2), () {
-                        _showCapstoneMembers(context);
-                      });
-                    },
-                    onLongPressEnd: (_) => _holdTimer?.cancel(),
-                    onLongPressCancel: () => _holdTimer?.cancel(),
-                    child: const AppLogo(
-                      width: 32,
-                      height: 32,
-                      fit: BoxFit.contain,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    'TIS RMS',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 16,
-                      letterSpacing: 0.9,
-                      color: onSurface,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                children: [
-                  if (navPrimary.isNotEmpty) ...[
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 10, 12, 4),
-                      child: Text(
-                        'MAIN',
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 1.1,
-                          color: onSurface.withValues(alpha: 0.68),
-                        ),
-                      ),
-                    ),
-                    ...navPrimary.map((tab) => _buildDrawerItem(tab, activeTab)),
-                  ],
-                  if (navSecondary.isNotEmpty) ...[
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 14, 12, 4),
-                      child: Text(
-                        'ADMINISTRATION',
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 1.1,
-                          color: onSurface.withValues(alpha: 0.68),
-                        ),
-                      ),
-                    ),
-                    ...navSecondary.map(
-                      (tab) => _buildDrawerItem(tab, activeTab),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            Divider(
-              height: 1,
-              thickness: 1,
-              color: isDark
-                  ? AppColors.darkBorder.withValues(alpha: 0.6)
-                  : AppColors.borderLight,
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 10, 10, 14),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(10),
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        ref.read(pendingSettingsCategoryProvider.notifier).state =
-                            'profile';
-                        _selectDrawerTab(
-                          'Settings',
-                          isSelected: isSettingsActive,
-                        );
+    // iOS Grouped Inset palette (zero blur, zero BoxShadow)
+    final groupedBg = isDark ? const Color(0xFF000000) : const Color(0xFFF2F2F7);
+    final cardBg = isDark ? const Color(0xFF1C1C1E) : Colors.white;
+    final hairline = isDark
+        ? Colors.white.withValues(alpha: 0.12)
+        : Colors.black.withValues(alpha: 0.08);
+    final sectionLabelColor = onSurface.withValues(alpha: 0.54);
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: groupedBg,
+        border: Border(right: BorderSide(color: hairline, width: 0.5)),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: SafeArea(
+          right: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Compact iOS-style header
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+                child: Row(
+                  children: [
+                    GestureDetector(
+                      onLongPressStart: (_) {
+                        _holdTimer = Timer(const Duration(seconds: 2), () {
+                          _showCapstoneMembers(context);
+                        });
                       },
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 4,
-                        ),
-                        child: Consumer(
-                          builder: (context, ref, _) {
-                            final user = ref.watch(authProvider).valueOrNull;
-                            final initials = user != null &&
-                                    user.firstName.isNotEmpty &&
-                                    user.lastName.isNotEmpty
-                                ? '${user.firstName[0]}${user.lastName[0]}'
-                                    .toUpperCase()
-                                : 'SA';
-                            return Row(
-                              children: [
-                                CircleAvatar(
-                                  radius: 17,
-                                  backgroundColor: AppColors.primaryGreen,
-                                  child: Text(
-                                    initials,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 13,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        user?.fullName ?? 'Unknown User',
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 13,
-                                          color: onSurface,
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                      const SizedBox(height: 2),
-                                      const ServerConnectionInline(),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            );
-                          },
-                        ),
+                      onLongPressEnd: (_) => _holdTimer?.cancel(),
+                      onLongPressCancel: () => _holdTimer?.cancel(),
+                      child: const AppLogo(
+                        width: 34,
+                        height: 34,
+                        fit: BoxFit.contain,
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 4),
-                  Tooltip(
-                    message: 'Settings',
-                    child: Material(
-                      key: _navKeyFor('Settings'),
-                      color: isSettingsActive
-                          ? AppColors.primaryGreen
-                              .withValues(alpha: isDark ? 0.18 : 0.12)
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(8),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(8),
-                        onTap: () => _selectDrawerTab(
-                          'Settings',
-                          isSelected: isSettingsActive,
-                        ),
-                        child: SizedBox(
-                          width: 32,
-                          height: 32,
-                          child: Icon(
-                            isSettingsActive
-                                ? Icons.settings_rounded
-                                : Icons.settings_outlined,
-                            size: 19,
-                            color: isSettingsActive
-                                ? primaryColor
-                                : onSurface.withValues(alpha: 0.6),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'TIS RMS',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 17,
+                              letterSpacing: -0.2,
+                              color: onSurface,
+                            ),
                           ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 2),
-                  Tooltip(
-                    message: 'Logout',
-                    child: Material(
-                      color: Colors.transparent,
-                      borderRadius: BorderRadius.circular(8),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(8),
-                        onTap: () {
-                          _closeDrawer();
-                          showLogoutConfirmationDialog(context);
-                        },
-                        child: SizedBox(
-                          width: 32,
-                          height: 32,
-                          child: Icon(
-                            Icons.logout_rounded,
-                            size: 19,
-                            color: onSurface.withValues(alpha: 0.6),
+                          Text(
+                            'Records Management',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w500,
+                              color: sectionLabelColor,
+                            ),
                           ),
-                        ),
+                        ],
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
+
+              // Grouped Inset Navigation Lists
+              Expanded(
+                child: ListView(
+                  physics: const BouncingScrollPhysics(
+                    parent: AlwaysScrollableScrollPhysics(),
+                  ),
+                  padding: const EdgeInsets.fromLTRB(14, 4, 14, 12),
+                  children: [
+                    if (navPrimary.isNotEmpty) ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 6, 8, 6),
+                        child: Text(
+                          'MAIN',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 0.6,
+                            color: sectionLabelColor,
+                          ),
+                        ),
+                      ),
+                      _buildIosGroupedCard(
+                        cardBg: cardBg,
+                        hairline: hairline,
+                        items: navPrimary,
+                        activeTab: activeTab,
+                      ),
+                    ],
+                    if (navSecondary.isNotEmpty) ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 18, 8, 6),
+                        child: Text(
+                          'ADMINISTRATION',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 0.6,
+                            color: sectionLabelColor,
+                          ),
+                        ),
+                      ),
+                      _buildIosGroupedCard(
+                        cardBg: cardBg,
+                        hairline: hairline,
+                        items: navSecondary,
+                        activeTab: activeTab,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+
+              // Grouped Bottom Profile & Actions Card
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: cardBg,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: hairline, width: 0.5),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              ref
+                                  .read(pendingSettingsCategoryProvider.notifier)
+                                  .state = 'profile';
+                              _selectDrawerTab(
+                                'Settings',
+                                isSelected: isSettingsActive,
+                              );
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                                vertical: 4,
+                              ),
+                              child: Consumer(
+                                builder: (context, ref, _) {
+                                  final user =
+                                      ref.watch(authProvider).valueOrNull;
+                                  final initials = user != null &&
+                                          user.firstName.isNotEmpty &&
+                                          user.lastName.isNotEmpty
+                                      ? '${user.firstName[0]}${user.lastName[0]}'
+                                          .toUpperCase()
+                                      : 'SA';
+                                  return Row(
+                                    children: [
+                                      CircleAvatar(
+                                        radius: 17,
+                                        backgroundColor: AppColors.primaryGreen,
+                                        child: Text(
+                                          initials,
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(
+                                              user?.fullName ?? 'Unknown User',
+                                              style: TextStyle(
+                                                fontWeight: FontWeight.w600,
+                                                fontSize: 13.5,
+                                                color: onSurface,
+                                              ),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                            const SizedBox(height: 2),
+                                            const ServerConnectionInline(),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  );
+                                },
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Tooltip(
+                          message: 'Settings',
+                          child: Material(
+                            key: _navKeyFor('Settings'),
+                            color: isSettingsActive
+                                ? AppColors.primaryGreen
+                                    .withValues(alpha: isDark ? 0.22 : 0.14)
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(8),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(8),
+                              onTap: () => _selectDrawerTab(
+                                'Settings',
+                                isSelected: isSettingsActive,
+                              ),
+                              child: SizedBox(
+                                width: 34,
+                                height: 34,
+                                child: Icon(
+                                  isSettingsActive
+                                      ? Icons.settings_rounded
+                                      : Icons.settings_outlined,
+                                  size: 19,
+                                  color: isSettingsActive
+                                      ? primaryColor
+                                      : onSurface.withValues(alpha: 0.6),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 2),
+                        Tooltip(
+                          message: 'Logout',
+                          child: Material(
+                            color: Colors.transparent,
+                            borderRadius: BorderRadius.circular(8),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(8),
+                              onTap: () {
+                                _closeDrawer();
+                                showLogoutConfirmationDialog(context);
+                              },
+                              child: SizedBox(
+                                width: 34,
+                                height: 34,
+                                child: Icon(
+                                  Icons.logout_rounded,
+                                  size: 19,
+                                  color: onSurface.withValues(alpha: 0.6),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildIosGroupedCard({
+    required Color cardBg,
+    required Color hairline,
+    required List<Map<String, dynamic>> items,
+    required String activeTab,
+  }) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: hairline, width: 0.5),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (int i = 0; i < items.length; i++) ...[
+              _buildDrawerItem(items[i], activeTab),
+              if (i < items.length - 1)
+                Padding(
+                  padding: const EdgeInsets.only(left: 52),
+                  child: Divider(height: 0.5, thickness: 0.5, color: hairline),
+                ),
+            ],
           ],
         ),
       ),
@@ -1790,71 +1814,59 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
     final onSurface = theme.colorScheme.onSurface;
     final primaryColor = theme.colorScheme.primary;
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 1.5),
-      child: Material(
-        key: _navKeyFor(label),
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(10),
-          onTap: () => _selectDrawerTab(label, isSelected: isSelected),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            curve: Curves.easeOutCubic,
-            height: 40,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            decoration: BoxDecoration(
-              gradient: isSelected
-                  ? LinearGradient(
-                      colors: [
-                        AppColors.primaryGreen.withValues(
-                          alpha: isDark ? 0.22 : 0.14,
-                        ),
-                        AppColors.primaryGreen.withValues(
-                          alpha: isDark ? 0.08 : 0.05,
-                        ),
-                      ],
-                    )
-                  : null,
-              borderRadius: BorderRadius.circular(10),
-            ),
+    return Material(
+      key: _navKeyFor(label),
+      color: isSelected
+          ? AppColors.primaryGreen.withValues(alpha: isDark ? 0.16 : 0.08)
+          : Colors.transparent,
+      child: InkWell(
+        onTap: () => _selectDrawerTab(label, isSelected: isSelected),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 46),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             child: Row(
               children: [
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  curve: Curves.easeOutCubic,
-                  width: 3,
-                  height: isSelected ? 18 : 0,
+                // iOS-style 28x28 rounded-square icon badge
+                Container(
+                  width: 28,
+                  height: 28,
                   decoration: BoxDecoration(
                     color: isSelected
-                        ? primaryColor
-                        : Colors.transparent,
-                    borderRadius: BorderRadius.circular(2),
+                        ? AppColors.primaryGreen
+                        : onSurface.withValues(alpha: isDark ? 0.10 : 0.06),
+                    borderRadius: BorderRadius.circular(7),
                   ),
-                ),
-                SizedBox(width: isSelected ? 9 : 6),
-                Icon(
-                  isSelected ? activeIcon : icon,
-                  color: isSelected
-                      ? primaryColor
-                      : onSurface.withValues(alpha: 0.58),
-                  size: 19,
+                  child: Icon(
+                    isSelected ? activeIcon : icon,
+                    color: isSelected
+                        ? Colors.white
+                        : onSurface.withValues(alpha: 0.72),
+                    size: 16.5,
+                  ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
                     label,
                     style: TextStyle(
-                      fontSize: 13.5,
+                      fontSize: 14.5,
                       fontWeight:
                           isSelected ? FontWeight.w600 : FontWeight.w500,
-                      color: isSelected
-                          ? primaryColor
-                          : onSurface.withValues(alpha: 0.8),
+                      color: isSelected ? primaryColor : onSurface,
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
+                ),
+                Icon(
+                  isSelected
+                      ? Icons.check_rounded
+                      : Icons.chevron_right_rounded,
+                  size: isSelected ? 18 : 19,
+                  color: isSelected
+                      ? primaryColor
+                      : onSurface.withValues(alpha: 0.28),
                 ),
               ],
             ),

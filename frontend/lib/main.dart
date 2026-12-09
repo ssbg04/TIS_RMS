@@ -148,6 +148,7 @@ class TisRmsApp extends ConsumerWidget {
         navigatorKey: navigatorKey,
         title: 'TIS RMS',
         debugShowCheckedModeBanner: false,
+        scrollBehavior: const AppScrollBehavior(),
 
         theme: isHighContrast
             ? AppTheme.highContrastLightTheme
