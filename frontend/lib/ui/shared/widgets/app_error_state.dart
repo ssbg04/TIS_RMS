@@ -68,6 +68,12 @@ class AppErrorState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = context.isDark;
+    final badgeBg = AppColors.error.withValues(alpha: isDark ? 0.16 : 0.10);
+    final badgeBorder = AppColors.error.withValues(alpha: isDark ? 0.28 : 0.18);
+    final textPrimary =
+        isDark ? const Color(0xFFF2F2F7) : const Color(0xFF1C1C1E);
+    final textSecondary =
+        isDark ? const Color(0xFFAEAEB2) : const Color(0xFF636366);
 
     return Center(
       child: Padding(
@@ -78,36 +84,41 @@ class AppErrorState extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              padding: const EdgeInsets.all(16),
+              width: 56,
+              height: 56,
               decoration: BoxDecoration(
-                color: isDark ? AppColors.darkSurfaceCard : Colors.grey.shade100,
-                shape: BoxShape.circle,
+                color: badgeBg,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: badgeBorder, width: 0.5),
               ),
               child: Icon(
                 icon ?? Icons.wifi_off_rounded,
-                size: 44,
-                color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade500,
+                size: 26,
+                color: AppColors.error,
               ),
             ),
             const SizedBox(height: AppSizes.p16),
             Text(
               title,
               style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+                fontSize: 17,
+                fontWeight: FontWeight.w600,
+                letterSpacing: -0.2,
+                height: 1.25,
+                color: textPrimary,
               ),
               textAlign: TextAlign.center,
             ),
-            const SizedBox(height: AppSizes.p8),
+            const SizedBox(height: 6),
             ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 360),
+              constraints: const BoxConstraints(maxWidth: 340),
               child: Text(
-                message ?? 'Please check your Wi-Fi, internet connection, or mobile data and try again.',
+                message ??
+                    'Please check your Wi-Fi, internet connection, or mobile data and try again.',
                 style: TextStyle(
-                  fontSize: 13,
-                  height: 1.4,
-                  color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
+                  fontSize: 14,
+                  height: 1.45,
+                  color: textSecondary,
                 ),
                 textAlign: TextAlign.center,
               ),
@@ -117,16 +128,25 @@ class AppErrorState extends StatelessWidget {
               ElevatedButton.icon(
                 onPressed: onRetry,
                 icon: const Icon(Icons.refresh_rounded, size: 18),
-                label: Text(retryLabel),
+                label: Text(
+                  retryLabel,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primaryGreen,
                   foregroundColor: Colors.white,
+                  elevation: 0,
+                  shadowColor: Colors.transparent,
+                  minimumSize: const Size(0, 42),
                   padding: const EdgeInsets.symmetric(
                     horizontal: AppSizes.p20,
-                    vertical: AppSizes.p12,
+                    vertical: 11,
                   ),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppSizes.radiusMedium),
+                    borderRadius: BorderRadius.circular(12),
                   ),
                 ),
               ),

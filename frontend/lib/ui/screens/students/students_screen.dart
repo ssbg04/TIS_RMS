@@ -936,21 +936,14 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
         ),
         padding: const EdgeInsets.symmetric(horizontal: 8),
         decoration: BoxDecoration(
-          color: isDark ? AppColors.darkSurfaceCard : AppColors.primaryGreen,
-          borderRadius: BorderRadius.circular(12),
+          color: isDark ? const Color(0xFF1C1C1E) : AppColors.primaryGreen,
+          borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: isDark ? AppColors.darkBorder : AppColors.primaryGreen,
-            width: 1.0,
+            color: isDark
+                ? Colors.white.withValues(alpha: 0.10)
+                : AppColors.primaryGreen,
+            width: 0.5,
           ),
-          boxShadow: isMobileOrAndroid
-              ? null
-              : [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.08),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
         ),
         child: Row(
           children: [
@@ -1504,11 +1497,12 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.primaryGreen,
               foregroundColor: Colors.white,
+              elevation: 0,
               padding: EdgeInsets.symmetric(
                 horizontal: isDesktop ? 14 : 10,
               ),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8.0),
+                borderRadius: BorderRadius.circular(10.0),
               ),
             ),
           ),
@@ -1535,11 +1529,14 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
               style: OutlinedButton.styleFrom(
                 foregroundColor: isDark ? Colors.white : AppColors.darkGreen,
                 side: BorderSide(
-                  color: isDark ? AppColors.darkBorder : AppColors.borderLight,
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.10)
+                      : Colors.black.withValues(alpha: 0.07),
+                  width: 0.5,
                 ),
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8.0),
+                  borderRadius: BorderRadius.circular(10.0),
                 ),
               ),
             ),
@@ -1575,12 +1572,13 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
                       : AppColors.primaryGreen,
                   side: BorderSide(
                     color: isDark
-                        ? AppColors.darkBorder
-                        : AppColors.primaryGreen.withValues(alpha: 0.5),
+                        ? Colors.white.withValues(alpha: 0.10)
+                        : AppColors.primaryGreen.withValues(alpha: 0.35),
+                    width: 0.5,
                   ),
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8.0),
+                    borderRadius: BorderRadius.circular(10.0),
                   ),
                 ),
               ),
@@ -1604,13 +1602,14 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
                       : AppColors.primaryGreen,
                   side: BorderSide(
                     color: isDark
-                        ? AppColors.darkBorder
-                        : AppColors.primaryGreen.withValues(alpha: 0.5),
+                        ? Colors.white.withValues(alpha: 0.10)
+                        : AppColors.primaryGreen.withValues(alpha: 0.35),
+                    width: 0.5,
                   ),
                   padding: EdgeInsets.zero,
                   minimumSize: const Size(36, 36),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8.0),
+                    borderRadius: BorderRadius.circular(10.0),
                   ),
                 ),
                 child: const Icon(Icons.school_outlined, size: 18),
@@ -1665,19 +1664,14 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
         ),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-          borderRadius: BorderRadius.circular(12),
+          color: isDark ? const Color(0xFF1C1C1E) : const Color(0xFFFFFFFF),
+          borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: isDark ? AppColors.darkBorder : AppColors.borderLight,
-            width: 1.0,
+            color: isDark
+                ? Colors.white.withValues(alpha: 0.10)
+                : Colors.black.withValues(alpha: 0.07),
+            width: 0.5,
           ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.05),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
         ),
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -1703,7 +1697,7 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
                         child: _buildSearchField(
                           isDark: isDark,
                           height: 36,
-                          borderRadius: 8,
+                          borderRadius: 10,
                         ),
                       ),
                     ),
@@ -1715,7 +1709,7 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
                     activeCount: activeCount,
                     isMobile: false,
                     height: 36,
-                    borderRadius: 8,
+                    borderRadius: 10,
                   ),
                   if (actionButtons.isNotEmpty) ...[
                     const SizedBox(width: 8),
@@ -1849,13 +1843,15 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
         decoration: BoxDecoration(
           color: activeCount > 0
               ? AppColors.primaryGreen.withValues(alpha: isDark ? 0.2 : 0.1)
-              : (isDark ? AppColors.darkSurfaceCard : Colors.white),
+              : (isDark ? const Color(0xFF1C1C1E) : const Color(0xFFFFFFFF)),
           borderRadius: BorderRadius.circular(borderRadius),
           border: Border.all(
             color: activeCount > 0
                 ? AppColors.primaryGreen
-                : (isDark ? AppColors.darkBorder : AppColors.borderLight),
-            width: 1.0,
+                : (isDark
+                    ? Colors.white.withValues(alpha: 0.10)
+                    : Colors.black.withValues(alpha: 0.07)),
+            width: activeCount > 0 ? 1.0 : 0.5,
           ),
         ),
         child: Row(
@@ -2119,8 +2115,6 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
   Widget _buildViewTabSwitcher(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isMobile = MediaQuery.of(context).size.width < 800;
-    final isMobileOrAndroid =
-        isMobile || defaultTargetPlatform == TargetPlatform.android;
 
     final isEnrolled = _viewTab == StudentViewTab.enrolled;
 
@@ -2128,12 +2122,8 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
       height: 36,
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurface2 : const Color(0xFFF1F3F5),
-        borderRadius: BorderRadius.circular(9),
-        border: Border.all(
-          color: isDark ? AppColors.darkBorder : const Color(0xFFE9ECEF),
-          width: 1,
-        ),
+        color: isDark ? const Color(0xFF2C2C2E) : const Color(0xFFE5E5EA),
+        borderRadius: BorderRadius.circular(10),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -2160,7 +2150,6 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
                 isSelected: isEnrolled,
                 isDark: isDark,
                 isMobile: isMobile,
-                isMobileOrAndroid: isMobileOrAndroid,
                 onTap: () => _applyViewTab(StudentViewTab.enrolled),
               );
             },
@@ -2175,7 +2164,6 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
             isSelected: !isEnrolled,
             isDark: isDark,
             isMobile: isMobile,
-            isMobileOrAndroid: isMobileOrAndroid,
             onTap: () => _applyViewTab(StudentViewTab.all),
           ),
         ],
@@ -2190,13 +2178,17 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
     required bool isSelected,
     required bool isDark,
     required bool isMobile,
-    required bool isMobileOrAndroid,
     required VoidCallback onTap,
   }) {
+    final activeFg =
+        isDark ? AppColors.primaryGreenLight : AppColors.primaryGreen;
+    final inactiveFg =
+        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
+
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(7),
+        borderRadius: BorderRadius.circular(8),
         onTap: onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
@@ -2206,16 +2198,17 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
             vertical: 4,
           ),
           decoration: BoxDecoration(
-            color: isSelected ? AppColors.primaryGreen : Colors.transparent,
-            borderRadius: BorderRadius.circular(7),
-            boxShadow: isSelected && !isDark && !isMobileOrAndroid
-                ? [
-                    BoxShadow(
-                      color: AppColors.primaryGreen.withValues(alpha: 0.25),
-                      blurRadius: 4,
-                      offset: const Offset(0, 1),
-                    ),
-                  ]
+            color: isSelected
+                ? (isDark ? const Color(0xFF1C1C1E) : const Color(0xFFFFFFFF))
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+            border: isSelected
+                ? Border.all(
+                    color: isDark
+                        ? Colors.white.withValues(alpha: 0.10)
+                        : Colors.black.withValues(alpha: 0.06),
+                    width: 0.5,
+                  )
                 : null,
           ),
           child: Row(
@@ -2224,11 +2217,7 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
               Icon(
                 isSelected ? activeIcon : icon,
                 size: 15,
-                color: isSelected
-                    ? Colors.white
-                    : (isDark
-                        ? AppColors.darkTextSecondary
-                        : AppColors.textSecondary),
+                color: isSelected ? activeFg : inactiveFg,
               ),
               const SizedBox(width: 5),
               Text(
@@ -2236,11 +2225,7 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
                 style: TextStyle(
                   fontSize: isMobile ? 12 : 12.5,
                   fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                  color: isSelected
-                      ? Colors.white
-                      : (isDark
-                          ? AppColors.darkTextSecondary
-                          : AppColors.textSecondary),
+                  color: isSelected ? activeFg : inactiveFg,
                 ),
               ),
             ],
@@ -2314,8 +2299,12 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     if (isDesktop) {
-      final borderColor =
-          isDark ? Colors.white.withValues(alpha: 0.08) : Colors.grey.shade200;
+      final borderColor = isDark
+          ? Colors.white.withValues(alpha: 0.10)
+          : Colors.black.withValues(alpha: 0.07);
+      final dividerColor = isDark
+          ? Colors.white.withValues(alpha: 0.08)
+          : Colors.black.withValues(alpha: 0.06);
       return RefreshIndicator(
         color: AppColors.primaryGreen,
         onRefresh: () async {
@@ -2331,20 +2320,20 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
           padding: const EdgeInsets.only(top: 10, bottom: 20),
           child: Container(
             decoration: BoxDecoration(
-              color: isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: borderColor, width: 1.0),
+              color: isDark ? const Color(0xFF1C1C1E) : const Color(0xFFFFFFFF),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: borderColor, width: 0.5),
             ),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(14),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   _buildDesktopTableHeader(isDark),
-                  Divider(height: 1, thickness: 1, color: borderColor),
+                  Divider(height: 0.5, thickness: 0.5, color: dividerColor),
                   for (int i = 0; i < students.length; i++) ...[
                     if (i > 0)
-                      Divider(height: 1, thickness: 1, color: borderColor),
+                      Divider(height: 0.5, thickness: 0.5, color: dividerColor),
                     _buildDesktopCard(
                       context,
                       students[i],
@@ -2402,7 +2391,7 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
     );
 
     return Container(
-      color: isDark ? Colors.white.withValues(alpha: 0.03) : Colors.grey.shade50,
+      color: isDark ? Colors.white.withValues(alpha: 0.03) : const Color(0xFFF9F9FB),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       child: Row(
         children: [
@@ -2511,27 +2500,48 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
                               child: child,
                             ),
                             child: (_showMultiSelect && isSelected)
-                                ? const CircleAvatar(
-                                    key: ValueKey('student_checked_d'),
-                                    radius: 17,
-                                    backgroundColor: AppColors.primaryGreen,
-                                    child: Icon(
-                                      Icons.check_rounded,
-                                      color: Colors.white,
-                                      size: 17,
+                                ? Container(
+                                    key: const ValueKey('student_checked_d'),
+                                    width: 36,
+                                    height: 36,
+                                    decoration: BoxDecoration(
+                                      color: AppColors.primaryGreen,
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: const Center(
+                                      child: Icon(
+                                        Icons.check_rounded,
+                                        color: Colors.white,
+                                        size: 18,
+                                      ),
                                     ),
                                   )
-                                : CircleAvatar(
+                                : Container(
                                     key: const ValueKey('student_initials_d'),
-                                    radius: 17,
-                                    backgroundColor: AppColors.primaryGreen
-                                        .withValues(alpha: 0.12),
-                                    child: Text(
-                                      '${s.firstName.isNotEmpty ? s.firstName[0] : ''}${s.lastName.isNotEmpty ? s.lastName[0] : ''}',
-                                      style: const TextStyle(
-                                        color: AppColors.primaryGreen,
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 13,
+                                    width: 36,
+                                    height: 36,
+                                    decoration: BoxDecoration(
+                                      color: AppColors.primaryGreen.withValues(
+                                        alpha: isDark ? 0.18 : 0.11,
+                                      ),
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(
+                                        color: AppColors.primaryGreen.withValues(
+                                          alpha: isDark ? 0.28 : 0.18,
+                                        ),
+                                        width: 0.5,
+                                      ),
+                                    ),
+                                    child: Center(
+                                      child: Text(
+                                        '${s.firstName.isNotEmpty ? s.firstName[0] : ''}${s.lastName.isNotEmpty ? s.lastName[0] : ''}',
+                                        style: TextStyle(
+                                          color: isDark
+                                              ? AppColors.primaryGreenLight
+                                              : AppColors.primaryGreen,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 13,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -2717,23 +2727,25 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
     required bool isLast,
   }) {
     final isRowSelected = _showMultiSelect && isSelected;
-    final cardBg = isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite;
+    final cardBg = isDark ? const Color(0xFF1C1C1E) : const Color(0xFFFFFFFF);
     final cardColor = isRowSelected
         ? Color.alphaBlend(
-            AppColors.primaryGreen.withValues(alpha: isDark ? 0.22 : 0.12),
+            AppColors.primaryGreen.withValues(alpha: isDark ? 0.22 : 0.10),
             cardBg,
           )
         : cardBg;
-    final borderColor =
-        isDark ? Colors.white.withValues(alpha: 0.08) : Colors.grey.shade200;
-    final dividerColor =
-        isDark ? Colors.white.withValues(alpha: 0.08) : Colors.grey.shade100;
+    final borderColor = isDark
+        ? Colors.white.withValues(alpha: 0.10)
+        : Colors.black.withValues(alpha: 0.07);
+    final dividerColor = isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : Colors.black.withValues(alpha: 0.06);
     final activeBorderColor =
         isRowSelected ? AppColors.primaryGreen : borderColor;
-    final activeBorderWidth = isRowSelected ? 1.5 : 1.0;
+    final activeBorderWidth = isRowSelected ? 1.5 : 0.5;
     final itemRadius = BorderRadius.vertical(
-      top: isFirst ? const Radius.circular(12) : Radius.zero,
-      bottom: isLast ? const Radius.circular(12) : Radius.zero,
+      top: isFirst ? const Radius.circular(14) : Radius.zero,
+      bottom: isLast ? const Radius.circular(14) : Radius.zero,
     );
 
     return RepaintBoundary(
@@ -2848,27 +2860,48 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
                         child: child,
                       ),
                       child: (_showMultiSelect && isSelected)
-                          ? const CircleAvatar(
-                              key: ValueKey('student_checked_m'),
-                              radius: 18,
-                              backgroundColor: AppColors.primaryGreen,
-                              child: Icon(
-                                Icons.check_rounded,
-                                color: Colors.white,
-                                size: 18,
+                          ? Container(
+                              key: const ValueKey('student_checked_m'),
+                              width: 38,
+                              height: 38,
+                              decoration: BoxDecoration(
+                                color: AppColors.primaryGreen,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: const Center(
+                                child: Icon(
+                                  Icons.check_rounded,
+                                  color: Colors.white,
+                                  size: 19,
+                                ),
                               ),
                             )
-                          : CircleAvatar(
+                          : Container(
                               key: const ValueKey('student_initials_m'),
-                              radius: 18,
-                              backgroundColor: AppColors.primaryGreen
-                                  .withValues(alpha: 0.12),
-                              child: Text(
-                                '${s.firstName.isNotEmpty ? s.firstName[0] : ''}${s.lastName.isNotEmpty ? s.lastName[0] : ''}',
-                                style: const TextStyle(
-                                  color: AppColors.primaryGreen,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 13,
+                              width: 38,
+                              height: 38,
+                              decoration: BoxDecoration(
+                                color: AppColors.primaryGreen.withValues(
+                                  alpha: isDark ? 0.18 : 0.11,
+                                ),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: AppColors.primaryGreen.withValues(
+                                    alpha: isDark ? 0.28 : 0.18,
+                                  ),
+                                  width: 0.5,
+                                ),
+                              ),
+                              child: Center(
+                                child: Text(
+                                  '${s.firstName.isNotEmpty ? s.firstName[0] : ''}${s.lastName.isNotEmpty ? s.lastName[0] : ''}',
+                                  style: TextStyle(
+                                    color: isDark
+                                        ? AppColors.primaryGreenLight
+                                        : AppColors.primaryGreen,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 13,
+                                  ),
                                 ),
                               ),
                             ),
@@ -2994,7 +3027,7 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
           ),
         ),
         if (!isLast)
-          Divider(height: 1, thickness: 1, color: dividerColor),
+          Divider(height: 0.5, thickness: 0.5, color: dividerColor),
               ],
             ),
           ),
@@ -3195,19 +3228,14 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
       showDuration: const Duration(seconds: 4),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite,
-        borderRadius: BorderRadius.circular(8),
+        color: isDark ? const Color(0xFF1C1C1E) : const Color(0xFFFFFFFF),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
-          width: 1,
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.10)
+              : Colors.black.withValues(alpha: 0.07),
+          width: 0.5,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: isDark ? Colors.black45 : Colors.black.withValues(alpha: 0.12),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
       ),
       preferBelow: false,
       child: child,
@@ -3262,11 +3290,15 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
           decoration: BoxDecoration(
-            color: isDark ? AppColors.darkSurface2 : Colors.grey.shade100,
-            borderRadius: BorderRadius.circular(12),
+            color: isDark
+                ? Colors.white.withValues(alpha: 0.06)
+                : const Color(0xFFF2F2F7),
+            borderRadius: BorderRadius.circular(10),
             border: Border.all(
-              color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
-              width: 0.8,
+              color: isDark
+                  ? Colors.white.withValues(alpha: 0.10)
+                  : Colors.black.withValues(alpha: 0.07),
+              width: 0.5,
             ),
           ),
           child: Row(

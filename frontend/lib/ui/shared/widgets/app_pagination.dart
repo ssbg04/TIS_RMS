@@ -64,41 +64,47 @@ class AppPagination extends StatelessWidget {
     );
   }
 
-  // ── DESKTOP: OPTION 02 ──────────────────────────────────────────
+  // ── DESKTOP: APPLE PILL CHROME ──────────────────────────────────
   Widget _buildDesktopOption02(BuildContext context, bool isDark) {
     final pages = _buildPageList();
     final canPrev = currentPage > 1;
     final canNext = currentPage < totalPages;
+    final hairline = isDark
+        ? Colors.white.withValues(alpha: 0.12)
+        : Colors.black.withValues(alpha: 0.10);
+    final surface = isDark ? const Color(0xFF2C2C2E) : Colors.white;
+    final disabledSurface = isDark
+        ? Colors.white.withValues(alpha: 0.04)
+        : Colors.black.withValues(alpha: 0.03);
 
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        // "Previous" text button with background like numbers
+        // "Previous" pill button
         Material(
           color: Colors.transparent,
+          borderRadius: BorderRadius.circular(10),
           child: InkWell(
             onTap: canPrev ? () => onPageChanged(currentPage - 1) : null,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(10),
             child: Container(
-              height: 36,
+              height: 34,
               padding: const EdgeInsets.symmetric(horizontal: 12),
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
-                ),
+                color: canPrev ? surface : disabledSurface,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: hairline, width: 0.5),
               ),
               child: Text(
                 'Previous',
                 style: TextStyle(
                   fontSize: 13,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w500,
                   color: canPrev
-                      ? (isDark ? Colors.white : Colors.black)
-                      : (isDark ? Colors.white24 : Colors.grey.shade400),
+                      ? (isDark ? Colors.white : AppColors.textPrimary)
+                      : (isDark ? Colors.white24 : Colors.black26),
                 ),
               ),
             ),
@@ -111,38 +117,37 @@ class AppPagination extends StatelessWidget {
 
         const SizedBox(width: 8),
 
-        // "Next" text button with background like numbers
+        // "Next" pill button
         Material(
           color: Colors.transparent,
+          borderRadius: BorderRadius.circular(10),
           child: InkWell(
             onTap: canNext ? () => onPageChanged(currentPage + 1) : null,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(10),
             child: Container(
-              height: 36,
+              height: 34,
               padding: const EdgeInsets.symmetric(horizontal: 12),
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
-                ),
+                color: canNext ? surface : disabledSurface,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: hairline, width: 0.5),
               ),
               child: Text(
                 'Next',
                 style: TextStyle(
                   fontSize: 13,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w500,
                   color: canNext
-                      ? (isDark ? Colors.white : Colors.black)
-                      : (isDark ? Colors.white24 : Colors.grey.shade400),
+                      ? (isDark ? Colors.white : AppColors.textPrimary)
+                      : (isDark ? Colors.white24 : Colors.black26),
                 ),
               ),
             ),
           ),
         ),
 
-        const SizedBox(width: 16),
+        const SizedBox(width: 14),
 
         // Page Dropdown Selector: "Page [ 1 ▾ ]"
         _buildPageDropdown(context, isDark),
@@ -232,28 +237,38 @@ class AppPagination extends StatelessWidget {
     required String tooltip,
     required VoidCallback onTap,
   }) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: enabled ? onTap : null,
-        borderRadius: BorderRadius.circular(8),
-        child: Container(
-          width: 32,
-          height: 32,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
+    final hairline = isDark
+        ? Colors.white.withValues(alpha: 0.12)
+        : Colors.black.withValues(alpha: 0.10);
+    final surface = isDark ? const Color(0xFF2C2C2E) : Colors.white;
+    final disabledSurface = isDark
+        ? Colors.white.withValues(alpha: 0.04)
+        : Colors.black.withValues(alpha: 0.03);
+
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          onTap: enabled ? onTap : null,
+          borderRadius: BorderRadius.circular(10),
+          child: Container(
+            width: 32,
+            height: 32,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: enabled ? surface : disabledSurface,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: hairline, width: 0.5),
             ),
-          ),
-          child: Icon(
-            icon,
-            size: 18,
-            color: enabled
-                ? (isDark ? AppColors.darkTextPrimary : AppColors.textPrimary)
-                : (isDark ? Colors.white24 : Colors.grey.shade400),
+            child: Icon(
+              icon,
+              size: 18,
+              color: enabled
+                  ? (isDark ? AppColors.darkTextPrimary : AppColors.textPrimary)
+                  : (isDark ? Colors.white24 : Colors.black26),
+            ),
           ),
         ),
       ),
@@ -263,47 +278,45 @@ class AppPagination extends StatelessWidget {
   Widget _buildPageItem(dynamic p, bool isDark, {bool compact = false}) {
     if (p is int) {
       final isActive = p == currentPage;
+      final hairline = isDark
+          ? Colors.white.withValues(alpha: 0.12)
+          : Colors.black.withValues(alpha: 0.10);
+      final surface = isDark ? const Color(0xFF2C2C2E) : Colors.white;
+      final activeBg =
+          AppColors.primaryGreen.withValues(alpha: isDark ? 0.22 : 0.12);
+      final activeBorder =
+          AppColors.primaryGreen.withValues(alpha: isDark ? 0.45 : 0.34);
+      final activeTextColor =
+          isDark ? AppColors.primaryGreenLight : AppColors.primaryGreen;
+
       return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 3),
+        padding: const EdgeInsets.symmetric(horizontal: 2.5),
         child: Material(
           color: Colors.transparent,
+          borderRadius: BorderRadius.circular(10),
           child: InkWell(
             onTap: () => onPageChanged(p),
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(10),
             child: Container(
-              width: compact ? 32 : 36,
-              height: compact ? 32 : 36,
+              width: compact ? 32 : 34,
+              height: compact ? 32 : 34,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: isActive
-                    ? AppColors.primaryGreen
-                    : (isDark ? AppColors.darkSurfaceCard : Colors.white),
-                borderRadius: BorderRadius.circular(8),
+                color: isActive ? activeBg : surface,
+                borderRadius: BorderRadius.circular(10),
                 border: Border.all(
-                  color: isActive
-                      ? AppColors.primaryGreen
-                      : (isDark ? AppColors.darkBorder : Colors.grey.shade300),
+                  color: isActive ? activeBorder : hairline,
+                  width: 0.5,
                 ),
-                boxShadow: isActive
-                    ? [
-                        BoxShadow(
-                          color: AppColors.primaryGreen.withValues(alpha: 0.3),
-                          blurRadius: 4,
-                          offset: const Offset(0, 2),
-                        ),
-                      ]
-                    : null,
               ),
               child: Text(
                 '$p',
                 style: TextStyle(
                   fontSize: 13,
-                  fontWeight: isActive ? FontWeight.bold : FontWeight.w600,
+                  fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
                   color: isActive
-                      ? Colors.white
-                      : (isDark
-                          ? Colors.white
-                          : Colors.black),
+                      ? activeTextColor
+                      : (isDark ? Colors.white : AppColors.textPrimary),
                 ),
               ),
             ),
@@ -317,7 +330,7 @@ class AppPagination extends StatelessWidget {
           '...',
           style: TextStyle(
             fontSize: 14,
-            fontWeight: FontWeight.bold,
+            fontWeight: FontWeight.w600,
             color: isDark
                 ? AppColors.darkTextSecondary
                 : AppColors.textSecondary,
@@ -328,9 +341,15 @@ class AppPagination extends StatelessWidget {
   }
 
   Widget _buildPageDropdown(BuildContext context, bool isDark, {bool compact = false}) {
+    final hairline = isDark
+        ? Colors.white.withValues(alpha: 0.12)
+        : Colors.black.withValues(alpha: 0.10);
+    final surface = isDark ? const Color(0xFF2C2C2E) : Colors.white;
+
     return PopupMenuButton<int>(
       tooltip: 'Select Page',
       initialValue: currentPage,
+      elevation: 0,
       onSelected: (page) {
         if (page != currentPage) {
           onPageChanged(page);
@@ -339,16 +358,16 @@ class AppPagination extends StatelessWidget {
       position: PopupMenuPosition.under,
       constraints: const BoxConstraints(maxHeight: 280),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(10),
-        side: BorderSide(
-          color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
-        ),
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: hairline, width: 0.5),
       ),
-      color: isDark ? AppColors.darkSurfaceCard : Colors.white,
+      color: surface,
       itemBuilder: (ctx) {
         return List.generate(totalPages, (i) {
           final pageNum = i + 1;
           final isSelected = pageNum == currentPage;
+          final selectedColor =
+              isDark ? AppColors.primaryGreenLight : AppColors.primaryGreen;
           return PopupMenuItem<int>(
             value: pageNum,
             height: 36,
@@ -359,17 +378,17 @@ class AppPagination extends StatelessWidget {
                   'Page $pageNum',
                   style: TextStyle(
                     fontSize: 13,
-                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
                     color: isSelected
-                        ? AppColors.primaryGreen
-                        : (isDark ? Colors.white : Colors.black87),
+                        ? selectedColor
+                        : (isDark ? Colors.white : AppColors.textPrimary),
                   ),
                 ),
                 if (isSelected)
-                  const Icon(
+                  Icon(
                     Icons.check_rounded,
                     size: 16,
-                    color: AppColors.primaryGreen,
+                    color: selectedColor,
                   ),
               ],
             ),
@@ -377,16 +396,14 @@ class AppPagination extends StatelessWidget {
         });
       },
       child: Container(
+        height: compact ? 32 : 34,
         padding: EdgeInsets.symmetric(
-          horizontal: compact ? 8 : 10,
-          vertical: compact ? 4 : 6,
+          horizontal: compact ? 9 : 11,
         ),
         decoration: BoxDecoration(
-          color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
-          ),
+          color: surface,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: hairline, width: 0.5),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -395,32 +412,30 @@ class AppPagination extends StatelessWidget {
               Text(
                 'Page',
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: 12.5,
                   color: isDark
                       ? AppColors.darkTextSecondary
                       : AppColors.textSecondary,
                   fontWeight: FontWeight.w500,
                 ),
               ),
-              const SizedBox(width: 6),
+              const SizedBox(width: 5),
             ],
             Text(
               '$currentPage',
               style: TextStyle(
                 fontSize: 13,
-                fontWeight: FontWeight.bold,
-                color: isDark
-                    ? Colors.white
-                    : Colors.black,
+                fontWeight: FontWeight.w600,
+                color: isDark ? Colors.white : AppColors.textPrimary,
               ),
             ),
             const SizedBox(width: 2),
             Icon(
-              Icons.arrow_drop_down_rounded,
-              size: 18,
+              Icons.keyboard_arrow_down_rounded,
+              size: 17,
               color: isDark
                   ? AppColors.darkTextSecondary
-                  : Colors.grey.shade600,
+                  : AppColors.textSecondary,
             ),
           ],
         ),

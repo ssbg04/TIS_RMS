@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../../../../core/network/api_constants.dart';
@@ -48,10 +47,6 @@ class FileFolderCard extends StatefulWidget {
 }
 
 class _FileFolderCardState extends State<FileFolderCard> {
-  static final bool _isMobileOrAndroid =
-      defaultTargetPlatform == TargetPlatform.android ||
-      defaultTargetPlatform == TargetPlatform.iOS;
-
   static String? _cachedToken;
 
   @override
@@ -298,7 +293,7 @@ class _FileFolderCardState extends State<FileFolderCard> {
         Offset.zero & overlay.size,
       ),
       constraints: const BoxConstraints(minWidth: 185, maxWidth: 220),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       items: _buildMenuItems(),
     ).then((value) {
       if (value != null) {
@@ -314,18 +309,21 @@ class _FileFolderCardState extends State<FileFolderCard> {
   }
 
   // ════════════════════════════════════════
-  // GRID CARD — 2-section design optimized for mobile & desktop
+  // GRID CARD — 2-section Apple HIG card optimized for mobile & desktop
   // ════════════════════════════════════════
   Widget _buildGridCard(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final baseCardColor =
-        isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite;
+        isDark ? const Color(0xFF1C1C1E) : const Color(0xFFFFFFFF);
     final cardColor = widget.isSelected
         ? Color.alphaBlend(
-            AppColors.primaryGreen.withValues(alpha: isDark ? 0.22 : 0.12),
+            AppColors.primaryGreen.withValues(alpha: isDark ? 0.22 : 0.10),
             baseCardColor,
           )
         : baseCardColor;
+    final hairlineColor = isDark
+        ? Colors.white.withValues(alpha: 0.10)
+        : Colors.black.withValues(alpha: 0.07);
 
     return RepaintBoundary(
       child: GestureDetector(
@@ -337,35 +335,26 @@ class _FileFolderCardState extends State<FileFolderCard> {
             _showContextMenu(context, details.globalPosition),
         child: Material(
           color: cardColor,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           child: InkWell(
             onTap: widget.isMultiSelectMode
                 ? () => widget.onSelectedChanged?.call(!widget.isSelected)
                 : widget.onTap,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(14),
             child: Container(
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(14),
                 border: Border.all(
                   color: widget.isSelected
                       ? AppColors.primaryGreen
-                      : (isDark ? AppColors.darkBorder : Colors.grey.shade200),
-                  width: widget.isSelected ? 1.5 : 1.0,
+                      : hairlineColor,
+                  width: widget.isSelected ? 1.5 : 0.5,
                 ),
-                boxShadow: _isMobileOrAndroid
-                    ? null
-                    : [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.03),
-                          blurRadius: 6,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // Top section: File preview canvas with icon & quick actions
+                  // Top section: File preview canvas with tinted rounded-square badge & quick actions
                   Expanded(
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
@@ -379,21 +368,43 @@ class _FileFolderCardState extends State<FileFolderCard> {
                       child: Container(
                         decoration: BoxDecoration(
                           color: _fileColor.withValues(
-                            alpha: isDark ? 0.09 : 0.06,
+                            alpha: isDark ? 0.07 : 0.04,
                           ),
                           borderRadius: const BorderRadius.vertical(
-                            top: Radius.circular(11),
+                            top: Radius.circular(13.5),
                           ),
                         ),
                         child: Stack(
                           alignment: Alignment.center,
                           children: [
-                            Icon(_fileIcon, size: 36, color: _fileColor),
+                            Container(
+                              width: 52,
+                              height: 52,
+                              decoration: BoxDecoration(
+                                color: _fileColor.withValues(
+                                  alpha: isDark ? 0.18 : 0.12,
+                                ),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: _fileColor.withValues(
+                                    alpha: isDark ? 0.24 : 0.18,
+                                  ),
+                                  width: 0.5,
+                                ),
+                              ),
+                              child: Center(
+                                child: Icon(
+                                  _fileIcon,
+                                  size: 28,
+                                  color: _fileColor,
+                                ),
+                              ),
+                            ),
                             if (_hasPreview && _effectiveToken != null)
                               Positioned.fill(
                                 child: ClipRRect(
                                   borderRadius: const BorderRadius.vertical(
-                                    top: Radius.circular(11),
+                                    top: Radius.circular(13.5),
                                   ),
                                   child: Image.network(
                                     '${ApiConstants.baseUrl}/documents/${widget.document.id}/thumbnail?token=$_effectiveToken',
@@ -409,9 +420,9 @@ class _FileFolderCardState extends State<FileFolderCard> {
                               Positioned.fill(
                                 child: Container(
                                   decoration: BoxDecoration(
-                                    color: AppColors.primaryGreen.withValues(alpha: 0.20),
+                                    color: AppColors.primaryGreen.withValues(alpha: 0.18),
                                     borderRadius: const BorderRadius.vertical(
-                                      top: Radius.circular(11),
+                                      top: Radius.circular(13.5),
                                     ),
                                   ),
                                 ),
@@ -441,18 +452,11 @@ class _FileFolderCardState extends State<FileFolderCard> {
                                             height: 20,
                                             decoration: BoxDecoration(
                                               color: AppColors.primaryGreen,
-                                              borderRadius: BorderRadius.circular(5),
-                                              boxShadow: const [
-                                                BoxShadow(
-                                                  color: Colors.black26,
-                                                  blurRadius: 3,
-                                                  offset: Offset(0, 1),
-                                                ),
-                                              ],
+                                              borderRadius: BorderRadius.circular(6),
                                             ),
                                             child: const Center(
                                               child: Icon(
-                                                Icons.check,
+                                                Icons.check_rounded,
                                                 size: 14,
                                                 color: Colors.white,
                                               ),
@@ -465,19 +469,12 @@ class _FileFolderCardState extends State<FileFolderCard> {
                                             decoration: BoxDecoration(
                                               color: isDark
                                                   ? Colors.black.withValues(alpha: 0.45)
-                                                  : Colors.black.withValues(alpha: 0.22),
-                                              borderRadius: BorderRadius.circular(5),
+                                                  : Colors.black.withValues(alpha: 0.20),
+                                              borderRadius: BorderRadius.circular(6),
                                               border: Border.all(
                                                 color: Colors.white.withValues(alpha: 0.90),
-                                                width: 1.5,
+                                                width: 1.25,
                                               ),
-                                              boxShadow: const [
-                                                BoxShadow(
-                                                  color: Colors.black12,
-                                                  blurRadius: 2,
-                                                  offset: Offset(0, 1),
-                                                ),
-                                              ],
                                             ),
                                           ),
                                   ),
@@ -494,7 +491,7 @@ class _FileFolderCardState extends State<FileFolderCard> {
                                   child: PopupMenuButton<String>(
                                     padding: EdgeInsets.zero,
                                     constraints: const BoxConstraints(minWidth: 185, maxWidth: 220),
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                                     icon: Icon(
                                       Icons.more_vert,
                                       size: 16,
@@ -514,7 +511,7 @@ class _FileFolderCardState extends State<FileFolderCard> {
                   ),
                   // Bottom section: File name, metadata & status badge
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+                    padding: const EdgeInsets.fromLTRB(10, 7, 10, 9),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
@@ -565,15 +562,15 @@ class _FileFolderCardState extends State<FileFolderCard> {
   }
 
   // ════════════════════════════════════════
-  // LIST ROW — Premium card row with 40x40 badge & combined metadata
+  // LIST ROW — Crisp Apple HIG row with 40x40 tinted badge & combined metadata
   // ════════════════════════════════════════
   Widget _buildListRow(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final baseRowColor =
-        isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite;
+        isDark ? const Color(0xFF1C1C1E) : const Color(0xFFFFFFFF);
     final rowColor = widget.isSelected
         ? Color.alphaBlend(
-            AppColors.primaryGreen.withValues(alpha: isDark ? 0.22 : 0.12),
+            AppColors.primaryGreen.withValues(alpha: isDark ? 0.22 : 0.10),
             baseRowColor,
           )
         : null;
@@ -594,7 +591,7 @@ class _FileFolderCardState extends State<FileFolderCard> {
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               child: Row(
                 children: [
-                  // Premium 40x40 animated selection badge
+                  // Tinted 40x40 rounded-square selection badge
                   GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: () {
@@ -617,16 +614,9 @@ class _FileFolderCardState extends State<FileFolderCard> {
                               decoration: BoxDecoration(
                                 color: AppColors.primaryGreen,
                                 borderRadius: BorderRadius.circular(10),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: AppColors.primaryGreen.withValues(alpha: 0.35),
-                                    blurRadius: 6,
-                                    offset: const Offset(0, 2),
-                                  ),
-                                ],
                               ),
                               child: const Center(
-                                child: Icon(Icons.check, size: 22, color: Colors.white),
+                                child: Icon(Icons.check_rounded, size: 22, color: Colors.white),
                               ),
                             )
                           : Container(
@@ -634,18 +624,18 @@ class _FileFolderCardState extends State<FileFolderCard> {
                               width: 40,
                               height: 40,
                               decoration: BoxDecoration(
-                                color: isDark
-                                    ? Colors.white.withValues(alpha: 0.04)
-                                    : Colors.grey.shade50,
+                                color: _fileColor.withValues(
+                                  alpha: isDark ? 0.16 : 0.10,
+                                ),
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               foregroundDecoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(10),
                                 border: Border.all(
-                                  color: isDark
-                                      ? Colors.white.withValues(alpha: 0.08)
-                                      : Colors.grey.shade200,
-                                  width: 1,
+                                  color: _fileColor.withValues(
+                                    alpha: isDark ? 0.24 : 0.16,
+                                  ),
+                                  width: 0.5,
                                 ),
                               ),
                               child: ClipRRect(
@@ -732,18 +722,18 @@ class _FileFolderCardState extends State<FileFolderCard> {
                                 widget.document.documentType!.isNotEmpty)
                               Container(
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 5,
-                                  vertical: 1,
+                                  horizontal: 6,
+                                  vertical: 1.5,
                                 ),
                                 decoration: BoxDecoration(
                                   color: isDark
-                                      ? Colors.white10
-                                      : Colors.grey.shade100,
-                                  borderRadius: BorderRadius.circular(4),
+                                      ? Colors.white.withValues(alpha: 0.06)
+                                      : const Color(0xFFF2F2F7),
+                                  borderRadius: BorderRadius.circular(6),
                                   border: Border.all(
                                     color: isDark
-                                        ? AppColors.darkBorder
-                                        : Colors.grey.shade300,
+                                        ? Colors.white.withValues(alpha: 0.10)
+                                        : Colors.black.withValues(alpha: 0.07),
                                     width: 0.5,
                                   ),
                                 ),
@@ -774,7 +764,7 @@ class _FileFolderCardState extends State<FileFolderCard> {
                       child: PopupMenuButton<String>(
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(minWidth: 185, maxWidth: 220),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                         icon: Icon(
                           Icons.more_vert,
                           size: 18,
@@ -833,11 +823,11 @@ class _FileFolderCardState extends State<FileFolderCard> {
     }
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: border, width: 0.7),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: border, width: 0.5),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

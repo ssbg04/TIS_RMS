@@ -26,31 +26,40 @@ class StatCard extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final isSmall = constraints.maxWidth < 220;
-        final iconSize = isSmall ? 20.0 : 26.0;
+        final iconSize = isSmall ? 17.0 : 18.0;
         final titleFontSize = isSmall ? 11.0 : 13.0;
         final valueFontSize = isSmall ? 20.0 : 26.0;
         final subtitleFontSize = isSmall ? 10.5 : 12.5;
-        final padding = isSmall ? 8.0 : 14.0;
+        final padding = isSmall ? 10.0 : 14.0;
 
         final isDark = Theme.of(context).brightness == Brightness.dark;
+        final resolvedIconColor = iconColor ?? AppColors.primaryGreen;
+
+        Widget buildIconBadge() {
+          return Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: resolvedIconColor.withValues(alpha: isDark ? 0.18 : 0.12),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            alignment: Alignment.center,
+            child: Icon(
+              icon,
+              size: iconSize,
+              color: resolvedIconColor,
+            ),
+          );
+        }
 
         return Container(
           decoration: BoxDecoration(
-            color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-            borderRadius: BorderRadius.circular(12.0),
+            color: isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite,
+            borderRadius: BorderRadius.circular(14.0),
             border: Border.all(
               color: isDark ? AppColors.darkBorder : AppColors.borderLight,
-              width: 1.0,
+              width: 0.5,
             ),
-            boxShadow: isSmall
-                ? null
-                : [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
-                      blurRadius: 8,
-                      offset: const Offset(0, 3),
-                    ),
-                  ],
           ),
           child: Material(
             color: Colors.transparent,
@@ -59,11 +68,12 @@ class StatCard extends StatelessWidget {
                   ? SystemMouseCursors.click
                   : SystemMouseCursors.basic,
               onTap: onTap,
-              borderRadius: BorderRadius.circular(12.0),
+              splashFactory: NoSplash.splashFactory,
+              borderRadius: BorderRadius.circular(14.0),
               child: Padding(
                 padding: EdgeInsets.symmetric(
                   horizontal: padding,
-                  vertical: isSmall ? 8.0 : 10.0,
+                  vertical: isSmall ? 8.0 : 11.0,
                 ),
                 child: isSquare
                     ? Column(
@@ -73,23 +83,13 @@ class StatCard extends StatelessWidget {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Container(
-                                padding: const EdgeInsets.all(6),
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Icon(
-                                  icon,
-                                  size: iconSize,
-                                  color: iconColor ?? const Color(0xFF1C8248),
-                                ),
-                              ),
+                              buildIconBadge(),
                               if (onTap != null)
                                 Icon(
                                   Icons.chevron_right_rounded,
                                   color: isDark
-                                      ? AppColors.darkTextSecondary
-                                      : Colors.grey.shade400,
+                                      ? AppColors.darkTextMuted
+                                      : AppColors.textMuted,
                                   size: 16,
                                 ),
                             ],
@@ -106,7 +106,8 @@ class StatCard extends StatelessWidget {
                                     value,
                                     style: TextStyle(
                                       fontSize: valueFontSize,
-                                      fontWeight: FontWeight.w800,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: -0.3,
                                       color: isDark
                                           ? AppColors.darkTextPrimary
                                           : AppColors.textPrimary,
@@ -120,6 +121,7 @@ class StatCard extends StatelessWidget {
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontSize: titleFontSize,
+                                    letterSpacing: -0.1,
                                     color: isDark
                                         ? AppColors.darkTextSecondary
                                         : AppColors.textSecondary,
@@ -135,9 +137,9 @@ class StatCard extends StatelessWidget {
                                     style: TextStyle(
                                       fontSize: subtitleFontSize,
                                       color: isDark
-                                          ? AppColors.darkTextSecondary
-                                          : Colors.grey.shade700,
-                                      fontWeight: FontWeight.w600,
+                                          ? AppColors.darkTextMuted
+                                          : AppColors.textMuted,
+                                      fontWeight: FontWeight.w500,
                                     ),
                                   ),
                                 ],
@@ -148,18 +150,8 @@ class StatCard extends StatelessWidget {
                       )
                     : Row(
                         children: [
-                          // Icon Container
-                          Container(
-                            padding: EdgeInsets.all(isSmall ? 6 : 8),
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Icon(
-                              icon,
-                              size: iconSize,
-                              color: iconColor ?? const Color(0xFF1C8248),
-                            ),
-                          ),
+                          // 32x32 rounded-square tinted icon badge
+                          buildIconBadge(),
                           SizedBox(width: isSmall ? 8 : 12),
                           // Text Details
                           Expanded(
@@ -174,6 +166,7 @@ class StatCard extends StatelessWidget {
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontSize: titleFontSize,
+                                    letterSpacing: -0.1,
                                     color: isDark
                                         ? AppColors.darkTextSecondary
                                         : AppColors.textSecondary,
@@ -188,7 +181,8 @@ class StatCard extends StatelessWidget {
                                     value,
                                     style: TextStyle(
                                       fontSize: valueFontSize,
-                                      fontWeight: FontWeight.w800,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: -0.3,
                                       color: isDark
                                           ? AppColors.darkTextPrimary
                                           : AppColors.textPrimary,
@@ -204,9 +198,9 @@ class StatCard extends StatelessWidget {
                                     style: TextStyle(
                                       fontSize: subtitleFontSize,
                                       color: isDark
-                                          ? AppColors.darkTextSecondary
-                                          : Colors.grey.shade700,
-                                      fontWeight: FontWeight.w600,
+                                          ? AppColors.darkTextMuted
+                                          : AppColors.textMuted,
+                                      fontWeight: FontWeight.w500,
                                     ),
                                   ),
                                 ],
@@ -219,8 +213,8 @@ class StatCard extends StatelessWidget {
                               child: Icon(
                                 Icons.chevron_right_rounded,
                                 color: isDark
-                                    ? AppColors.darkTextSecondary
-                                    : Colors.grey.shade400,
+                                    ? AppColors.darkTextMuted
+                                    : AppColors.textMuted,
                                 size: 18,
                               ),
                             ),

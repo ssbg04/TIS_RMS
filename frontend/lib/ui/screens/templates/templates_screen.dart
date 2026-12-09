@@ -192,8 +192,17 @@ class _TemplatesModalState extends ConsumerState<TemplatesModal> {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: isDark ? AppColors.darkSurfaceCard : Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        backgroundColor: isDark ? const Color(0xFF1C1C1E) : Colors.white,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(
+            color: isDark
+                ? Colors.white.withValues(alpha: 0.12)
+                : Colors.black.withValues(alpha: 0.08),
+            width: 0.5,
+          ),
+        ),
         title: const Text(
           'Delete Template',
           style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.error),
@@ -249,12 +258,21 @@ class _TemplatesModalState extends ConsumerState<TemplatesModal> {
       child: Focus(
         autofocus: true,
         child: Scaffold(
-      backgroundColor: isDark ? AppColors.darkPageBackground : const Color(0xFFF8F9FA),
+      backgroundColor: isDark ? AppColors.darkPageBackground : const Color(0xFFF2F2F7),
       appBar: AppBar(
-        backgroundColor: isDark ? AppColors.darkSurfaceCard : AppColors.primaryGreen,
+        backgroundColor: isDark ? const Color(0xFF1C1C1E) : AppColors.primaryGreen,
         foregroundColor: Colors.white,
         iconTheme: const IconThemeData(color: Colors.white),
-        elevation: 1,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        shape: isDark
+            ? Border(
+                bottom: BorderSide(
+                  color: Colors.white.withValues(alpha: 0.12),
+                  width: 0.5,
+                ),
+              )
+            : null,
         titleSpacing: isWide ? null : 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Colors.white),
@@ -321,6 +339,9 @@ class _TemplatesModalState extends ConsumerState<TemplatesModal> {
                   foregroundColor: AppColors.primaryGreen,
                   elevation: 0,
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
                   textStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                 ),
               ),
@@ -522,15 +543,39 @@ class _TemplatesModalState extends ConsumerState<TemplatesModal> {
       _filterChip(4, 'SHS Only', shsCount, isDark),
     ];
 
+    final segmentedTrack = Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF2C2C2E) : const Color(0xFFE5E5EA),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.08)
+              : Colors.black.withValues(alpha: 0.04),
+          width: 0.5,
+        ),
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: chips,
+        ),
+      ),
+    );
+
     return Container(
       key: _tourSearchFilterKey,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      margin: const EdgeInsets.fromLTRB(16, 12, 16, 2),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-        border: Border(
-          bottom: BorderSide(
-            color: isDark ? AppColors.darkBorder : const Color(0xFFE9ECEF),
-          ),
+        color: isDark ? const Color(0xFF1C1C1E) : Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.12)
+              : Colors.black.withValues(alpha: 0.08),
+          width: 0.5,
         ),
       ),
       child: isDesktop
@@ -539,14 +584,7 @@ class _TemplatesModalState extends ConsumerState<TemplatesModal> {
               children: [
                 SizedBox(width: 280, child: searchField),
                 const SizedBox(width: 12),
-                Expanded(
-                  child: Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    alignment: WrapAlignment.start,
-                    children: chips,
-                  ),
-                ),
+                Flexible(child: segmentedTrack),
               ],
             )
           : Column(
@@ -554,12 +592,7 @@ class _TemplatesModalState extends ConsumerState<TemplatesModal> {
               children: [
                 searchField,
                 const SizedBox(height: 8),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  alignment: WrapAlignment.start,
-                  children: chips,
-                ),
+                segmentedTrack,
               ],
             ),
     );
@@ -567,23 +600,30 @@ class _TemplatesModalState extends ConsumerState<TemplatesModal> {
 
   Widget _filterChip(int index, String label, int count, bool isDark) {
     final isSelected = _selectedFilterIndex == index;
+    final activeTextColor =
+        isDark ? AppColors.primaryGreenLight : AppColors.primaryGreen;
+    final inactiveTextColor =
+        isDark ? const Color(0xFFAEAEB2) : const Color(0xFF636366);
+
     return InkWell(
       onTap: () => setState(() => _selectedFilterIndex = index),
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(7.5),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5.5),
         decoration: BoxDecoration(
           color: isSelected
-              ? AppColors.primaryGreen
-              : (isDark ? AppColors.darkSurface2 : const Color(0xFFF1F3F5)),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: isSelected
-                ? AppColors.primaryGreen
-                : (isDark ? AppColors.darkBorder : const Color(0xFFE2E6EA)),
-            width: 0.8,
-          ),
+              ? (isDark ? const Color(0xFF3A3A3C) : Colors.white)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(7.5),
+          border: isSelected
+              ? Border.all(
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.10)
+                      : Colors.black.withValues(alpha: 0.06),
+                  width: 0.5,
+                )
+              : null,
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -592,20 +632,18 @@ class _TemplatesModalState extends ConsumerState<TemplatesModal> {
               label,
               style: TextStyle(
                 fontSize: 12,
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                color: isSelected
-                    ? Colors.white
-                    : (isDark
-                        ? AppColors.darkTextSecondary
-                        : AppColors.textSecondary),
+                fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                color: isSelected ? activeTextColor : inactiveTextColor,
               ),
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 5),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 5.5, vertical: 1),
               decoration: BoxDecoration(
                 color: isSelected
-                    ? Colors.white.withValues(alpha: 0.22)
+                    ? AppColors.primaryGreen.withValues(
+                        alpha: isDark ? 0.22 : 0.12,
+                      )
                     : (isDark
                         ? Colors.white.withValues(alpha: 0.08)
                         : Colors.black.withValues(alpha: 0.06)),
@@ -616,11 +654,7 @@ class _TemplatesModalState extends ConsumerState<TemplatesModal> {
                 style: TextStyle(
                   fontSize: 10.5,
                   fontWeight: FontWeight.w700,
-                  color: isSelected
-                      ? Colors.white
-                      : (isDark
-                          ? AppColors.darkTextMuted
-                          : AppColors.textMuted),
+                  color: isSelected ? activeTextColor : inactiveTextColor,
                 ),
               ),
             ),
@@ -705,17 +739,19 @@ class _TemplatesModalState extends ConsumerState<TemplatesModal> {
 
     return Container(
       decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        color: isDark ? const Color(0xFF1C1C1E) : Colors.white,
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: isDark ? AppColors.darkBorder : const Color(0xFFE9ECEF),
-          width: 1,
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.12)
+              : Colors.black.withValues(alpha: 0.08),
+          width: 0.5,
         ),
       ),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           onTap: () => _showVersionHistory(template),
           child: Padding(
             padding: EdgeInsets.all(isWide ? 14 : 12),
@@ -728,19 +764,22 @@ class _TemplatesModalState extends ConsumerState<TemplatesModal> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Container(
-                      width: isWide ? 42 : 38,
-                      height: isWide ? 42 : 38,
+                      width: 32,
+                      height: 32,
                       decoration: BoxDecoration(
-                        color: fileColor.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(9),
+                        color: fileColor.withValues(
+                          alpha: isDark ? 0.20 : 0.12,
+                        ),
+                        borderRadius: BorderRadius.circular(8),
                         border: Border.all(
-                          color: fileColor.withValues(alpha: 0.25),
+                          color: fileColor.withValues(alpha: 0.22),
+                          width: 0.5,
                         ),
                       ),
                       child: Icon(
                         fileIcon,
                         color: fileColor,
-                        size: isWide ? 22 : 20,
+                        size: 17,
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -779,8 +818,8 @@ class _TemplatesModalState extends ConsumerState<TemplatesModal> {
                                   ),
                                   borderRadius: BorderRadius.circular(20),
                                   border: Border.all(
-                                    color: statusColor.withValues(alpha: 0.28),
-                                    width: 0.8,
+                                    color: statusColor.withValues(alpha: 0.25),
+                                    width: 0.5,
                                   ),
                                 ),
                                 child: Row(
@@ -851,10 +890,10 @@ class _TemplatesModalState extends ConsumerState<TemplatesModal> {
                           color: AppColors.primaryGreen.withValues(
                             alpha: isDark ? 0.18 : 0.09,
                           ),
-                          borderRadius: BorderRadius.circular(6),
+                          borderRadius: BorderRadius.circular(7),
                           border: Border.all(
-                            color: AppColors.primaryGreen.withValues(alpha: 0.28),
-                            width: 0.7,
+                            color: AppColors.primaryGreen.withValues(alpha: 0.24),
+                            width: 0.5,
                           ),
                         ),
                         child: Row(
@@ -892,14 +931,14 @@ class _TemplatesModalState extends ConsumerState<TemplatesModal> {
                       ),
                       decoration: BoxDecoration(
                         color: isDark
-                            ? AppColors.darkSurface2
-                            : const Color(0xFFF3F5F7),
-                        borderRadius: BorderRadius.circular(6),
+                            ? const Color(0xFF2C2C2E)
+                            : const Color(0xFFF2F2F7),
+                        borderRadius: BorderRadius.circular(7),
                         border: Border.all(
                           color: isDark
-                              ? AppColors.darkBorder
-                              : const Color(0xFFE2E6EA),
-                          width: 0.6,
+                              ? Colors.white.withValues(alpha: 0.10)
+                              : Colors.black.withValues(alpha: 0.06),
+                          width: 0.5,
                         ),
                       ),
                       child: Row(
@@ -941,14 +980,14 @@ class _TemplatesModalState extends ConsumerState<TemplatesModal> {
                         ),
                         decoration: BoxDecoration(
                           color: isDark
-                              ? AppColors.darkSurface2
-                              : const Color(0xFFF3F5F7),
-                          borderRadius: BorderRadius.circular(6),
+                              ? const Color(0xFF2C2C2E)
+                              : const Color(0xFFF2F2F7),
+                          borderRadius: BorderRadius.circular(7),
                           border: Border.all(
                             color: isDark
-                                ? AppColors.darkBorder
-                                : const Color(0xFFE2E6EA),
-                            width: 0.6,
+                                ? Colors.white.withValues(alpha: 0.10)
+                                : Colors.black.withValues(alpha: 0.06),
+                            width: 0.5,
                           ),
                         ),
                         child: Row(
@@ -985,11 +1024,11 @@ class _TemplatesModalState extends ConsumerState<TemplatesModal> {
                 if (equalHeight) const Spacer(),
                 const SizedBox(height: 12),
                 Divider(
-                  height: 1,
-                  thickness: 1,
+                  height: 0.5,
+                  thickness: 0.5,
                   color: isDark
-                      ? AppColors.darkBorder.withValues(alpha: 0.7)
-                      : const Color(0xFFF1F3F5),
+                      ? Colors.white.withValues(alpha: 0.10)
+                      : Colors.black.withValues(alpha: 0.07),
                 ),
                 const SizedBox(height: 10),
 
@@ -1276,15 +1315,20 @@ class _TemplateFormDialogState extends ConsumerState<_TemplateFormDialog> {
                   Row(
                     children: [
                       Container(
-                        padding: const EdgeInsets.all(8),
+                        width: 32,
+                        height: 32,
                         decoration: BoxDecoration(
-                          color: AppColors.primaryGreen.withValues(alpha: 0.12),
+                          color: AppColors.primaryGreen.withValues(
+                            alpha: isDark ? 0.20 : 0.12,
+                          ),
                           borderRadius: BorderRadius.circular(8),
                         ),
-                        child: const Icon(
+                        child: Icon(
                           Icons.file_present_rounded,
-                          color: AppColors.primaryGreen,
-                          size: 20,
+                          color: isDark
+                              ? AppColors.primaryGreenLight
+                              : AppColors.primaryGreen,
+                          size: 17,
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -1357,10 +1401,15 @@ class _TemplateFormDialogState extends ConsumerState<_TemplateFormDialog> {
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: isDark ? AppColors.darkSurface2 : const Color(0xFFF8F9FA),
-                      borderRadius: BorderRadius.circular(10),
+                      color: isDark
+                          ? const Color(0xFF2C2C2E)
+                          : const Color(0xFFF2F2F7),
+                      borderRadius: BorderRadius.circular(14),
                       border: Border.all(
-                        color: isDark ? AppColors.darkBorder : const Color(0xFFE9ECEF),
+                        color: isDark
+                            ? Colors.white.withValues(alpha: 0.12)
+                            : Colors.black.withValues(alpha: 0.08),
+                        width: 0.5,
                       ),
                     ),
                     child: Column(
@@ -1502,8 +1551,17 @@ class _TemplateFormDialogState extends ConsumerState<_TemplateFormDialog> {
 
     if (isSideSheet) return formBody;
     return Dialog(
-      backgroundColor: isDark ? AppColors.darkSurfaceCard : Colors.white,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      backgroundColor: isDark ? const Color(0xFF1C1C1E) : Colors.white,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.12)
+              : Colors.black.withValues(alpha: 0.08),
+          width: 0.5,
+        ),
+      ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
         child: formBody,
@@ -1593,7 +1651,7 @@ class _TemplateVersionHistorySheetState
         decoration: isSideSheet
             ? null
             : BoxDecoration(
-                color: isDark ? AppColors.darkSurfaceCard : Colors.white,
+                color: isDark ? const Color(0xFF1C1C1E) : Colors.white,
                 borderRadius:
                     const BorderRadius.vertical(top: Radius.circular(20)),
               ),
@@ -1620,7 +1678,23 @@ class _TemplateVersionHistorySheetState
                 padding: const EdgeInsets.fromLTRB(20, 8, 16, 8),
                 child: Row(
                   children: [
-                    const Icon(Icons.history_rounded, color: AppColors.primaryGreen, size: 22),
+                    Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryGreen.withValues(
+                          alpha: isDark ? 0.20 : 0.12,
+                        ),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Icon(
+                        Icons.history_rounded,
+                        color: isDark
+                            ? AppColors.primaryGreenLight
+                            : AppColors.primaryGreen,
+                        size: 17,
+                      ),
+                    ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: templateAsync.maybeWhen(
@@ -1659,7 +1733,13 @@ class _TemplateVersionHistorySheetState
                   ],
                 ),
               ),
-              Divider(height: 1, color: isDark ? AppColors.darkBorder : Colors.grey.shade200),
+              Divider(
+                height: 0.5,
+                thickness: 0.5,
+                color: isDark
+                    ? Colors.white.withValues(alpha: 0.10)
+                    : Colors.black.withValues(alpha: 0.07),
+              ),
 
               // Versions List
               Expanded(
@@ -1684,8 +1764,11 @@ class _TemplateVersionHistorySheetState
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                       itemCount: versions.length,
                       separatorBuilder: (_, _) => Divider(
-                        height: 1,
-                        color: isDark ? AppColors.darkBorder : Colors.grey.shade100,
+                        height: 0.5,
+                        thickness: 0.5,
+                        color: isDark
+                            ? Colors.white.withValues(alpha: 0.10)
+                            : Colors.black.withValues(alpha: 0.07),
                       ),
                       itemBuilder: (context, i) {
                         final v = versions[i];
@@ -1699,14 +1782,19 @@ class _TemplateVersionHistorySheetState
                             clipBehavior: Clip.none,
                             children: [
                               Container(
-                                width: 40,
-                                height: 40,
+                                width: 32,
+                                height: 32,
                                 decoration: BoxDecoration(
-                                  color: fileColor.withValues(alpha: 0.12),
+                                  color: fileColor.withValues(
+                                    alpha: isDark ? 0.20 : 0.12,
+                                  ),
                                   borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(color: fileColor.withValues(alpha: 0.25)),
+                                  border: Border.all(
+                                    color: fileColor.withValues(alpha: 0.22),
+                                    width: 0.5,
+                                  ),
                                 ),
-                                child: Icon(fileIcon, color: fileColor, size: 20),
+                                child: Icon(fileIcon, color: fileColor, size: 17),
                               ),
                               if (isLatest)
                                 Positioned(
@@ -1805,10 +1893,13 @@ class _TemplateVersionHistorySheetState
                 Container(
                   padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: isDark ? AppColors.darkSurfaceCard : Colors.white,
+                  color: isDark ? const Color(0xFF1C1C1E) : Colors.white,
                   border: Border(
                     top: BorderSide(
-                      color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+                      color: isDark
+                          ? Colors.white.withValues(alpha: 0.12)
+                          : Colors.black.withValues(alpha: 0.08),
+                      width: 0.5,
                     ),
                   ),
                 ),

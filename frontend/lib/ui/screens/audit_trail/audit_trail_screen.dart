@@ -209,9 +209,17 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, kToolbarHeight + 24, 16, 0),
             child: Material(
-              color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-              elevation: 4,
-              borderRadius: BorderRadius.circular(12),
+              color: isDark ? const Color(0xFF1C1C1E) : Colors.white,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: BorderSide(
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.12)
+                      : Colors.black.withValues(alpha: 0.08),
+                  width: 0.5,
+                ),
+              ),
               child: AppSearchBar(
                 hint: hint,
                 controller: _searchController,
@@ -275,15 +283,20 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
                       child: Row(
                         children: [
                           Container(
-                            padding: const EdgeInsets.all(8),
+                            width: 32,
+                            height: 32,
                             decoration: BoxDecoration(
-                              color: AppColors.primaryGreen.withValues(alpha: 0.12),
+                              color: AppColors.primaryGreen.withValues(
+                                alpha: isDark ? 0.20 : 0.12,
+                              ),
                               borderRadius: BorderRadius.circular(8),
                             ),
-                            child: const Icon(
+                            child: Icon(
                               Icons.tune_rounded,
-                              size: 18,
-                              color: AppColors.primaryGreen,
+                              size: 17,
+                              color: isDark
+                                  ? AppColors.primaryGreenLight
+                                  : AppColors.primaryGreen,
                             ),
                           ),
                           const SizedBox(width: 12),
@@ -309,11 +322,11 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
                       ),
                     ),
                     Divider(
-                      height: 1,
-                      thickness: 1,
+                      height: 0.5,
+                      thickness: 0.5,
                       color: isDark
-                          ? Colors.white.withValues(alpha: 0.08)
-                          : Colors.grey.shade200,
+                          ? Colors.white.withValues(alpha: 0.10)
+                          : Colors.black.withValues(alpha: 0.07),
                     ),
 
                     // Body
@@ -356,44 +369,41 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
                                 ),
                               ),
                               const SizedBox(height: 8),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: (isActivities
-                                        ? ['All', 'Add', 'Update', 'Archive', 'Delete']
-                                        : ['All', 'Add', 'Update', 'Deactivate', 'Activate', 'Delete'])
-                                    .map((act) {
-                                  final isSel = (act == 'All' && (tempAction.isEmpty || tempAction == 'All')) ||
-                                      tempAction.toLowerCase() == act.toLowerCase();
-                                  return ChoiceChip(
-                                    label: Text(act),
-                                    selected: isSel,
-                                    showCheckmark: false,
-                                    selectedColor: AppColors.primaryGreen.withValues(alpha: 0.18),
-                                    backgroundColor: isDark
-                                        ? AppColors.darkSurface2
-                                        : Colors.grey.shade100,
-                                    side: BorderSide(
-                                      color: isSel
-                                          ? AppColors.primaryGreen
-                                          : (isDark
-                                              ? Colors.white.withValues(alpha: 0.08)
-                                              : Theme.of(context).dividerColor.withValues(alpha: 0.2)),
-                                    ),
-                                    labelStyle: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: isSel ? FontWeight.bold : FontWeight.normal,
-                                      color: isSel
-                                          ? AppColors.primaryGreen
-                                          : Theme.of(context).colorScheme.onSurface,
-                                    ),
-                                    onSelected: (selected) {
-                                      setDialogState(() {
-                                        tempAction = (act == 'All' || !selected) ? '' : act;
-                                      });
-                                    },
-                                  );
-                                }).toList(),
+                              Container(
+                                padding: const EdgeInsets.all(3),
+                                decoration: BoxDecoration(
+                                  color: isDark
+                                      ? const Color(0xFF2C2C2E)
+                                      : const Color(0xFFE5E5EA),
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                    color: isDark
+                                        ? Colors.white.withValues(alpha: 0.08)
+                                        : Colors.black.withValues(alpha: 0.04),
+                                    width: 0.5,
+                                  ),
+                                ),
+                                child: Wrap(
+                                  spacing: 4,
+                                  runSpacing: 4,
+                                  children: (isActivities
+                                          ? ['All', 'Add', 'Update', 'Archive', 'Delete']
+                                          : ['All', 'Add', 'Update', 'Deactivate', 'Activate', 'Delete'])
+                                      .map((act) {
+                                    final isSel = (act == 'All' && (tempAction.isEmpty || tempAction == 'All')) ||
+                                        tempAction.toLowerCase() == act.toLowerCase();
+                                    return _buildAppleFilterPill(
+                                      label: act,
+                                      isSelected: isSel,
+                                      isDark: isDark,
+                                      onTap: () {
+                                        setDialogState(() {
+                                          tempAction = (act == 'All' || isSel) ? '' : act;
+                                        });
+                                      },
+                                    );
+                                  }).toList(),
+                                ),
                               ),
                             ],
 
@@ -409,41 +419,38 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
                                 ),
                               ),
                               const SizedBox(height: 8),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: ['All', 'Admin', 'Teacher', 'Staff'].map((role) {
-                                  final isSel = (role == 'All' && (tempRole.isEmpty || tempRole == 'All')) ||
-                                      tempRole.toLowerCase() == role.toLowerCase();
-                                  return ChoiceChip(
-                                    label: Text(role),
-                                    selected: isSel,
-                                    showCheckmark: false,
-                                    selectedColor: AppColors.primaryGreen.withValues(alpha: 0.18),
-                                    backgroundColor: isDark
-                                        ? AppColors.darkSurface2
-                                        : Colors.grey.shade100,
-                                    side: BorderSide(
-                                      color: isSel
-                                          ? AppColors.primaryGreen
-                                          : (isDark
-                                              ? Colors.white.withValues(alpha: 0.08)
-                                              : Theme.of(context).dividerColor.withValues(alpha: 0.2)),
-                                    ),
-                                    labelStyle: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: isSel ? FontWeight.bold : FontWeight.normal,
-                                      color: isSel
-                                          ? AppColors.primaryGreen
-                                          : Theme.of(context).colorScheme.onSurface,
-                                    ),
-                                    onSelected: (selected) {
-                                      setDialogState(() {
-                                        tempRole = (role == 'All' || !selected) ? '' : role;
-                                      });
-                                    },
-                                  );
-                                }).toList(),
+                              Container(
+                                padding: const EdgeInsets.all(3),
+                                decoration: BoxDecoration(
+                                  color: isDark
+                                      ? const Color(0xFF2C2C2E)
+                                      : const Color(0xFFE5E5EA),
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                    color: isDark
+                                        ? Colors.white.withValues(alpha: 0.08)
+                                        : Colors.black.withValues(alpha: 0.04),
+                                    width: 0.5,
+                                  ),
+                                ),
+                                child: Wrap(
+                                  spacing: 4,
+                                  runSpacing: 4,
+                                  children: ['All', 'Admin', 'Teacher', 'Staff'].map((role) {
+                                    final isSel = (role == 'All' && (tempRole.isEmpty || tempRole == 'All')) ||
+                                        tempRole.toLowerCase() == role.toLowerCase();
+                                    return _buildAppleFilterPill(
+                                      label: role,
+                                      isSelected: isSel,
+                                      isDark: isDark,
+                                      onTap: () {
+                                        setDialogState(() {
+                                          tempRole = (role == 'All' || isSel) ? '' : role;
+                                        });
+                                      },
+                                    );
+                                  }).toList(),
+                                ),
                               ),
                             ],
                           ],
@@ -453,11 +460,11 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
 
                     // Footer Buttons
                     Divider(
-                      height: 1,
-                      thickness: 1,
+                      height: 0.5,
+                      thickness: 0.5,
                       color: isDark
-                          ? Colors.white.withValues(alpha: 0.08)
-                          : Colors.grey.shade200,
+                          ? Colors.white.withValues(alpha: 0.10)
+                          : Colors.black.withValues(alpha: 0.07),
                     ),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
@@ -480,7 +487,8 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
                             style: ElevatedButton.styleFrom(
                               backgroundColor: AppColors.primaryGreen,
                               foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
                             ),
                             onPressed: () {
@@ -532,20 +540,14 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
               constraints: const BoxConstraints(maxWidth: 440),
               child: Container(
                 decoration: BoxDecoration(
-                  color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-                  borderRadius: BorderRadius.circular(16),
+                  color: isDark ? const Color(0xFF1C1C1E) : Colors.white,
+                  borderRadius: BorderRadius.circular(14),
                   border: Border.all(
                     color: isDark
-                        ? Colors.white.withValues(alpha: 0.08)
-                        : Colors.grey.shade200,
+                        ? Colors.white.withValues(alpha: 0.12)
+                        : Colors.black.withValues(alpha: 0.08),
+                    width: 0.5,
                   ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.15),
-                      blurRadius: 10,
-                      offset: const Offset(0, 6),
-                    ),
-                  ],
                 ),
                 child: content,
               ),
@@ -559,14 +561,57 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
     }
   }
 
+  Widget _buildAppleFilterPill({
+    required String label,
+    required bool isSelected,
+    required bool isDark,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? (isDark ? const Color(0xFF3A3A3C) : Colors.white)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(7.5),
+          border: isSelected
+              ? Border.all(
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.10)
+                      : Colors.black.withValues(alpha: 0.06),
+                  width: 0.5,
+                )
+              : null,
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+            color: isSelected
+                ? (isDark ? AppColors.primaryGreenLight : AppColors.primaryGreen)
+                : (isDark ? const Color(0xFFAEAEB2) : const Color(0xFF636366)),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildTabSwitcher(bool isDark, {bool isMobile = false}) {
     return Container(
       height: isMobile ? 34 : 36,
       decoration: BoxDecoration(
-        color: isDark
-            ? Colors.black.withValues(alpha: 0.25)
-            : Colors.grey.withValues(alpha: 0.12),
+        color: isDark ? const Color(0xFF2C2C2E) : const Color(0xFFE5E5EA),
         borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.08)
+              : Colors.black.withValues(alpha: 0.04),
+          width: 0.5,
+        ),
       ),
       padding: const EdgeInsets.all(3),
       child: Row(
@@ -589,6 +634,54 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
             icon: Icons.devices_rounded,
             tab: AuditTab.sessions,
             isMobile: isMobile,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildActiveFilterChipPill({
+    required bool isDark,
+    required IconData icon,
+    required String label,
+    required VoidCallback onDeleted,
+  }) {
+    final onSurface = Theme.of(context).colorScheme.onSurface;
+    return Container(
+      margin: const EdgeInsets.only(right: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF2C2C2E) : const Color(0xFFF2F2F7),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.12)
+              : Colors.black.withValues(alpha: 0.08),
+          width: 0.5,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 12.5, color: onSurface.withValues(alpha: 0.7)),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w500,
+              color: onSurface,
+            ),
+          ),
+          const SizedBox(width: 4),
+          InkWell(
+            onTap: onDeleted,
+            borderRadius: BorderRadius.circular(10),
+            child: Icon(
+              Icons.close_rounded,
+              size: 13.5,
+              color: onSurface.withValues(alpha: 0.6),
+            ),
           ),
         ],
       ),
@@ -619,98 +712,62 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
       child: Row(
         children: [
           if (_fromDate != null || _toDate != null)
-            Padding(
-              padding: const EdgeInsets.only(right: 6),
-              child: Chip(
-                avatar: const Icon(Icons.calendar_today_rounded, size: 13),
-                label: Text(
-                  _fromDate != null && _toDate != null
-                      ? '${_fromDate!.month}/${_fromDate!.day} - ${_toDate!.month}/${_toDate!.day}'
-                      : _fromDate != null
-                          ? 'From ${_fromDate!.month}/${_fromDate!.day}'
-                          : 'To ${_toDate!.month}/${_toDate!.day}',
-                  style: const TextStyle(fontSize: 11),
-                ),
-                deleteIcon: const Icon(Icons.close, size: 14),
-                onDeleted: () {
-                  setState(() {
-                    _fromDate = null;
-                    _toDate = null;
-                  });
-                  if (_selectedTab == AuditTab.activities) {
-                    ref.read(activityQueryProvider.notifier).setDateFrom('');
-                    ref.read(activityQueryProvider.notifier).setDateTo('');
-                  } else if (_selectedTab == AuditTab.users) {
-                    ref.read(userHistoryQueryProvider.notifier).setDateFrom('');
-                    ref.read(userHistoryQueryProvider.notifier).setDateTo('');
-                  } else {
-                    ref.read(loginSessionsQueryProvider.notifier).setDateFrom('');
-                    ref.read(loginSessionsQueryProvider.notifier).setDateTo('');
-                  }
-                },
-                visualDensity: VisualDensity.compact,
-                padding: EdgeInsets.zero,
-                labelPadding: const EdgeInsets.symmetric(horizontal: 4),
-              ),
+            _buildActiveFilterChipPill(
+              isDark: isDark,
+              icon: Icons.calendar_today_rounded,
+              label: _fromDate != null && _toDate != null
+                  ? '${_fromDate!.month}/${_fromDate!.day} - ${_toDate!.month}/${_toDate!.day}'
+                  : _fromDate != null
+                      ? 'From ${_fromDate!.month}/${_fromDate!.day}'
+                      : 'To ${_toDate!.month}/${_toDate!.day}',
+              onDeleted: () {
+                setState(() {
+                  _fromDate = null;
+                  _toDate = null;
+                });
+                if (_selectedTab == AuditTab.activities) {
+                  ref.read(activityQueryProvider.notifier).setDateFrom('');
+                  ref.read(activityQueryProvider.notifier).setDateTo('');
+                } else if (_selectedTab == AuditTab.users) {
+                  ref.read(userHistoryQueryProvider.notifier).setDateFrom('');
+                  ref.read(userHistoryQueryProvider.notifier).setDateTo('');
+                } else {
+                  ref.read(loginSessionsQueryProvider.notifier).setDateFrom('');
+                  ref.read(loginSessionsQueryProvider.notifier).setDateTo('');
+                }
+              },
             ),
           if (currentAction.isNotEmpty && currentAction != 'All')
-            Padding(
-              padding: const EdgeInsets.only(right: 6),
-              child: Chip(
-                avatar: const Icon(Icons.bolt_rounded, size: 13),
-                label: Text(
-                  'Action: $currentAction',
-                  style: const TextStyle(fontSize: 11),
-                ),
-                deleteIcon: const Icon(Icons.close, size: 14),
-                onDeleted: () {
-                  if (_selectedTab == AuditTab.activities) {
-                    ref.read(activityQueryProvider.notifier).setAction('');
-                  } else if (_selectedTab == AuditTab.users) {
-                    ref.read(userHistoryQueryProvider.notifier).setAction('');
-                  }
-                },
-                visualDensity: VisualDensity.compact,
-                padding: EdgeInsets.zero,
-                labelPadding: const EdgeInsets.symmetric(horizontal: 4),
-              ),
+            _buildActiveFilterChipPill(
+              isDark: isDark,
+              icon: Icons.bolt_rounded,
+              label: 'Action: $currentAction',
+              onDeleted: () {
+                if (_selectedTab == AuditTab.activities) {
+                  ref.read(activityQueryProvider.notifier).setAction('');
+                } else if (_selectedTab == AuditTab.users) {
+                  ref.read(userHistoryQueryProvider.notifier).setAction('');
+                }
+              },
             ),
           if (currentRole.isNotEmpty && currentRole != 'All')
-            Padding(
-              padding: const EdgeInsets.only(right: 6),
-              child: Chip(
-                avatar: const Icon(Icons.badge_rounded, size: 13),
-                label: Text(
-                  'Role: $currentRole',
-                  style: const TextStyle(fontSize: 11),
-                ),
-                deleteIcon: const Icon(Icons.close, size: 14),
-                onDeleted: () {
-                  ref.read(userHistoryQueryProvider.notifier).setRole('');
-                },
-                visualDensity: VisualDensity.compact,
-                padding: EdgeInsets.zero,
-                labelPadding: const EdgeInsets.symmetric(horizontal: 4),
-              ),
+            _buildActiveFilterChipPill(
+              isDark: isDark,
+              icon: Icons.badge_rounded,
+              label: 'Role: $currentRole',
+              onDeleted: () {
+                ref.read(userHistoryQueryProvider.notifier).setRole('');
+              },
             ),
           if (currentSearch.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(right: 6),
-              child: Chip(
-                avatar: const Icon(Icons.search, size: 13),
-                label: Text(
-                  '"$currentSearch"',
-                  style: const TextStyle(fontSize: 11),
-                ),
-                deleteIcon: const Icon(Icons.close, size: 14),
-                onDeleted: () {
-                  _searchController.clear();
-                  _applySearch('');
-                },
-                visualDensity: VisualDensity.compact,
-                padding: EdgeInsets.zero,
-                labelPadding: const EdgeInsets.symmetric(horizontal: 4),
-              ),
+            _buildActiveFilterChipPill(
+              isDark: isDark,
+              icon: Icons.search,
+              label: '"$currentSearch"',
+              onDeleted: () {
+                _searchController.clear();
+                _applySearch('');
+              },
             ),
           if (_fromDate != null ||
               _toDate != null ||
@@ -797,18 +854,24 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
           children: [
             // ── Compact Header & Controls ─────────────────────────────
             Container(
+              margin: EdgeInsets.fromLTRB(
+                isMobile ? 16 : 24,
+                isMobile ? 12 : 16,
+                isMobile ? 16 : 24,
+                0,
+              ),
               padding: EdgeInsets.symmetric(
-                horizontal: isMobile ? 12 : 20,
-                vertical: isMobile ? 8 : 10,
+                horizontal: isMobile ? 12 : 14,
+                vertical: isMobile ? 10 : 10,
               ),
               decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surface,
-                border: Border(
-                  bottom: BorderSide(
-                    color: isDark
-                        ? Colors.white.withValues(alpha: 0.08)
-                        : Theme.of(context).dividerColor.withValues(alpha: 0.1),
-                  ),
+                color: isDark ? const Color(0xFF1C1C1E) : Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.12)
+                      : Colors.black.withValues(alpha: 0.08),
+                  width: 0.5,
                 ),
               ),
               child: Column(
@@ -823,9 +886,15 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
                         height: 38,
                         decoration: BoxDecoration(
                           color: isDark
-                              ? Colors.black.withValues(alpha: 0.25)
-                              : Colors.grey.withValues(alpha: 0.12),
+                              ? const Color(0xFF2C2C2E)
+                              : const Color(0xFFE5E5EA),
                           borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: isDark
+                                ? Colors.white.withValues(alpha: 0.08)
+                                : Colors.black.withValues(alpha: 0.04),
+                            width: 0.5,
+                          ),
                         ),
                         padding: const EdgeInsets.all(3),
                         child: Row(
@@ -1045,7 +1114,13 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
     required AuditTab tab,
     bool isMobile = false,
   }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final isSelected = _selectedTab == tab;
+    final activeColor =
+        isDark ? AppColors.primaryGreenLight : AppColors.primaryGreen;
+    final inactiveColor =
+        isDark ? const Color(0xFFAEAEB2) : const Color(0xFF636366);
+
     return GestureDetector(
       onTap: () {
         if (_selectedTab != tab) {
@@ -1059,20 +1134,21 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         padding: EdgeInsets.symmetric(
-          horizontal: isMobile ? 10 : 16,
-          vertical: isMobile ? 4 : 6,
+          horizontal: isMobile ? 10 : 14,
+          vertical: isMobile ? 4 : 5,
         ),
         decoration: BoxDecoration(
-          color: isSelected ? AppColors.primaryGreen : Colors.transparent,
-          borderRadius: BorderRadius.circular(9),
-          boxShadow: isSelected
-              ? [
-                  BoxShadow(
-                    color: AppColors.primaryGreen.withValues(alpha: 0.3),
-                    blurRadius: 4,
-                    offset: const Offset(0, 1),
-                  ),
-                ]
+          color: isSelected
+              ? (isDark ? const Color(0xFF3A3A3C) : Colors.white)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(7.5),
+          border: isSelected
+              ? Border.all(
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.10)
+                      : Colors.black.withValues(alpha: 0.06),
+                  width: 0.5,
+                )
               : null,
         ),
         child: Row(
@@ -1082,19 +1158,15 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
             Icon(
               icon,
               size: isMobile ? 15 : 16,
-              color: isSelected
-                  ? Colors.white
-                  : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
+              color: isSelected ? activeColor : inactiveColor,
             ),
-            SizedBox(width: isMobile ? 5 : 8),
+            SizedBox(width: isMobile ? 5 : 7),
             Text(
               label,
               style: TextStyle(
                 fontSize: isMobile ? 12.5 : 13,
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                color: isSelected
-                    ? Colors.white
-                    : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
+                fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                color: isSelected ? activeColor : inactiveColor,
               ),
             ),
           ],
@@ -1114,15 +1186,15 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
     required Widget child,
   }) {
     final borderColor = isDark
-        ? Colors.white.withValues(alpha: 0.08)
-        : Colors.grey.shade200;
+        ? Colors.white.withValues(alpha: 0.12)
+        : Colors.black.withValues(alpha: 0.08);
     final dividerColor = isDark
-        ? Colors.white.withValues(alpha: 0.08)
-        : Colors.grey.shade100;
-    final cardBg = isDark ? AppColors.darkSurfaceCard : Colors.white;
+        ? Colors.white.withValues(alpha: 0.10)
+        : Colors.black.withValues(alpha: 0.07);
+    final cardBg = isDark ? const Color(0xFF1C1C1E) : Colors.white;
     final itemRadius = BorderRadius.vertical(
-      top: isFirst ? const Radius.circular(12) : Radius.zero,
-      bottom: isLast ? const Radius.circular(12) : Radius.zero,
+      top: isFirst ? const Radius.circular(14) : Radius.zero,
+      bottom: isLast ? const Radius.circular(14) : Radius.zero,
     );
 
     return RepaintBoundary(
@@ -1132,10 +1204,14 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
           decoration: BoxDecoration(
             color: cardBg,
             border: Border(
-              left: BorderSide(color: borderColor),
-              right: BorderSide(color: borderColor),
-              top: isFirst ? BorderSide(color: borderColor) : BorderSide.none,
-              bottom: isLast ? BorderSide(color: borderColor) : BorderSide.none,
+              left: BorderSide(color: borderColor, width: 0.5),
+              right: BorderSide(color: borderColor, width: 0.5),
+              top: isFirst
+                  ? BorderSide(color: borderColor, width: 0.5)
+                  : BorderSide.none,
+              bottom: isLast
+                  ? BorderSide(color: borderColor, width: 0.5)
+                  : BorderSide.none,
             ),
           ),
           child: Column(
@@ -1156,8 +1232,9 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
               ),
               if (!isLast)
                 Divider(
-                  height: 1,
-                  thickness: 1,
+                  height: 0.5,
+                  thickness: 0.5,
+                  indent: 60,
                   color: dividerColor,
                 ),
             ],
@@ -1169,10 +1246,10 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
 
   Widget _buildAuditSkeletonLoader(bool isMobile, bool isDark) {
     final itemCount = isMobile ? 7 : 6;
-    final cardBg = isDark ? AppColors.darkSurfaceCard : Colors.white;
+    final cardBg = isDark ? const Color(0xFF1C1C1E) : Colors.white;
     final borderColor = isDark
-        ? Colors.white.withValues(alpha: 0.08)
-        : Colors.grey.shade200;
+        ? Colors.white.withValues(alpha: 0.12)
+        : Colors.black.withValues(alpha: 0.08);
 
     return ListView.separated(
       physics: const NeverScrollableScrollPhysics(),
@@ -1189,7 +1266,7 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
         final rowContent = Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const AppSkeletonLoader(width: 40, height: 40, borderRadius: 10),
+            const AppSkeletonLoader(width: 32, height: 32, borderRadius: 8),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
@@ -1247,8 +1324,8 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           decoration: BoxDecoration(
             color: cardBg,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: borderColor),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: borderColor, width: 0.5),
           ),
           child: rowContent,
         );
@@ -1341,18 +1418,22 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
                     children: [
                       // Action icon badge
                       Container(
-                        width: 40,
-                        height: 40,
+                        width: 32,
+                        height: 32,
                         decoration: BoxDecoration(
                           color: formatted.color.withValues(
-                            alpha: isDark ? 0.18 : 0.12,
+                            alpha: isDark ? 0.20 : 0.12,
                           ),
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: formatted.color.withValues(alpha: 0.22),
+                            width: 0.5,
+                          ),
                         ),
                         child: Icon(
                           formatted.icon,
                           color: formatted.color,
-                          size: 20,
+                          size: 17,
                         ),
                       ),
                       const SizedBox(width: 14),
@@ -1483,7 +1564,7 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
                   return Material(
                     color: Colors.transparent,
                     child: InkWell(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(14),
                       onTap: openDetails,
                       child: Container(
                         padding: const EdgeInsets.symmetric(
@@ -1492,23 +1573,15 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
                         ),
                         decoration: BoxDecoration(
                           color: isDark
-                              ? AppColors.darkSurfaceCard
+                              ? const Color(0xFF1C1C1E)
                               : Colors.white,
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(14),
                           border: Border.all(
                             color: isDark
-                                ? Colors.white.withValues(alpha: 0.08)
-                                : Theme.of(context)
-                                    .dividerColor
-                                    .withValues(alpha: 0.12),
+                                ? Colors.white.withValues(alpha: 0.12)
+                                : Colors.black.withValues(alpha: 0.08),
+                            width: 0.5,
                           ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.02),
-                              blurRadius: 4,
-                              offset: const Offset(0, 1),
-                            ),
-                          ],
                         ),
                         child: rowContent,
                       ),
@@ -1525,12 +1598,13 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
                 vertical: isMobile ? 8 : 12,
               ),
               decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surface,
+                color: isDark ? const Color(0xFF1C1C1E) : Colors.white,
                 border: Border(
                   top: BorderSide(
                     color: isDark
-                        ? Colors.white.withValues(alpha: 0.08)
-                        : Theme.of(context).dividerColor.withValues(alpha: 0.1),
+                        ? Colors.white.withValues(alpha: 0.12)
+                        : Colors.black.withValues(alpha: 0.08),
+                    width: 0.5,
                   ),
                 ),
               ),
@@ -1690,12 +1764,19 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
                     children: [
                       // Action Avatar
                       Container(
-                        padding: const EdgeInsets.all(10),
+                        width: 32,
+                        height: 32,
                         decoration: BoxDecoration(
-                          color: actionColor.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(10),
+                          color: actionColor.withValues(
+                            alpha: isDark ? 0.20 : 0.12,
+                          ),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: actionColor.withValues(alpha: 0.22),
+                            width: 0.5,
+                          ),
                         ),
-                        child: Icon(actionIcon, color: actionColor, size: 20),
+                        child: Icon(actionIcon, color: actionColor, size: 17),
                       ),
                       const SizedBox(width: 14),
                       // Content
@@ -1944,7 +2025,7 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
                   return Material(
                     color: Colors.transparent,
                     child: InkWell(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(14),
                       onTap: openDetails,
                       child: Container(
                         padding: const EdgeInsets.symmetric(
@@ -1953,23 +2034,15 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
                         ),
                         decoration: BoxDecoration(
                           color: isDark
-                              ? AppColors.darkSurfaceCard
+                              ? const Color(0xFF1C1C1E)
                               : Colors.white,
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(14),
                           border: Border.all(
                             color: isDark
-                                ? Colors.white.withValues(alpha: 0.08)
-                                : Theme.of(context)
-                                    .dividerColor
-                                    .withValues(alpha: 0.12),
+                                ? Colors.white.withValues(alpha: 0.12)
+                                : Colors.black.withValues(alpha: 0.08),
+                            width: 0.5,
                           ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.02),
-                              blurRadius: 4,
-                              offset: const Offset(0, 1),
-                            ),
-                          ],
                         ),
                         child: rowContent,
                       ),
@@ -1986,12 +2059,13 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
                 vertical: isMobile ? 8 : 12,
               ),
               decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surface,
+                color: isDark ? const Color(0xFF1C1C1E) : Colors.white,
                 border: Border(
                   top: BorderSide(
                     color: isDark
-                        ? Colors.white.withValues(alpha: 0.08)
-                        : Theme.of(context).dividerColor.withValues(alpha: 0.1),
+                        ? Colors.white.withValues(alpha: 0.12)
+                        : Colors.black.withValues(alpha: 0.08),
+                    width: 0.5,
                   ),
                 ),
               ),
@@ -2240,20 +2314,28 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
                     children: [
                       // Platform Avatar
                       Container(
-                        padding: const EdgeInsets.all(10),
+                        width: 32,
+                        height: 32,
                         decoration: BoxDecoration(
                           color: (isActive
                                   ? const Color(0xFF10B981)
                                   : Colors.grey)
-                              .withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(10),
+                              .withValues(alpha: isDark ? 0.20 : 0.12),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: (isActive
+                                    ? const Color(0xFF10B981)
+                                    : Colors.grey)
+                                .withValues(alpha: 0.22),
+                            width: 0.5,
+                          ),
                         ),
                         child: Icon(
                           platformIcon,
                           color: isActive
                               ? const Color(0xFF10B981)
                               : Colors.grey.shade600,
-                          size: 20,
+                          size: 17,
                         ),
                       ),
                       const SizedBox(width: 14),
@@ -2501,7 +2583,7 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
                   return Material(
                     color: Colors.transparent,
                     child: InkWell(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(14),
                       onTap: openDetails,
                       child: Container(
                         padding: const EdgeInsets.symmetric(
@@ -2510,23 +2592,15 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
                         ),
                         decoration: BoxDecoration(
                           color: isDark
-                              ? AppColors.darkSurfaceCard
+                              ? const Color(0xFF1C1C1E)
                               : Colors.white,
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(14),
                           border: Border.all(
                             color: isDark
-                                ? Colors.white.withValues(alpha: 0.08)
-                                : Theme.of(context)
-                                    .dividerColor
-                                    .withValues(alpha: 0.12),
+                                ? Colors.white.withValues(alpha: 0.12)
+                                : Colors.black.withValues(alpha: 0.08),
+                            width: 0.5,
                           ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.02),
-                              blurRadius: 4,
-                              offset: const Offset(0, 1),
-                            ),
-                          ],
                         ),
                         child: rowContent,
                       ),
@@ -2543,12 +2617,13 @@ class _AuditTrailScreenState extends ConsumerState<AuditTrailScreen> {
                 vertical: isMobile ? 8 : 12,
               ),
               decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surface,
+                color: isDark ? const Color(0xFF1C1C1E) : Colors.white,
                 border: Border(
                   top: BorderSide(
                     color: isDark
-                        ? Colors.white.withValues(alpha: 0.08)
-                        : Theme.of(context).dividerColor.withValues(alpha: 0.1),
+                        ? Colors.white.withValues(alpha: 0.12)
+                        : Colors.black.withValues(alpha: 0.08),
+                    width: 0.5,
                   ),
                 ),
               ),

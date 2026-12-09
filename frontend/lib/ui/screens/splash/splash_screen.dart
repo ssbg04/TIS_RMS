@@ -10,8 +10,6 @@ import '../login/login_screen.dart';
 import '../../layouts/windows_sidebar_layout.dart';
 import '../../layouts/android_bottom_nav_layout.dart';
 import '../../providers/auth_provider.dart';
-import '../../shared/widgets/abstract_background.dart';
-import '../../shared/widgets/app_button_loader.dart';
 import '../../shared/widgets/app_logo.dart';
 import '../../shared/dialogs/disconnected_dialog.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -51,10 +49,10 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     super.initState();
     _logoAnimController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1800),
-    )..repeat(reverse: true);
+      duration: const Duration(milliseconds: 2200),
+    );
 
-    _logoScaleAnimation = Tween<double>(begin: 0.94, end: 1.04).animate(
+    _logoScaleAnimation = Tween<double>(begin: 0.97, end: 1.02).animate(
       CurvedAnimation(parent: _logoAnimController, curve: Curves.easeInOut),
     );
 
@@ -66,6 +64,20 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     });
 
     _initializeApp();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    if (disableAnimations) {
+      if (_logoAnimController.isAnimating) {
+        _logoAnimController.stop();
+      }
+      _logoAnimController.value = 1.0;
+    } else if (!_logoAnimController.isAnimating) {
+      _logoAnimController.repeat(reverse: true);
+    }
   }
 
   @override
@@ -175,65 +187,75 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final isDesktop =
+        !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
+
+    final bgColor =
+        isDark ? const Color(0xFF000000) : const Color(0xFFF2F2F7);
+    final titleColor =
+        isDark ? const Color(0xFFFFFFFF) : const Color(0xFF1C1C1E);
+    final subtitleColor =
+        isDark ? AppColors.primaryGreenLight : AppColors.primaryGreen;
+    final mutedColor =
+        isDark ? const Color(0xFF8E8E93) : const Color(0xFF6E6E73);
+    final trackColor =
+        isDark ? const Color(0xFF2C2C2E) : const Color(0xFFE5E5EA);
+
+    const logoWidget = AppLogo(
+      width: 112,
+      height: 112,
+      showTooltip: false,
+    );
 
     return Scaffold(
-      body: AbstractBackground(
-        child: Column(
-          children: [
-            if (!kIsWeb &&
-                (Platform.isWindows || Platform.isLinux || Platform.isMacOS))
-              SizedBox(
-                height: 32,
-                child: WindowCaption(
-                  brightness: Brightness.dark,
-                  backgroundColor: AppColors.primaryGreen,
-                  title: const Text(
-                    'TIS RMS',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
-                    ),
+      backgroundColor: bgColor,
+      body: Column(
+        children: [
+          if (isDesktop)
+            SizedBox(
+              height: 32,
+              child: WindowCaption(
+                brightness: Brightness.dark,
+                backgroundColor: AppColors.primaryGreen,
+                title: const Text(
+                  'TIS RMS',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
               ),
-            Expanded(
+            ),
+          Expanded(
+            child: SafeArea(
+              top: !isDesktop,
               child: Center(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 32,
+                  ),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      ScaleTransition(
-                        scale: _logoScaleAnimation,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            boxShadow: [
-                              BoxShadow(
-                                color: (isDark ? Colors.black : Colors.green.shade900)
-                                    .withValues(alpha: 0.12),
-                                blurRadius: 10,
-                                spreadRadius: 2,
-                                offset: const Offset(0, 6),
-                              ),
-                            ],
-                          ),
-                          child: const AppLogo(
-                            width: 140,
-                            height: 140,
-                            showTooltip: false,
-                          ),
+                      if (disableAnimations)
+                        logoWidget
+                      else
+                        ScaleTransition(
+                          scale: _logoScaleAnimation,
+                          child: logoWidget,
                         ),
-                      ),
                       const SizedBox(height: 24),
                       Text(
                         'Talisay Integrated School',
                         style: TextStyle(
-                          fontSize: 26,
-                          fontWeight: FontWeight.bold,
-                          color: isDark ? Colors.white : AppColors.textPrimary,
-                          letterSpacing: 1.5,
+                          fontSize: 22,
+                          fontWeight: FontWeight.w700,
+                          color: titleColor,
+                          letterSpacing: -0.3,
+                          height: 1.2,
                         ),
                         textAlign: TextAlign.center,
                       ),
@@ -241,54 +263,68 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                       Text(
                         'Records Management System',
                         style: TextStyle(
-                          fontSize: 15,
+                          fontSize: 14,
                           fontWeight: FontWeight.w600,
-                          color: isDark ? AppColors.primaryGreen : AppColors.primaryGreen,
-                          letterSpacing: 0.5,
+                          color: subtitleColor,
+                          letterSpacing: -0.1,
                         ),
+                        textAlign: TextAlign.center,
                       ),
                       const SizedBox(height: 4),
                       Text(
                         'Tiaong, Quezon',
                         style: TextStyle(
-                          fontSize: 12,
-                          color: isDark ? Colors.white60 : Colors.grey.shade600,
-                          letterSpacing: 0.8,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w400,
+                          color: mutedColor,
+                          letterSpacing: -0.1,
                         ),
+                        textAlign: TextAlign.center,
                       ),
-                      const SizedBox(height: 40),
+                      const SizedBox(height: 36),
 
-                      // Smooth Loading Spinner
-                      const AppButtonLoader(
-                        size: 28,
-                        strokeWidth: 2.6,
-                        color: AppColors.primaryGreen,
-                      ),
-                      const SizedBox(height: 18),
-
-                      // Entertaining loading words with animated transitions
-                      AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 350),
-                        transitionBuilder: (child, animation) => FadeTransition(
-                          opacity: animation,
-                          child: SlideTransition(
-                            position: Tween<Offset>(
-                              begin: const Offset(0.0, 0.2),
-                              end: Offset.zero,
-                            ).animate(animation),
-                            child: child,
+                      // Subtle thin Apple progress indicator
+                      SizedBox(
+                        width: 144,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(2),
+                          child: LinearProgressIndicator(
+                            minHeight: 2.5,
+                            backgroundColor: trackColor,
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              subtitleColor,
+                            ),
                           ),
                         ),
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Status phrase with reduced-motion support
+                      AnimatedSwitcher(
+                        duration: disableAnimations
+                            ? Duration.zero
+                            : const Duration(milliseconds: 280),
+                        transitionBuilder: (child, animation) {
+                          if (disableAnimations) return child;
+                          return FadeTransition(
+                            opacity: animation,
+                            child: SlideTransition(
+                              position: Tween<Offset>(
+                                begin: const Offset(0.0, 0.15),
+                                end: Offset.zero,
+                              ).animate(animation),
+                              child: child,
+                            ),
+                          );
+                        },
                         child: Text(
                           _entertainingPhrases[_quoteIndex],
                           key: ValueKey<int>(_quoteIndex),
                           style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w500,
-                            color: isDark
-                                ? Colors.white70
-                                : AppColors.textSecondary,
-                            letterSpacing: 0.2,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w400,
+                            color: mutedColor,
+                            letterSpacing: -0.1,
                           ),
                           textAlign: TextAlign.center,
                         ),
@@ -298,8 +334,8 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                 ),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

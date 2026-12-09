@@ -96,6 +96,26 @@ class SettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  // Apple HIG System Settings palette & geometry constants
+  static const double _higCardRadius = 14.0;
+  static const Color _higLightCard = Color(0xFFFFFFFF);
+  static const Color _higDarkCard = Color(0xFF1C1C1E);
+  static const Color _higLightInset = Color(0xFFF2F2F7);
+  static const Color _higDarkInset = Color(0xFF2C2C2E);
+  static const Color _higLightBorder = Color(0xFFD1D1D6);
+  static const Color _higDarkBorder = Color(0xFF38383A);
+  static const Color _higLightDivider = Color(0xFFC6C6C8);
+  static const Color _higDarkDivider = Color(0xFF38383A);
+
+  Widget _buildHairlineDivider(bool isDark, {double indent = 0}) {
+    return Divider(
+      height: 0.5,
+      thickness: 0.5,
+      indent: indent,
+      color: isDark ? _higDarkDivider : _higLightDivider,
+    );
+  }
+
   // Profile controllers
   final _firstNameCtrl = TextEditingController();
   final _middleNameCtrl = TextEditingController();
@@ -802,32 +822,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Widget _buildDesktopSidebar(UserModel user, bool isDark) {
     return Container(
       decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-        borderRadius: BorderRadius.circular(AppSizes.radiusLarge),
+        color: isDark ? _higDarkCard : _higLightCard,
+        borderRadius: BorderRadius.circular(_higCardRadius),
         border: Border.all(
-          color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+          color: isDark ? _higDarkBorder : _higLightBorder,
+          width: 0.5,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: isDark
-                ? Colors.black.withValues(alpha: 0.25)
-                : Colors.black.withValues(alpha: 0.03),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
       ),
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: isDark ? AppColors.darkSurface2 : const Color(0xFFF9FAFB),
+              color: isDark ? _higDarkInset : _higLightInset,
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
-                color: isDark ? Colors.white12 : const Color(0xFFE5E7EB),
+                color: isDark ? _higDarkBorder : _higLightBorder,
+                width: 0.5,
               ),
             ),
             child: Row(
@@ -848,7 +861,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         '${user.firstName} ${user.lastName}',
                         style: const TextStyle(
                           fontSize: 14,
-                          fontWeight: FontWeight.bold,
+                          fontWeight: FontWeight.w600,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -857,8 +870,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                         decoration: BoxDecoration(
-                          color: AppColors.primaryGreen.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(4),
+                          color: AppColors.primaryGreen.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(5),
                         ),
                         child: Text(
                           user.role.toUpperCase().replaceAll('_', ' '),
@@ -875,9 +888,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 16),
-          const Divider(height: 1),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
+          _buildHairlineDivider(isDark),
+          const SizedBox(height: 10),
           _buildSidebarGroupLabel('ACCOUNT', isDark),
           _buildSidebarNavItem(
             key: _tourProfileKey,
@@ -1008,37 +1021,38 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           }
         },
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
           decoration: BoxDecoration(
             color: isSelected
-                ? AppColors.primaryGreen.withValues(alpha: isDark ? 0.2 : 0.1)
+                ? AppColors.primaryGreen.withValues(alpha: isDark ? 0.22 : 0.12)
                 : Colors.transparent,
             borderRadius: BorderRadius.circular(10),
-            border: isSelected
-                ? const Border(
-                    left: BorderSide(
-                      color: AppColors.primaryGreen,
-                      width: 3.5,
-                    ),
-                  )
-                : null,
           ),
           child: Row(
             children: [
-              Icon(
-                icon,
-                size: 20,
-                color: isSelected
-                    ? AppColors.primaryGreen
-                    : (isDark ? AppColors.darkTextSecondary : Colors.grey.shade700),
+              Container(
+                padding: const EdgeInsets.all(5),
+                decoration: BoxDecoration(
+                  color: isSelected
+                      ? AppColors.primaryGreen
+                      : (isDark ? _higDarkInset : _higLightInset),
+                  borderRadius: BorderRadius.circular(7),
+                ),
+                child: Icon(
+                  icon,
+                  size: 16,
+                  color: isSelected
+                      ? Colors.white
+                      : (isDark ? AppColors.darkTextSecondary : const Color(0xFF636366)),
+                ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   title,
                   style: TextStyle(
                     fontSize: 13.5,
-                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
                     color: isSelected
                         ? (isDark ? Colors.white : AppColors.primaryGreen)
                         : (isDark ? AppColors.darkTextPrimary : AppColors.textPrimary),
@@ -1074,15 +1088,22 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           onTap();
         },
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
           child: Row(
             children: [
-              Icon(
-                icon,
-                size: 20,
-                color: isDark ? AppColors.darkTextSecondary : Colors.grey.shade700,
+              Container(
+                padding: const EdgeInsets.all(5),
+                decoration: BoxDecoration(
+                  color: isDark ? _higDarkInset : _higLightInset,
+                  borderRadius: BorderRadius.circular(7),
+                ),
+                child: Icon(
+                  icon,
+                  size: 16,
+                  color: isDark ? AppColors.darkTextSecondary : const Color(0xFF636366),
+                ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1109,9 +1130,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
               ),
               Icon(
-                Icons.chevron_right,
-                size: 16,
-                color: isDark ? AppColors.darkTextMuted : Colors.grey.shade400,
+                Icons.chevron_right_rounded,
+                size: 18,
+                color: isDark ? const Color(0xFF636366) : const Color(0xFFC7C7CC),
               ),
             ],
           ),
@@ -1122,14 +1143,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   Widget _buildSidebarGroupLabel(String label, bool isDark) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
+      padding: const EdgeInsets.fromLTRB(10, 6, 10, 5),
       child: Text(
         label,
         style: TextStyle(
-          fontSize: 10.5,
-          fontWeight: FontWeight.bold,
-          letterSpacing: 0.8,
-          color: isDark ? AppColors.darkTextMuted : Colors.grey.shade500,
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.6,
+          color: isDark ? const Color(0xFF8E8E93) : const Color(0xFF6D6D72),
         ),
       ),
     );
@@ -1341,25 +1362,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       key: key,
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(_higCardRadius),
         onTap: () => _openSubpage(context, SettingsCategory.profile, user),
         child: Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-            borderRadius: BorderRadius.circular(16),
+            color: isDark ? _higDarkCard : _higLightCard,
+            borderRadius: BorderRadius.circular(_higCardRadius),
             border: Border.all(
-              color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+              color: isDark ? _higDarkBorder : _higLightBorder,
+              width: 0.5,
             ),
-            boxShadow: [
-              BoxShadow(
-                color: isDark
-                    ? Colors.black.withValues(alpha: 0.25)
-                    : Colors.black.withValues(alpha: 0.03),
-                blurRadius: 10,
-                offset: const Offset(0, 4),
-              ),
-            ],
           ),
           child: Row(
             children: [
@@ -1379,7 +1392,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       '${user.firstName} ${user.lastName}',
                       style: const TextStyle(
                         fontSize: 16,
-                        fontWeight: FontWeight.bold,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                     const SizedBox(height: 3),
@@ -1396,8 +1409,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
                       decoration: BoxDecoration(
-                        color: AppColors.primaryGreen.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(4),
+                        color: AppColors.primaryGreen.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(5),
                       ),
                       child: Text(
                         user.role.toUpperCase().replaceAll('_', ' '),
@@ -1413,8 +1426,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ),
               Icon(
                 Icons.chevron_right_rounded,
-                color: isDark ? AppColors.darkTextMuted : Colors.grey.shade400,
-                size: 24,
+                color: isDark ? const Color(0xFF636366) : const Color(0xFFC7C7CC),
+                size: 22,
               ),
             ],
           ),
@@ -1426,20 +1439,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Widget _buildMobileGroupedCard(List<Widget> children, bool isDark) {
     return Container(
       decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        color: isDark ? _higDarkCard : _higLightCard,
+        borderRadius: BorderRadius.circular(_higCardRadius),
         border: Border.all(
-          color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+          color: isDark ? _higDarkBorder : _higLightBorder,
+          width: 0.5,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: isDark
-                ? Colors.black.withValues(alpha: 0.25)
-                : Colors.black.withValues(alpha: 0.03),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -1515,10 +1520,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   Widget _buildMobileTileDivider(bool isDark) {
     return Divider(
-      height: 1,
-      thickness: 1,
-      indent: 52,
-      color: isDark ? Colors.white10 : Colors.grey.shade100,
+      height: 0.5,
+      thickness: 0.5,
+      indent: 56,
+      color: isDark ? _higDarkDivider : _higLightDivider,
     );
   }
 
@@ -1668,19 +1673,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite,
-        borderRadius: BorderRadius.circular(AppSizes.radiusLarge),
-        boxShadow: [
-          BoxShadow(
-            color: isDark
-                ? Colors.black.withValues(alpha: 0.25)
-                : Colors.black.withValues(alpha: 0.03),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        color: isDark ? _higDarkCard : _higLightCard,
+        borderRadius: BorderRadius.circular(_higCardRadius),
         border: Border.all(
-          color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+          color: isDark ? _higDarkBorder : _higLightBorder,
+          width: 0.5,
         ),
       ),
       padding: EdgeInsets.all(
@@ -1709,7 +1706,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       title,
                       style: const TextStyle(
                         fontSize: 20,
-                        fontWeight: FontWeight.bold,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.3,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -1730,7 +1728,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ],
           ),
           const SizedBox(height: 18),
-          const Divider(),
+          _buildHairlineDivider(isDark),
           const SizedBox(height: 18),
           child,
         ],
@@ -2022,10 +2020,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurface2 : const Color(0xFFF9FAFB),
-        borderRadius: BorderRadius.circular(12),
+        color: isDark ? _higDarkInset : _higLightInset,
+        borderRadius: BorderRadius.circular(_higCardRadius),
         border: Border.all(
-          color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+          color: isDark ? _higDarkBorder : _higLightBorder,
+          width: 0.5,
         ),
       ),
       child: Column(
@@ -2365,7 +2364,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                     }).toList(),
                                   ),
                                   const SizedBox(height: AppSizes.p16),
-                                  Divider(color: isDark ? AppColors.darkBorder : Colors.grey.shade200),
+                                  _buildHairlineDivider(isDark),
                                   const SizedBox(height: AppSizes.p12),
                                   Row(
                                     children: [
@@ -2551,7 +2550,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               }).toList(),
             ),
             const SizedBox(height: AppSizes.p16),
-            Divider(color: isDark ? AppColors.darkBorder : Colors.grey.shade200),
+            _buildHairlineDivider(isDark),
             const SizedBox(height: AppSizes.p12),
             Row(
               crossAxisAlignment: CrossAxisAlignment.center,
@@ -2603,450 +2602,477 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Widget _buildAppearanceSection(bool isDark) {
+    Widget groupedInsetCard(List<Widget> children) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: isDark ? _higDarkInset : _higLightInset,
+          borderRadius: BorderRadius.circular(_higCardRadius),
+          border: Border.all(
+            color: isDark ? _higDarkBorder : _higLightBorder,
+            width: 0.5,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: children,
+        ),
+      );
+    }
+
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        groupedInsetCard([
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              const Icon(
+                Icons.palette_outlined,
+                color: AppColors.primaryGreen,
+                size: 22,
+              ),
+              const SizedBox(width: AppSizes.p12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Theme Mode',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Choose your preferred theme mode.',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Theme.of(context)
+                            .colorScheme
+                            .onSurface
+                            .withValues(alpha: 0.7),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _buildHairlineDivider(isDark),
+          const SizedBox(height: 12),
+          Consumer(
+            builder: (context, ref, child) {
+              final themeMode = ref.watch(themeModeProvider);
+              final themeNotifier = ref.read(themeModeProvider.notifier);
+              final currentKey = themeNotifier.currentKey;
+              final isSystem = themeMode == ThemeMode.system;
+              final isDark = Theme.of(context).brightness == Brightness.dark;
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // System Theme Mode Switch Toggle
+                  Row(
+                    children: [
+                      TweenAnimationBuilder<Color?>(
+                        duration: const Duration(milliseconds: 300),
+                        curve: Curves.easeInOutCubic,
+                        tween: ColorTween(
+                          end: isSystem
+                              ? AppColors.primaryGreen
+                              : (isDark ? Colors.white54 : Colors.grey.shade600),
+                        ),
+                        builder: (context, iconColor, _) => Icon(
+                          Icons.brightness_auto_rounded,
+                          color: iconColor,
+                          size: 22,
+                        ),
+                      ),
+                      const SizedBox(width: AppSizes.p12),
+                      Expanded(
+                        child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.center,
+                            const Text(
+                              'System Theme',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            AnimatedDefaultTextStyle(
+                              duration: const Duration(milliseconds: 300),
+                              curve: Curves.easeInOutCubic,
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: isDark
+                                    ? AppColors.darkTextSecondary
+                                    : Colors.grey.shade600,
+                              ),
+                              child: const Text(
+                                'Match device system theme automatically',
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Switch(
+                        value: isSystem,
+                        activeThumbColor: AppColors.primaryGreen,
+                        onChanged: (val) {
+                          HapticService.selection();
+                          if (val) {
+                            themeNotifier.setThemeMode('system');
+                          } else {
+                            final sysDark =
+                                MediaQuery.of(context).platformBrightness ==
+                                    Brightness.dark;
+                            themeNotifier.setThemeMode(
+                              sysDark ? 'dark' : 'light',
+                            );
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Light / Dark Theme selector
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _buildThemeOptionCard(
+                          label: 'Light',
+                          icon: Icons.light_mode_rounded,
+                          value: 'light',
+                          currentValue: isSystem ? null : currentKey,
+                          isActive: !isSystem,
+                          onSelect: () => themeNotifier.setThemeMode('light'),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _buildThemeOptionCard(
+                          label: 'Dark',
+                          icon: Icons.dark_mode_rounded,
+                          value: 'dark',
+                          currentValue: isSystem ? null : currentKey,
+                          isActive: !isSystem,
+                          onSelect: () => themeNotifier.setThemeMode('dark'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  _buildHairlineDivider(isDark),
+                  const SizedBox(height: 12),
+                  // High Contrast Mode Switch Toggle
+                  Builder(
+                    builder: (context) {
+                      final isHighContrast = ref.watch(highContrastProvider);
+                      final accentColor = Theme.of(context).colorScheme.primary;
+                      return Row(
+                        children: [
+                          Icon(
+                            Icons.contrast_rounded,
+                            color: isHighContrast
+                                ? accentColor
+                                : (isDark
+                                    ? Colors.white54
+                                    : Colors.grey.shade600),
+                            size: 22,
+                          ),
+                          const SizedBox(width: AppSizes.p12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Icon(
-                                  Icons.palette_outlined,
-                                  color: AppColors.primaryGreen,
-                                  size: 22,
+                                const Text(
+                                  'High Contrast Mode',
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
-                                const SizedBox(width: AppSizes.p12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      const Text(
-                                        'Theme Mode',
-                                        style: TextStyle(
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        'Choose your preferred theme mode.',
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .onSurface
-                                              .withValues(alpha: 0.7),
-                                        ),
-                                      ),
-                                    ],
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Boost text, border, and background contrast for better readability',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: isDark
+                                        ? AppColors.darkTextSecondary
+                                        : AppColors.textSecondary,
                                   ),
                                 ),
                               ],
                             ),
-                            const SizedBox(height: AppSizes.p16),
-                            Consumer(
-                              builder: (context, ref, child) {
-                                final themeMode = ref.watch(themeModeProvider);
-                                final themeNotifier = ref.read(themeModeProvider.notifier);
-                                final currentKey = themeNotifier.currentKey;
-                                final isSystem = themeMode == ThemeMode.system;
-                                final isDark = Theme.of(context).brightness == Brightness.dark;
-
-                                return Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    // System Theme Mode Switch Toggle
-                                    Row(
-                                      children: [
-                                        TweenAnimationBuilder<Color?>(
-                                          duration: const Duration(milliseconds: 300),
-                                          curve: Curves.easeInOutCubic,
-                                          tween: ColorTween(
-                                            end: isSystem
-                                                ? AppColors.primaryGreen
-                                                : (isDark ? Colors.white54 : Colors.grey.shade600),
-                                          ),
-                                          builder: (context, iconColor, _) => Icon(
-                                            Icons.brightness_auto_rounded,
-                                            color: iconColor,
-                                            size: 22,
-                                          ),
-                                        ),
-                                        const SizedBox(width: AppSizes.p12),
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment: CrossAxisAlignment.start,
-                                            children: [
-                                              const Text(
-                                                'System Theme',
-                                                style: TextStyle(
-                                                  fontSize: 15,
-                                                  fontWeight: FontWeight.w600,
-                                                ),
-                                              ),
-                                              const SizedBox(height: 2),
-                                              AnimatedDefaultTextStyle(
-                                                duration: const Duration(milliseconds: 300),
-                                                curve: Curves.easeInOutCubic,
-                                                style: TextStyle(
-                                                  fontSize: 13,
-                                                  color: isDark
-                                                      ? AppColors.darkTextSecondary
-                                                      : Colors.grey.shade600,
-                                                ),
-                                                child: const Text('Match device system theme automatically'),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                        Switch(
-                                          value: isSystem,
-                                          activeThumbColor: AppColors.primaryGreen,
-                                          onChanged: (val) {
-                                            HapticService.selection();
-                                            if (val) {
-                                              themeNotifier.setThemeMode('system');
-                                            } else {
-                                              final sysDark = MediaQuery.of(context).platformBrightness == Brightness.dark;
-                                              themeNotifier.setThemeMode(sysDark ? 'dark' : 'light');
-                                            }
-                                          },
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: AppSizes.p16),
-
-                                    // Light / Dark Theme selector
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: _buildThemeOptionCard(
-                                            label: 'Light',
-                                            icon: Icons.light_mode_rounded,
-                                            value: 'light',
-                                            currentValue: isSystem ? null : currentKey,
-                                            isActive: !isSystem,
-                                            onSelect: () => themeNotifier.setThemeMode('light'),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 12),
-                                        Expanded(
-                                          child: _buildThemeOptionCard(
-                                            label: 'Dark',
-                                            icon: Icons.dark_mode_rounded,
-                                            value: 'dark',
-                                            currentValue: isSystem ? null : currentKey,
-                                            isActive: !isSystem,
-                                            onSelect: () => themeNotifier.setThemeMode('dark'),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: AppSizes.p16),
-                                    // High Contrast Mode Switch Toggle
-                                    Builder(
-                                      builder: (context) {
-                                        final isHighContrast = ref.watch(highContrastProvider);
-                                        final accentColor = Theme.of(context).colorScheme.primary;
-                                        return Row(
-                                          children: [
-                                            Icon(
-                                              Icons.contrast_rounded,
-                                              color: isHighContrast
-                                                  ? accentColor
-                                                  : (isDark ? Colors.white54 : Colors.grey.shade600),
-                                              size: 22,
-                                            ),
-                                            const SizedBox(width: AppSizes.p12),
-                                            Expanded(
-                                              child: Column(
-                                                crossAxisAlignment: CrossAxisAlignment.start,
-                                                children: [
-                                                  const Text(
-                                                    'High Contrast Mode',
-                                                    style: TextStyle(
-                                                      fontSize: 15,
-                                                      fontWeight: FontWeight.w600,
-                                                    ),
-                                                  ),
-                                                  const SizedBox(height: 2),
-                                                  Text(
-                                                    'Boost text, border, and background contrast for better readability',
-                                                    style: TextStyle(
-                                                      fontSize: 13,
-                                                      color: isDark
-                                                          ? AppColors.darkTextSecondary
-                                                          : AppColors.textSecondary,
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                            Switch(
-                                              value: isHighContrast,
-                                              activeThumbColor: accentColor,
-                                              onChanged: (val) {
-                                                HapticService.selection();
-                                                ref.read(highContrastProvider.notifier).setEnabled(val);
-                                              },
-                                            ),
-                                          ],
-                                        );
-                                      },
-                                    ),
-                                  ],
-                                );
-                              },
+                          ),
+                          Switch(
+                            value: isHighContrast,
+                            activeThumbColor: accentColor,
+                            onChanged: (val) {
+                              HapticService.selection();
+                              ref
+                                  .read(highContrastProvider.notifier)
+                                  .setEnabled(val);
+                            },
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ],
+              );
+            },
+          ),
+        ]),
+        const SizedBox(height: 14),
+        groupedInsetCard([
+          // Sound Effects Toggle
+          Consumer(
+            builder: (context, ref, _) {
+              final isSoundEnabled = ref.watch(soundEnabledProvider);
+              final isDark = Theme.of(context).brightness == Brightness.dark;
+              return Row(
+                children: [
+                  const Icon(
+                    Icons.volume_up_outlined,
+                    color: AppColors.primaryGreen,
+                    size: 22,
+                  ),
+                  const SizedBox(width: AppSizes.p12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Sound Effects',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Play audio feedback on user actions and alerts',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: isDark
+                                ? AppColors.darkTextSecondary
+                                : Colors.grey.shade600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Switch(
+                    value: isSoundEnabled,
+                    activeThumbColor: AppColors.primaryGreen,
+                    onChanged: (val) {
+                      ref
+                          .read(soundEnabledProvider.notifier)
+                          .setSoundEnabled(val);
+                    },
+                  ),
+                ],
+              );
+            },
+          ),
+          if (!kIsWeb && Platform.isWindows) ...[
+            const SizedBox(height: 12),
+            _buildHairlineDivider(isDark, indent: 34),
+            const SizedBox(height: 12),
+            // Minimize to System Tray Toggle
+            Consumer(
+              builder: (context, ref, _) {
+                final minimizeToTray = ref.watch(windowsMinimizeToTrayProvider);
+                final isDark = Theme.of(context).brightness == Brightness.dark;
+                return Row(
+                  children: [
+                    const Icon(
+                      Icons.notifications_active_outlined,
+                      color: AppColors.primaryGreen,
+                      size: 22,
+                    ),
+                    const SizedBox(width: AppSizes.p12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Minimize to System Tray',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
                             ),
-                            const Divider(height: 32),
-                            // Sound Effects Toggle
-                            Consumer(
-                              builder: (context, ref, _) {
-                                final isSoundEnabled = ref.watch(soundEnabledProvider);
-                                final isDark = Theme.of(context).brightness == Brightness.dark;
-                                return Row(
-                                  children: [
-                                    const Icon(
-                                      Icons.volume_up_outlined,
-                                      color: AppColors.primaryGreen,
-                                      size: 22,
-                                    ),
-                                    const SizedBox(width: AppSizes.p12),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          const Text(
-                                            'Sound Effects',
-                                            style: TextStyle(
-                                              fontSize: 15,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            'Play audio feedback on user actions and alerts',
-                                            style: TextStyle(
-                                              fontSize: 13,
-                                              color: isDark
-                                                  ? AppColors.darkTextSecondary
-                                                  : Colors.grey.shade600,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    Switch(
-                                      value: isSoundEnabled,
-                                      activeThumbColor: AppColors.primaryGreen,
-                                      onChanged: (val) {
-                                        ref
-                                            .read(soundEnabledProvider.notifier)
-                                            .setSoundEnabled(val);
-                                      },
-                                    ),
-                                  ],
-                                );
-                              },
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Keep running in the tray on close to receive Windows alerts',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: isDark
+                                  ? AppColors.darkTextSecondary
+                                  : Colors.grey.shade600,
                             ),
-                            if (!kIsWeb && Platform.isWindows) ...[
-                              const SizedBox(height: AppSizes.p16),
-                              // Minimize to System Tray Toggle
-                              Consumer(
-                                builder: (context, ref, _) {
-                                  final minimizeToTray =
-                                      ref.watch(windowsMinimizeToTrayProvider);
-                                  final isDark =
-                                      Theme.of(context).brightness ==
-                                      Brightness.dark;
-                                  return Row(
-                                    children: [
-                                      const Icon(
-                                        Icons.notifications_active_outlined,
-                                        color: AppColors.primaryGreen,
-                                        size: 22,
-                                      ),
-                                      const SizedBox(width: AppSizes.p12),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            const Text(
-                                              'Minimize to System Tray',
-                                              style: TextStyle(
-                                                fontSize: 15,
-                                                fontWeight: FontWeight.w600,
-                                              ),
-                                            ),
-                                            const SizedBox(height: 2),
-                                            Text(
-                                              'Keep running in the tray on close to receive Windows alerts',
-                                              style: TextStyle(
-                                                fontSize: 13,
-                                                color: isDark
-                                                    ? AppColors.darkTextSecondary
-                                                    : Colors.grey.shade600,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      Switch(
-                                        value: minimizeToTray,
-                                        activeThumbColor: AppColors.primaryGreen,
-                                        onChanged: (val) {
-                                          ref
-                                              .read(
-                                                windowsMinimizeToTrayProvider
-                                                    .notifier,
-                                              )
-                                              .setEnabled(val);
-                                        },
-                                      ),
-                                    ],
-                                  );
-                                },
-                              ),
-                              const SizedBox(height: AppSizes.p16),
-                              // Launch on Windows Startup Toggle
-                              Consumer(
-                                builder: (context, ref, _) {
-                                  final autoStartup =
-                                      ref.watch(windowsAutoStartupProvider);
-                                  final isDark =
-                                      Theme.of(context).brightness ==
-                                      Brightness.dark;
-                                  return Row(
-                                    children: [
-                                      const Icon(
-                                        Icons.power_settings_new_rounded,
-                                        color: AppColors.primaryGreen,
-                                        size: 22,
-                                      ),
-                                      const SizedBox(width: AppSizes.p12),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            const Text(
-                                              'Launch on Windows Startup',
-                                              style: TextStyle(
-                                                fontSize: 15,
-                                                fontWeight: FontWeight.w600,
-                                              ),
-                                            ),
-                                            const SizedBox(height: 2),
-                                            Text(
-                                              'Start minimized in the system tray when signing in to Windows',
-                                              style: TextStyle(
-                                                fontSize: 13,
-                                                color: isDark
-                                                    ? AppColors.darkTextSecondary
-                                                    : Colors.grey.shade600,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      Switch(
-                                        value: autoStartup,
-                                        activeThumbColor: AppColors.primaryGreen,
-                                        onChanged: (val) {
-                                          ref
-                                              .read(
-                                                windowsAutoStartupProvider
-                                                    .notifier,
-                                              )
-                                              .setEnabled(val);
-                                        },
-                                      ),
-                                    ],
-                                  );
-                                },
-                              ),
-                              const SizedBox(height: AppSizes.p12),
-                              Align(
-                                alignment: Alignment.centerRight,
-                                child: OutlinedButton.icon(
-                                  onPressed: () async {
-                                    final sound = ref.read(soundEnabledProvider);
-                                    await WindowsDesktopService.instance
-                                        .showToast(
-                                      title: 'TIS RMS Notification Test',
-                                      body:
-                                          'Windows desktop alerts are working!',
-                                      sound: sound,
-                                    );
-                                  },
-                                  icon: const Icon(
-                                    Icons.notifications_outlined,
-                                    size: 16,
-                                  ),
-                                  label: const Text('Test Windows Alert'),
-                                  style: OutlinedButton.styleFrom(
-                                    foregroundColor: AppColors.primaryGreen,
-                                    side: const BorderSide(
-                                      color: AppColors.primaryGreen,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                            if (kIsWeb || !Platform.isWindows) ...[
-                              const SizedBox(height: AppSizes.p16),
-                              // Vibration & Haptics Toggle
-                              Consumer(
-                                builder: (context, ref, _) {
-                                  final isVibrationEnabled = ref.watch(vibrationEnabledProvider);
-                                  final isDark = Theme.of(context).brightness == Brightness.dark;
-                                  return Row(
-                                    children: [
-                                      const Icon(
-                                        Icons.vibration_rounded,
-                                        color: AppColors.primaryGreen,
-                                        size: 22,
-                                      ),
-                                      const SizedBox(width: AppSizes.p12),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          children: [
-                                            const Text(
-                                              'Vibration & Haptics',
-                                              style: TextStyle(
-                                                fontSize: 15,
-                                                fontWeight: FontWeight.w600,
-                                              ),
-                                            ),
-                                            const SizedBox(height: 2),
-                                            Text(
-                                              'Enable haptic feedback on touch interactions (mobile)',
-                                              style: TextStyle(
-                                                fontSize: 13,
-                                                color: isDark
-                                                    ? AppColors.darkTextSecondary
-                                                    : Colors.grey.shade600,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      Switch(
-                                        value: isVibrationEnabled,
-                                        activeThumbColor: AppColors.primaryGreen,
-                                        onChanged: (val) {
-                                          ref
-                                              .read(vibrationEnabledProvider.notifier)
-                                              .setVibrationEnabled(val);
-                                        },
-                                      ),
-                                    ],
-                                  );
-                                },
-                              ),
-                            ],
-                          ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    Switch(
+                      value: minimizeToTray,
+                      activeThumbColor: AppColors.primaryGreen,
+                      onChanged: (val) {
+                        ref
+                            .read(windowsMinimizeToTrayProvider.notifier)
+                            .setEnabled(val);
+                      },
+                    ),
+                  ],
+                );
+              },
+            ),
+            const SizedBox(height: 12),
+            _buildHairlineDivider(isDark, indent: 34),
+            const SizedBox(height: 12),
+            // Launch on Windows Startup Toggle
+            Consumer(
+              builder: (context, ref, _) {
+                final autoStartup = ref.watch(windowsAutoStartupProvider);
+                final isDark = Theme.of(context).brightness == Brightness.dark;
+                return Row(
+                  children: [
+                    const Icon(
+                      Icons.power_settings_new_rounded,
+                      color: AppColors.primaryGreen,
+                      size: 22,
+                    ),
+                    const SizedBox(width: AppSizes.p12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Launch on Windows Startup',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Start minimized in the system tray when signing in to Windows',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: isDark
+                                  ? AppColors.darkTextSecondary
+                                  : Colors.grey.shade600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Switch(
+                      value: autoStartup,
+                      activeThumbColor: AppColors.primaryGreen,
+                      onChanged: (val) {
+                        ref
+                            .read(windowsAutoStartupProvider.notifier)
+                            .setEnabled(val);
+                      },
+                    ),
+                  ],
+                );
+              },
+            ),
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerRight,
+              child: OutlinedButton.icon(
+                onPressed: () async {
+                  final sound = ref.read(soundEnabledProvider);
+                  await WindowsDesktopService.instance.showToast(
+                    title: 'TIS RMS Notification Test',
+                    body: 'Windows desktop alerts are working!',
+                    sound: sound,
+                  );
+                },
+                icon: const Icon(
+                  Icons.notifications_outlined,
+                  size: 16,
+                ),
+                label: const Text('Test Windows Alert'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.primaryGreen,
+                  side: const BorderSide(
+                    color: AppColors.primaryGreen,
+                  ),
+                ),
+              ),
+            ),
+          ],
+          if (kIsWeb || !Platform.isWindows) ...[
+            const SizedBox(height: 12),
+            _buildHairlineDivider(isDark, indent: 34),
+            const SizedBox(height: 12),
+            // Vibration & Haptics Toggle
+            Consumer(
+              builder: (context, ref, _) {
+                final isVibrationEnabled = ref.watch(vibrationEnabledProvider);
+                final isDark = Theme.of(context).brightness == Brightness.dark;
+                return Row(
+                  children: [
+                    const Icon(
+                      Icons.vibration_rounded,
+                      color: AppColors.primaryGreen,
+                      size: 22,
+                    ),
+                    const SizedBox(width: AppSizes.p12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Vibration & Haptics',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Enable haptic feedback on touch interactions (mobile)',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: isDark
+                                  ? AppColors.darkTextSecondary
+                                  : Colors.grey.shade600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Switch(
+                      value: isVibrationEnabled,
+                      activeThumbColor: AppColors.primaryGreen,
+                      onChanged: (val) {
+                        ref
+                            .read(vibrationEnabledProvider.notifier)
+                            .setVibrationEnabled(val);
+                      },
+                    ),
+                  ],
+                );
+              },
+            ),
+          ],
+        ]),
+      ],
     );
   }
 
@@ -3213,10 +3239,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-                  borderRadius: BorderRadius.circular(10),
+                  color: isDark ? _higDarkCard : _higLightCard,
+                  borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+                    color: isDark ? _higDarkBorder : _higLightBorder,
+                    width: 0.5,
                   ),
                 ),
                 child: Column(
@@ -3292,10 +3319,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 width: double.infinity,
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-                  borderRadius: BorderRadius.circular(10),
+                  color: isDark ? _higDarkCard : _higLightCard,
+                  borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+                    color: isDark ? _higDarkBorder : _higLightBorder,
+                    width: 0.5,
                   ),
                 ),
                 child: Wrap(
@@ -3366,10 +3394,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 decoration: BoxDecoration(
-                  color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-                  borderRadius: BorderRadius.circular(8),
+                  color: isDark ? _higDarkCard : _higLightCard,
+                  borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+                    color: isDark ? _higDarkBorder : _higLightBorder,
+                    width: 0.5,
                   ),
                 ),
                 child: Wrap(
@@ -3671,10 +3700,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 width: double.infinity,
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-                  borderRadius: BorderRadius.circular(10),
+                  color: isDark ? _higDarkCard : _higLightCard,
+                  borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: isDark ? AppColors.darkBorder : Colors.grey.withValues(alpha: 0.25),
+                    color: isDark ? _higDarkBorder : _higLightBorder,
+                    width: 0.5,
                   ),
                 ),
                 child: LayoutBuilder(
@@ -4072,14 +4102,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
           color: isSelected
-              ? AppColors.primaryGreen.withValues(alpha: isDark ? 0.2 : 0.1)
-              : (isDark ? AppColors.darkSurface2 : AppColors.pageBackground),
+              ? AppColors.primaryGreen.withValues(alpha: isDark ? 0.22 : 0.12)
+              : (isDark ? _higDarkCard : _higLightCard),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: isSelected
                 ? AppColors.primaryGreen
-                : (isDark ? Colors.white12 : Colors.grey.shade300),
-            width: isSelected ? 1.8 : 1.0,
+                : (isDark ? _higDarkBorder : _higLightBorder),
+            width: isSelected ? 1.5 : 0.5,
           ),
         ),
         child: Row(

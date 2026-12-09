@@ -1049,9 +1049,17 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, kToolbarHeight + 24, 16, 0),
             child: Material(
-              color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-              elevation: 4,
-              borderRadius: BorderRadius.circular(12),
+              color: isDark ? const Color(0xFF1C1C1E) : const Color(0xFFFFFFFF),
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: BorderSide(
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.10)
+                      : Colors.black.withValues(alpha: 0.07),
+                  width: 0.5,
+                ),
+              ),
               child: AppSearchBar(
                 key: _searchBarKey,
                 hint: 'Search by name, LRN, file…',
@@ -1135,20 +1143,14 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
     ref.invalidate(studentFoldersProvider);
   }
 
-  Widget _buildSegmentedTabSwitcher(bool isDark, bool isMobile, bool isMobileOrAndroid) {
+  Widget _buildSegmentedTabSwitcher(bool isDark, bool isMobile) {
     final activeIndex = _tabController.index;
     return Container(
       height: 36,
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurface2 : const Color(0xFFF1F3F5),
-        borderRadius: BorderRadius.circular(9),
-        border: Border.all(
-          color: isDark
-              ? Colors.white.withValues(alpha: 0.08)
-              : const Color(0xFFE9ECEF),
-          width: 1,
-        ),
+        color: isDark ? const Color(0xFF2C2C2E) : const Color(0xFFE5E5EA),
+        borderRadius: BorderRadius.circular(10),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -1161,7 +1163,6 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
             isSelected: activeIndex == 0,
             isDark: isDark,
             isMobile: isMobile,
-            isMobileOrAndroid: isMobileOrAndroid,
           ),
           const SizedBox(width: 2),
           _buildSegmentedTabItem(
@@ -1172,7 +1173,6 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
             isSelected: activeIndex == 1,
             isDark: isDark,
             isMobile: isMobile,
-            isMobileOrAndroid: isMobileOrAndroid,
           ),
           const SizedBox(width: 2),
           _buildSegmentedTabItem(
@@ -1183,7 +1183,6 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
             isSelected: activeIndex == 2,
             isDark: isDark,
             isMobile: isMobile,
-            isMobileOrAndroid: isMobileOrAndroid,
           ),
         ],
       ),
@@ -1198,12 +1197,16 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
     required bool isSelected,
     required bool isDark,
     required bool isMobile,
-    required bool isMobileOrAndroid,
   }) {
+    final activeFg =
+        isDark ? AppColors.primaryGreenLight : AppColors.primaryGreen;
+    final inactiveFg =
+        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
+
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(7),
+        borderRadius: BorderRadius.circular(8),
         onTap: () {
           if (_tabController.index == index) {
             if (index == 0 && _openedFolderStudentId != null) {
@@ -1217,20 +1220,21 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
           duration: const Duration(milliseconds: 180),
           curve: Curves.easeInOut,
           padding: EdgeInsets.symmetric(
-            horizontal: isMobile ? 5 : 13,
+            horizontal: isMobile ? 6 : 13,
             vertical: 4,
           ),
           decoration: BoxDecoration(
-            color: isSelected ? AppColors.primaryGreen : Colors.transparent,
-            borderRadius: BorderRadius.circular(7),
-            boxShadow: isSelected && !isDark && !isMobileOrAndroid
-                ? [
-                    BoxShadow(
-                      color: AppColors.primaryGreen.withValues(alpha: 0.25),
-                      blurRadius: 4,
-                      offset: const Offset(0, 1),
-                    ),
-                  ]
+            color: isSelected
+                ? (isDark ? const Color(0xFF1C1C1E) : const Color(0xFFFFFFFF))
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+            border: isSelected
+                ? Border.all(
+                    color: isDark
+                        ? Colors.white.withValues(alpha: 0.10)
+                        : Colors.black.withValues(alpha: 0.06),
+                    width: 0.5,
+                  )
                 : null,
           ),
           child: Row(
@@ -1239,11 +1243,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
               Icon(
                 isSelected ? activeIcon : icon,
                 size: isMobile ? 14 : 15,
-                color: isSelected
-                    ? Colors.white
-                    : (isDark
-                        ? AppColors.darkTextSecondary
-                        : AppColors.textSecondary),
+                color: isSelected ? activeFg : inactiveFg,
               ),
               SizedBox(width: isMobile ? 3 : 5),
               Text(
@@ -1251,11 +1251,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
                 style: TextStyle(
                   fontSize: isMobile ? 11.5 : 12.5,
                   fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                  color: isSelected
-                      ? Colors.white
-                      : (isDark
-                          ? AppColors.darkTextSecondary
-                          : AppColors.textSecondary),
+                  color: isSelected ? activeFg : inactiveFg,
                 ),
               ),
             ],
@@ -1276,7 +1272,6 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
     AsyncValue<List<String>> statusesAsync,
   ) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final isMobileOrAndroid = isMobile || defaultTargetPlatform == TargetPlatform.android;
 
     return RepaintBoundary(
       child: Container(
@@ -1289,21 +1284,16 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
         decoration: isMobile
             ? null
             : BoxDecoration(
-                color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-                borderRadius: BorderRadius.circular(12),
+                color: isDark
+                    ? const Color(0xFF1C1C1E)
+                    : const Color(0xFFFFFFFF),
+                borderRadius: BorderRadius.circular(14),
                 border: Border.all(
-                  color: isDark ? AppColors.darkBorder : AppColors.borderLight,
-                  width: 1.0,
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.10)
+                      : Colors.black.withValues(alpha: 0.07),
+                  width: 0.5,
                 ),
-                boxShadow: isMobileOrAndroid
-                    ? null
-                    : [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.05),
-                          blurRadius: 8,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
               ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
@@ -1389,13 +1379,14 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
                             ),
                             decoration: BoxDecoration(
                               color: isDark
-                                  ? AppColors.darkSurface2
-                                  : const Color(0xFFF1F3F5),
-                              borderRadius: BorderRadius.circular(12),
+                                  ? Colors.white.withValues(alpha: 0.06)
+                                  : const Color(0xFFF2F2F7),
+                              borderRadius: BorderRadius.circular(10),
                               border: Border.all(
                                 color: isDark
-                                    ? Colors.white.withValues(alpha: 0.08)
-                                    : const Color(0xFFE9ECEF),
+                                    ? Colors.white.withValues(alpha: 0.10)
+                                    : Colors.black.withValues(alpha: 0.07),
+                                width: 0.5,
                               ),
                             ),
                             child: Text(
@@ -1440,7 +1431,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
                 ),
               ),
             ] else ...[
-              _buildSegmentedTabSwitcher(isDark, isMobile, isMobileOrAndroid),
+              _buildSegmentedTabSwitcher(isDark, isMobile),
               // Clear student filter chip (compact)
               if (isStudentFiltered) ...[
                 const SizedBox(width: 8),
@@ -1633,9 +1624,10 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primaryGreen,
                     foregroundColor: Colors.white,
+                    elevation: 0,
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8.0),
+                      borderRadius: BorderRadius.circular(10.0),
                     ),
                   ),
                 ),
@@ -1935,11 +1927,16 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
                   ),
             style: OutlinedButton.styleFrom(
               foregroundColor: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
-              side: BorderSide(color: isDark ? AppColors.darkBorder : Colors.grey.shade300),
+              side: BorderSide(
+                color: isDark
+                    ? Colors.white.withValues(alpha: 0.10)
+                    : Colors.black.withValues(alpha: 0.07),
+                width: 0.5,
+              ),
               padding: compact
                   ? const EdgeInsets.all(10)
                   : const EdgeInsets.symmetric(horizontal: 14),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             ),
           ),
         );
@@ -1965,25 +1962,17 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
         bottom: bottomMargin ?? (isMobile ? 6 : 16),
       ),
       decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite,
-        borderRadius: BorderRadius.circular(12),
-        border: isMobile
-            ? Border.all(
-                color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
-              )
-            : null,
-        boxShadow: isMobile
-            ? null
-            : [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.04),
-                  blurRadius: 10,
-                  offset: const Offset(0, 2),
-                ),
-              ],
+        color: isDark ? const Color(0xFF1C1C1E) : const Color(0xFFFFFFFF),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.10)
+              : Colors.black.withValues(alpha: 0.07),
+          width: 0.5,
+        ),
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         child: child,
       ),
     );
@@ -2282,11 +2271,11 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
 
         if (!_isGridView) {
           final borderColor = isDark
-              ? Colors.white.withValues(alpha: 0.08)
-              : Colors.grey.shade200;
+              ? Colors.white.withValues(alpha: 0.10)
+              : Colors.black.withValues(alpha: 0.07);
           final dividerColor = isDark
               ? Colors.white.withValues(alpha: 0.08)
-              : Colors.grey.shade100;
+              : Colors.black.withValues(alpha: 0.06);
 
           return Column(
             children: [
@@ -2306,10 +2295,10 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
                     final isLast = i == paginatedFolders.length - 1;
                     final itemRadius = BorderRadius.vertical(
                       top: isFirst
-                          ? const Radius.circular(12)
+                          ? const Radius.circular(14)
                           : Radius.zero,
                       bottom: isLast
-                          ? const Radius.circular(12)
+                          ? const Radius.circular(14)
                           : Radius.zero,
                     );
 
@@ -2319,16 +2308,16 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
                         child: Container(
                           decoration: BoxDecoration(
                             color: isDark
-                                ? AppColors.darkSurfaceCard
-                                : AppColors.surfaceWhite,
+                                ? const Color(0xFF1C1C1E)
+                                : const Color(0xFFFFFFFF),
                             border: Border(
-                              left: BorderSide(color: borderColor),
-                              right: BorderSide(color: borderColor),
+                              left: BorderSide(color: borderColor, width: 0.5),
+                              right: BorderSide(color: borderColor, width: 0.5),
                               top: isFirst
-                                  ? BorderSide(color: borderColor)
+                                  ? BorderSide(color: borderColor, width: 0.5)
                                   : BorderSide.none,
                               bottom: isLast
-                                  ? BorderSide(color: borderColor)
+                                  ? BorderSide(color: borderColor, width: 0.5)
                                   : BorderSide.none,
                             ),
                           ),
@@ -2366,6 +2355,12 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
                                             ),
                                             borderRadius: BorderRadius.circular(
                                               10,
+                                            ),
+                                            border: Border.all(
+                                              color: AppColors.primaryGreen.withValues(
+                                                alpha: isDark ? 0.25 : 0.16,
+                                              ),
+                                              width: 0.5,
                                             ),
                                           ),
                                           child: Center(
@@ -2432,8 +2427,8 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
                               ),
                               if (!isLast)
                                 Divider(
-                                  height: 1,
-                                  thickness: 1,
+                                  height: 0.5,
+                                  thickness: 0.5,
                                   color: dividerColor,
                                 ),
                             ],
@@ -2580,7 +2575,10 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
         decoration: BoxDecoration(
           color: jhsColor.withValues(alpha: isDark ? 0.20 : 0.12),
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: jhsColor.withValues(alpha: isDark ? 0.45 : 0.35)),
+          border: Border.all(
+            color: jhsColor.withValues(alpha: isDark ? 0.45 : 0.35),
+            width: 0.5,
+          ),
         ),
         child: Text(
           'JHS $jhsDone/$jhsTotal',
@@ -2606,7 +2604,10 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
         decoration: BoxDecoration(
           color: shsColor.withValues(alpha: isDark ? 0.20 : 0.12),
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: shsColor.withValues(alpha: isDark ? 0.45 : 0.35)),
+          border: Border.all(
+            color: shsColor.withValues(alpha: isDark ? 0.45 : 0.35),
+            width: 0.5,
+          ),
         ),
         child: Text(
           'SHS $shsDone/$shsTotal',
@@ -2855,25 +2856,17 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
         bottom: isMobileList ? 6 : 16,
       ),
       decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite,
-        borderRadius: BorderRadius.circular(12),
-        border: isMobileList
-            ? Border.all(
-                color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
-              )
-            : null,
-        boxShadow: isMobileList
-            ? null
-            : [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.04),
-                  blurRadius: 10,
-                  offset: const Offset(0, 2),
-                ),
-              ],
+        color: isDark ? const Color(0xFF1C1C1E) : const Color(0xFFFFFFFF),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.10)
+              : Colors.black.withValues(alpha: 0.07),
+          width: 0.5,
+        ),
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         child: RefreshIndicator(
           onRefresh: () async {
             ref.invalidate(documentPageProvider);
@@ -2881,8 +2874,13 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
           child: ListView.separated(
             padding: EdgeInsets.zero,
             itemCount: documents.length,
-            separatorBuilder: (ctx, i) =>
-                Divider(height: 1, color: isDark ? AppColors.darkBorder : Colors.grey.shade100),
+            separatorBuilder: (ctx, i) => Divider(
+              height: 0.5,
+              thickness: 0.5,
+              color: isDark
+                  ? Colors.white.withValues(alpha: 0.08)
+                  : Colors.black.withValues(alpha: 0.06),
+            ),
             itemBuilder: (ctx, i) {
               final doc = documents[i] as DocumentModel;
               return RepaintBoundary(

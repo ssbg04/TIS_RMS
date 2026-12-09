@@ -9,7 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_sizes.dart';
 import '../../shared/inputs/app_text_field.dart';
-import '../../shared/buttons/primary_button.dart';
+import '../../shared/widgets/app_button_loader.dart';
 import '../../layouts/windows_sidebar_layout.dart';
 import '../../layouts/android_bottom_nav_layout.dart';
 import '../../providers/auth_provider.dart';
@@ -19,7 +19,6 @@ import '../../shared/dialogs/disconnected_dialog.dart';
 import '../../shared/dialogs/error_dialog.dart';
 import '../../shared/dialogs/privacy_compliance_dialog.dart';
 import '../../shared/dialogs/success_dialog.dart';
-import '../../shared/widgets/abstract_background.dart';
 import '../../shared/widgets/app_logo.dart';
 import '../../shared/widgets/holiday_greeting_banner.dart';
 import '../../../core/utils/validators.dart';
@@ -83,20 +82,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
   late Animation<Offset> _headerSlide;
   late Animation<double> _cardFade;
   late Animation<Offset> _cardSlide;
+  bool _hasStartedEntrance = false;
 
   @override
   void initState() {
     super.initState();
     _animController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 500),
+      duration: const Duration(milliseconds: 450),
     );
     _headerFade = CurvedAnimation(
       parent: _animController,
       curve: const Interval(0.0, 0.65, curve: Curves.easeOutCubic),
     );
     _headerSlide = Tween<Offset>(
-      begin: const Offset(0, 0.06),
+      begin: const Offset(0, 0.04),
       end: Offset.zero,
     ).animate(CurvedAnimation(
       parent: _animController,
@@ -104,16 +104,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
     ));
     _cardFade = CurvedAnimation(
       parent: _animController,
-      curve: const Interval(0.2, 1.0, curve: Curves.easeOutCubic),
+      curve: const Interval(0.15, 1.0, curve: Curves.easeOutCubic),
     );
     _cardSlide = Tween<Offset>(
-      begin: const Offset(0, 0.08),
+      begin: const Offset(0, 0.05),
       end: Offset.zero,
     ).animate(CurvedAnimation(
       parent: _animController,
-      curve: const Interval(0.2, 1.0, curve: Curves.easeOutCubic),
+      curve: const Interval(0.15, 1.0, curve: Curves.easeOutCubic),
     ));
-    _animController.forward();
 
     _loadRememberMe(); // Load saved credentials on startup
     _loadBiometricStatus();
@@ -130,14 +129,23 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
     if (widget.sessionExpired) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         showDialog(
-          context: context,
+        context: context,
           barrierDismissible: false,
           builder: (ctx) => AlertDialog(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
             title: const Row(
               children: [
                 Icon(Icons.info_outline, color: AppColors.primaryGreen),
                 SizedBox(width: 8),
-                Text('Session Expired'),
+                Text(
+                  'Session Expired',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.3,
+                  ),
+                ),
               ],
             ),
             content: const Text(
@@ -152,6 +160,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
           ),
         );
       });
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_hasStartedEntrance) {
+      _hasStartedEntrance = true;
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _animController.value = 1.0;
+      } else {
+        _animController.forward();
+      }
     }
   }
 
@@ -405,6 +426,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
   Future<String?> _showAccountPickerModal(List<String> users) async {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isSideSheet = useWindowsRightSideSheet(context);
+    final surfaceColor =
+        isDark ? const Color(0xFF1C1C1E) : const Color(0xFFFFFFFF);
+    final hairlineBorder = isDark
+        ? Colors.white.withValues(alpha: 0.12)
+        : Colors.black.withValues(alpha: 0.08);
+    final accentColor =
+        isDark ? AppColors.primaryGreenLight : AppColors.primaryGreen;
+
     return showAdaptiveSideSheet<String>(
       context: context,
       width: 400,
@@ -412,9 +441,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
         decoration: isSideSheet
             ? null
             : BoxDecoration(
-                color: isDark ? AppColors.darkSurfaceCard : Colors.white,
+                color: surfaceColor,
                 borderRadius:
                     const BorderRadius.vertical(top: Radius.circular(20)),
+                border: Border.all(color: hairlineBorder, width: 0.5),
               ),
         child: SafeArea(
           child: Padding(
@@ -423,46 +453,78 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
               mainAxisSize: isSideSheet ? MainAxisSize.max : MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-              Row(
-                children: [
-                  Icon(_deviceAuthIcon, color: AppColors.primaryGreen),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Select Account to Unlock',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: isDark ? Colors.white : AppColors.textPrimary,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              ...users.map(
-                (u) => ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor:
-                        AppColors.primaryGreen.withValues(alpha: 0.12),
-                    child: Text(
-                      u.isNotEmpty ? u[0].toUpperCase() : '?',
-                      style: const TextStyle(
-                        color: AppColors.primaryGreen,
-                        fontWeight: FontWeight.bold,
+                Row(
+                  children: [
+                    Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryGreen.withValues(
+                          alpha: isDark ? 0.22 : 0.12,
+                        ),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Icon(
+                        _deviceAuthIcon,
+                        color: accentColor,
+                        size: 18,
                       ),
                     ),
-                  ),
-                  title: Text(u,
-                      style: const TextStyle(fontWeight: FontWeight.w600)),
-                  trailing:
-                      const Icon(Icons.arrow_forward_ios_rounded, size: 14),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10)),
-                  onTap: () => Navigator.of(ctx).pop(u),
+                    const SizedBox(width: 10),
+                    Text(
+                      'Select Account to Unlock',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.3,
+                        color: isDark
+                            ? const Color(0xFFFFFFFF)
+                            : const Color(0xFF1C1C1E),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-            ],
+                const SizedBox(height: 14),
+                ...users.map(
+                  (u) => ListTile(
+                    leading: Container(
+                      width: 36,
+                      height: 36,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryGreen.withValues(
+                          alpha: isDark ? 0.22 : 0.12,
+                        ),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        u.isNotEmpty ? u[0].toUpperCase() : '?',
+                        style: TextStyle(
+                          color: accentColor,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    title: Text(
+                      u,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: -0.2,
+                      ),
+                    ),
+                    trailing: const Icon(
+                      Icons.chevron_right_rounded,
+                      size: 18,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    onTap: () => Navigator.of(ctx).pop(u),
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
         ),
       ),
     );
@@ -576,13 +638,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(16),
         ),
         title: const Row(
           children: [
             Icon(Icons.warning_amber_rounded, color: AppColors.error),
             SizedBox(width: 10),
-            Text('Confirm Exit'),
+            Text(
+              'Confirm Exit',
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.3,
+              ),
+            ),
           ],
         ),
         content: const Text('Are you sure you want to exit the app?'),
@@ -608,6 +676,24 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final isDesktopWindow =
+        !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
+
+    final groupedBg =
+        isDark ? const Color(0xFF000000) : const Color(0xFFF2F2F7);
+    final cardSurface =
+        isDark ? const Color(0xFF1C1C1E) : const Color(0xFFFFFFFF);
+    final cardHairline = isDark
+        ? Colors.white.withValues(alpha: 0.12)
+        : Colors.black.withValues(alpha: 0.08);
+    final primaryText =
+        isDark ? const Color(0xFFFFFFFF) : const Color(0xFF1C1C1E);
+    final secondaryText =
+        isDark ? const Color(0xFF8E8E93) : const Color(0xFF6E6E73);
+    final accentColor =
+        isDark ? AppColors.primaryGreenLight : AppColors.primaryGreen;
+
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -619,282 +705,294 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
           FocusScope.of(context).unfocus();
         },
         child: Scaffold(
-        resizeToAvoidBottomInset: false,
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: Column(
-        children: [
-          if (!kIsWeb &&
-              (Platform.isWindows || Platform.isLinux || Platform.isMacOS))
-            SizedBox(
-              height: 32,
-              child: WindowCaption(
-                brightness: Brightness.dark,
-                backgroundColor: AppColors.primaryGreen,
-                title: const Text(
-                  'TIS RMS',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-            ),
-          Expanded(
-            child: AbstractBackground(
-              blurSigma: 6.0,
-              withOverlay: true,
-              overlayOpacity: isDark ? 0.36 : 0.22,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  IgnorePointer(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: RadialGradient(
-                          center: const Alignment(-0.25, -0.25),
-                          radius: 1.15,
-                          colors: [
-                            AppColors.primaryGreen.withValues(
-                              alpha: isDark ? 0.14 : 0.10,
-                            ),
-                            Colors.transparent,
-                            Colors.black.withValues(
-                              alpha: isDark ? 0.30 : 0.08,
-                            ),
-                          ],
-                          stops: const [0.0, 0.55, 1.0],
-                        ),
+          resizeToAvoidBottomInset: false,
+          backgroundColor: groupedBg,
+          body: Column(
+            children: [
+              if (isDesktopWindow)
+                SizedBox(
+                  height: 32,
+                  child: WindowCaption(
+                    brightness: Brightness.dark,
+                    backgroundColor: AppColors.primaryGreen,
+                    title: const Text(
+                      'TIS RMS',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                   ),
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      final cardColor = isDark
-                          ? AppColors.darkSurfaceCard.withValues(alpha: 0.80)
-                          : AppColors.surfaceWhite.withValues(alpha: 0.86);
-                      final cardBorder = isDark
-                          ? Colors.white.withValues(alpha: 0.10)
-                          : Colors.white.withValues(alpha: 0.75);
-
-                  if (constraints.maxWidth >= 800) {
-                    // Desktop: Clean Minimalist Split Layout
-                    return Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 1040),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSizes.p32,
-                            vertical: AppSizes.p24,
+                ),
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    if (constraints.maxWidth >= 800) {
+                      // Desktop: Clean Apple Split Layout
+                      final headerColumn = Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const AppLogo(
+                            width: 92,
+                            height: 92,
                           ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: FadeTransition(
-                                  opacity: _headerFade,
-                                  child: SlideTransition(
-                                    position: _headerSlide,
-                                    child: Column(
-                                      mainAxisAlignment: MainAxisAlignment.center,
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        const AppLogo(
-                                          width: 112,
-                                          height: 112,
-                                        ),
-                                        const SizedBox(height: AppSizes.p24),
-                                        Text(
-                                          'TIS RMS',
-                                          style: TextStyle(
-                                            fontSize: 40,
-                                            fontWeight: FontWeight.w800,
-                                            letterSpacing: -0.5,
-                                            color: isDark
-                                                ? Colors.white
-                                                : AppColors.textPrimary,
-                                          ),
-                                        ),
-                                        const SizedBox(height: AppSizes.p8),
-                                        Text(
-                                          'Talisay Integrated School • Tiaong, Quezon',
-                                          style: TextStyle(
-                                            fontSize: 15,
-                                            color: isDark
-                                                ? AppColors.darkTextSecondary
-                                                : AppColors.textSecondary,
-                                          ),
-                                        ),
-                                        const SizedBox(height: AppSizes.p16),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 12,
-                                            vertical: 6,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: AppColors.primaryGreen
-                                                .withValues(alpha: 0.1),
-                                            borderRadius: BorderRadius.circular(20),
-                                          ),
-                                          child: const Text(
-                                            'Records Management System',
-                                            style: TextStyle(
-                                              fontSize: 12.5,
-                                              fontWeight: FontWeight.w600,
-                                              color: AppColors.primaryGreen,
-                                            ),
-                                          ),
-                                        ),
-                                        const HolidayGreetingPill(),
-                                      ],
-                                    ),
-                                  ),
-                                ),
+                          const SizedBox(height: AppSizes.p24),
+                          Text(
+                            'TIS RMS',
+                            style: TextStyle(
+                              fontSize: 36,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.5,
+                              height: 1.1,
+                              color: primaryText,
+                            ),
+                          ),
+                          const SizedBox(height: AppSizes.p8),
+                          Text(
+                            'Talisay Integrated School • Tiaong, Quezon',
+                            style: TextStyle(
+                              fontSize: 14.5,
+                              letterSpacing: -0.15,
+                              color: secondaryText,
+                            ),
+                          ),
+                          const SizedBox(height: AppSizes.p16),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.primaryGreen.withValues(
+                                alpha: isDark ? 0.18 : 0.10,
                               ),
-                              const SizedBox(width: AppSizes.p48),
-                              SizedBox(
-                                width: _needsAdminSetup ? 460 : 410,
-                                child: FadeTransition(
-                                  opacity: _cardFade,
-                                  child: SlideTransition(
-                                    position: _cardSlide,
-                                    child: _buildGlassCard(
-                                      isDark: isDark,
-                                      cardColor: cardColor,
-                                      cardBorder: cardBorder,
-                                      padding: const EdgeInsets.all(32),
-                                      child: SingleChildScrollView(
-                                        child: _needsAdminSetup
-                                            ? _buildInitialAdminSetupForm()
-                                            : _buildLoginForm(),
-                                      ),
-                                    ),
-                                  ),
+                              borderRadius: BorderRadius.circular(100),
+                              border: Border.all(
+                                color: AppColors.primaryGreen.withValues(
+                                  alpha: isDark ? 0.30 : 0.20,
                                 ),
+                                width: 0.5,
                               ),
-                            ],
+                            ),
+                            child: Text(
+                              'Records Management System',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: -0.1,
+                                color: accentColor,
+                              ),
+                            ),
+                          ),
+                          const HolidayGreetingPill(),
+                        ],
+                      );
+
+                      final cardWidget = _buildAppleCard(
+                        cardColor: cardSurface,
+                        cardBorder: cardHairline,
+                        padding: const EdgeInsets.all(32),
+                        child: SingleChildScrollView(
+                          child: _needsAdminSetup
+                              ? _buildInitialAdminSetupForm()
+                              : _buildLoginForm(),
+                        ),
+                      );
+
+                      return Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 1000),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSizes.p32,
+                              vertical: AppSizes.p24,
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: disableAnimations
+                                      ? headerColumn
+                                      : FadeTransition(
+                                          opacity: _headerFade,
+                                          child: SlideTransition(
+                                            position: _headerSlide,
+                                            child: headerColumn,
+                                          ),
+                                        ),
+                                ),
+                                const SizedBox(width: AppSizes.p48),
+                                SizedBox(
+                                  width: _needsAdminSetup ? 460 : 408,
+                                  child: disableAnimations
+                                      ? cardWidget
+                                      : FadeTransition(
+                                          opacity: _cardFade,
+                                          child: SlideTransition(
+                                            position: _cardSlide,
+                                            child: cardWidget,
+                                          ),
+                                        ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    }
+
+                    // Mobile: Centered Apple Grouped Layout
+                    final mobileHeader = Column(
+                      children: [
+                        const AppLogo(
+                          width: 68,
+                          height: 68,
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          'TIS RMS',
+                          style: TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.3,
+                            color: primaryText,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Talisay Integrated School • Tiaong, Quezon',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            letterSpacing: -0.1,
+                            color: secondaryText,
+                          ),
+                        ),
+                        const HolidayGreetingPill(compact: true),
+                      ],
+                    );
+
+                    final mobileCard = _buildAppleCard(
+                      cardColor: cardSurface,
+                      cardBorder: cardHairline,
+                      padding: const EdgeInsets.all(24),
+                      child: _needsAdminSetup
+                          ? _buildInitialAdminSetupForm()
+                          : _buildLoginForm(),
+                    );
+
+                    return Padding(
+                      padding: EdgeInsets.only(
+                        bottom: MediaQuery.viewInsetsOf(context).bottom,
+                      ),
+                      child: SafeArea(
+                        top: !isDesktopWindow,
+                        child: Center(
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 20,
+                              vertical: 24,
+                            ),
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxWidth: _needsAdminSetup ? 440 : 400,
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  disableAnimations
+                                      ? mobileHeader
+                                      : FadeTransition(
+                                          opacity: _headerFade,
+                                          child: SlideTransition(
+                                            position: _headerSlide,
+                                            child: mobileHeader,
+                                          ),
+                                        ),
+                                  const SizedBox(height: 24),
+                                  disableAnimations
+                                      ? mobileCard
+                                      : FadeTransition(
+                                          opacity: _cardFade,
+                                          child: SlideTransition(
+                                            position: _cardSlide,
+                                            child: mobileCard,
+                                          ),
+                                        ),
+                                ],
+                              ),
+                            ),
                           ),
                         ),
                       ),
                     );
-                  }
-
-                  // Mobile: Centered Minimalist Layout
-                  return Padding(
-                    padding: EdgeInsets.only(
-                      bottom: MediaQuery.viewInsetsOf(context).bottom,
-                    ),
-                    child: SafeArea(
-                      child: Center(
-                        child: SingleChildScrollView(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 20,
-                            vertical: 24,
-                          ),
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(
-                              maxWidth: _needsAdminSetup ? 440 : 400,
-                            ),
-                            child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              FadeTransition(
-                                opacity: _headerFade,
-                                child: SlideTransition(
-                                  position: _headerSlide,
-                                  child: Column(
-                                    children: [
-                                      const AppLogo(
-                                        width: 72,
-                                        height: 72,
-                                      ),
-                                      const SizedBox(height: 12),
-                                      Text(
-                                        'TIS RMS',
-                                        style: TextStyle(
-                                          fontSize: 22,
-                                          fontWeight: FontWeight.w800,
-                                          letterSpacing: -0.3,
-                                          color: isDark
-                                              ? Colors.white
-                                              : AppColors.textPrimary,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        'Talisay Integrated School • Tiaong, Quezon',
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: isDark
-                                              ? AppColors.darkTextSecondary
-                                              : AppColors.textSecondary,
-                                        ),
-                                      ),
-                                      const HolidayGreetingPill(compact: true),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 24),
-                              FadeTransition(
-                                opacity: _cardFade,
-                                child: SlideTransition(
-                                  position: _cardSlide,
-                                    child: _buildGlassCard(
-                                      isDark: isDark,
-                                      cardColor: cardColor,
-                                      cardBorder: cardBorder,
-                                      padding: const EdgeInsets.all(24),
-                                      child: _needsAdminSetup
-                                          ? _buildInitialAdminSetupForm()
-                                          : _buildLoginForm(),
-                                    ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    ),
-                  );
-                },
+                  },
+                ),
               ),
-                ],
-              ),
-            ),
+            ],
           ),
-        ],
+        ),
       ),
-    )));
+    );
   }
 
-  Widget _buildGlassCard({
-    required bool isDark,
+  Widget _buildAppleCard({
     required Color cardColor,
     required Color cardBorder,
     required EdgeInsets padding,
     required Widget child,
   }) {
-    final surfaceColor = isDark
-        ? AppColors.darkSurfaceCard.withValues(alpha: 0.93)
-        : AppColors.surfaceWhite.withValues(alpha: 0.94);
-
     return Container(
       padding: padding,
       decoration: BoxDecoration(
-        color: surfaceColor,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: cardBorder),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.08),
-            blurRadius: 10,
-            offset: const Offset(0, 6),
-          ),
-        ],
+        color: cardColor,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: cardBorder, width: 0.5),
       ),
       child: child,
+    );
+  }
+
+  Widget _buildPrimaryActionButton({
+    required String label,
+    required bool isLoading,
+    required VoidCallback? onPressed,
+    double height = 48,
+  }) {
+    return SizedBox(
+      width: double.infinity,
+      height: height,
+      child: ElevatedButton(
+        onPressed: isLoading ? null : onPressed,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: AppColors.primaryGreen,
+          foregroundColor: Colors.white,
+          disabledBackgroundColor: AppColors.primaryGreen.withValues(alpha: 0.6),
+          disabledForegroundColor: Colors.white70,
+          elevation: 0,
+          shadowColor: Colors.transparent,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+        child: isLoading
+            ? const AppButtonLoader(
+                color: Colors.white,
+                size: 20,
+                strokeWidth: 2.2,
+              )
+            : Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: -0.2,
+                  color: Colors.white,
+                ),
+              ),
+      ),
     );
   }
 
@@ -902,6 +1000,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
     final authState = ref.watch(authProvider);
     final isLoading = authState.isLoading;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primaryText =
+        isDark ? const Color(0xFFFFFFFF) : const Color(0xFF1C1C1E);
+    final secondaryText =
+        isDark ? const Color(0xFF8E8E93) : const Color(0xFF6E6E73);
+    final accentColor =
+        isDark ? AppColors.primaryGreenLight : AppColors.primaryGreen;
 
     return CallbackShortcuts(
       bindings: {
@@ -928,23 +1032,30 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
                     color: AppColors.primaryGreen.withValues(
                       alpha: isDark ? 0.18 : 0.10,
                     ),
-                    borderRadius: BorderRadius.circular(20),
+                    borderRadius: BorderRadius.circular(100),
+                    border: Border.all(
+                      color: AppColors.primaryGreen.withValues(
+                        alpha: isDark ? 0.30 : 0.20,
+                      ),
+                      width: 0.5,
+                    ),
                   ),
-                  child: const Row(
+                  child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
                         Icons.admin_panel_settings_outlined,
                         size: 14,
-                        color: AppColors.primaryGreen,
+                        color: accentColor,
                       ),
-                      SizedBox(width: 6),
+                      const SizedBox(width: 6),
                       Text(
                         'First-Run Setup',
                         style: TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w600,
-                          color: AppColors.primaryGreen,
+                          letterSpacing: -0.1,
+                          color: accentColor,
                         ),
                       ),
                     ],
@@ -957,17 +1068,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
                 style: TextStyle(
                   fontSize: 21,
                   fontWeight: FontWeight.w700,
-                  color: Theme.of(context).colorScheme.onSurface,
+                  letterSpacing: -0.3,
+                  color: primaryText,
                 ),
               ),
               const SizedBox(height: 4),
               Text(
                 'Set up the initial administrator to start using TIS RMS.',
                 style: TextStyle(
-                  fontSize: 13,
-                  color: isDark
-                      ? AppColors.darkTextSecondary
-                      : AppColors.textSecondary,
+                  fontSize: 13.5,
+                  letterSpacing: -0.15,
+                  color: secondaryText,
                 ),
               ),
               const SizedBox(height: AppSizes.p20),
@@ -1105,9 +1216,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
                   ),
                   decoration: BoxDecoration(
                     color: Colors.red.withValues(alpha: isDark ? 0.16 : 0.08),
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(12),
                     border: Border.all(
-                      color: Colors.red.withValues(alpha: 0.35),
+                      color: Colors.red.withValues(alpha: 0.30),
+                      width: 0.5,
                     ),
                   ),
                   child: Row(
@@ -1141,13 +1253,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
                   ),
                 ),
               ],
-              SizedBox(
-                height: 48,
-                child: PrimaryButton(
-                  label: 'Create Admin & Sign In',
-                  isLoading: isLoading,
-                  onPressed: _handleCreateInitialAdmin,
-                ),
+              _buildPrimaryActionButton(
+                label: 'Create Admin & Sign In',
+                isLoading: isLoading,
+                onPressed: _handleCreateInitialAdmin,
               ),
             ],
           ),
@@ -1160,6 +1269,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
     final authState = ref.watch(authProvider);
     final isLoading = authState.isLoading;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final primaryText =
+        isDark ? const Color(0xFFFFFFFF) : const Color(0xFF1C1C1E);
+    final secondaryText =
+        isDark ? const Color(0xFF8E8E93) : const Color(0xFF6E6E73);
+    final accentColor =
+        isDark ? AppColors.primaryGreenLight : AppColors.primaryGreen;
 
     return CallbackShortcuts(
       bindings: {
@@ -1168,310 +1284,391 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
       },
       child: AutofillGroup(
         child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            'Sign In',
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.w700,
-              color: Theme.of(context).colorScheme.onSurface,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Access your school records account',
-            style: TextStyle(
-              fontSize: 13,
-              color: isDark
-                  ? AppColors.darkTextSecondary
-                  : AppColors.textSecondary,
-            ),
-          ),
-          const SizedBox(height: AppSizes.p24),
-          AppTextField(
-            hintText: 'Username',
-            prefixIcon: Icons.person_outline,
-            controller: _usernameController,
-            focusNode: _usernameFocus,
-            autofillHints: const [AutofillHints.username, AutofillHints.email],
-            textInputAction: TextInputAction.next,
-            onFieldSubmitted: (_) => FocusScope.of(context).requestFocus(_passwordFocus),
-          ),
-          const SizedBox(height: AppSizes.p16),
-          AppTextField(
-            hintText: 'Password',
-            prefixIcon: Icons.lock_outline,
-            controller: _passwordController,
-            focusNode: _passwordFocus,
-            autofillHints: const [AutofillHints.password],
-            isPassword: true,
-            obscureText: _obscurePassword,
-            onToggleVisibility: () =>
-                setState(() => _obscurePassword = !_obscurePassword),
-            textInputAction: TextInputAction.done,
-            onFieldSubmitted: (_) => _handleLogin(),
-          ),
-          const SizedBox(height: AppSizes.p8),
-
-          // Remember Me + Forgot Password row
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              InkWell(
-                borderRadius: BorderRadius.circular(6),
-                onTap: () => setState(() => _rememberMe = !_rememberMe),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: Checkbox(
-                          value: _rememberMe,
-                          activeColor: AppColors.primaryGreen,
-                          materialTapTargetSize:
-                              MaterialTapTargetSize.shrinkWrap,
-                          onChanged: (val) =>
-                              setState(() => _rememberMe = val ?? false),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Remember me',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: isDark
-                              ? AppColors.darkTextSecondary
-                              : AppColors.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Sign In',
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.3,
+                color: primaryText,
               ),
-              TextButton(
-                onPressed: _showForgotPasswordDialog,
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                child: const Text(
-                  'Forgot password?',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: AppColors.primaryGreen,
-                    fontWeight: FontWeight.w600,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Access your school records account',
+              style: TextStyle(
+                fontSize: 13.5,
+                letterSpacing: -0.15,
+                color: secondaryText,
+              ),
+            ),
+            const SizedBox(height: AppSizes.p24),
+            AppTextField(
+              hintText: 'Username',
+              prefixIcon: Icons.person_outline,
+              controller: _usernameController,
+              focusNode: _usernameFocus,
+              autofillHints: const [
+                AutofillHints.username,
+                AutofillHints.email,
+              ],
+              textInputAction: TextInputAction.next,
+              onFieldSubmitted: (_) =>
+                  FocusScope.of(context).requestFocus(_passwordFocus),
+            ),
+            const SizedBox(height: AppSizes.p16),
+            AppTextField(
+              hintText: 'Password',
+              prefixIcon: Icons.lock_outline,
+              controller: _passwordController,
+              focusNode: _passwordFocus,
+              autofillHints: const [AutofillHints.password],
+              isPassword: true,
+              obscureText: _obscurePassword,
+              onToggleVisibility: () =>
+                  setState(() => _obscurePassword = !_obscurePassword),
+              textInputAction: TextInputAction.done,
+              onFieldSubmitted: (_) => _handleLogin(),
+            ),
+            const SizedBox(height: AppSizes.p8),
+
+            // Remember Me + Forgot Password row
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () => setState(() => _rememberMe = !_rememberMe),
+                  child: Padding(
+                    padding:
+                        const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: Checkbox(
+                            value: _rememberMe,
+                            activeColor: AppColors.primaryGreen,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(5),
+                            ),
+                            side: BorderSide(
+                              color: isDark
+                                  ? const Color(0xFF636366)
+                                  : const Color(0xFFC7C7CC),
+                              width: 1.2,
+                            ),
+                            materialTapTargetSize:
+                                MaterialTapTargetSize.shrinkWrap,
+                            onChanged: (val) =>
+                                setState(() => _rememberMe = val ?? false),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Remember me',
+                          style: TextStyle(
+                            fontSize: 13,
+                            letterSpacing: -0.1,
+                            color: secondaryText,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
+                ),
+                TextButton(
+                  onPressed: _showForgotPasswordDialog,
+                  style: TextButton.styleFrom(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  child: Text(
+                    'Forgot password?',
+                    style: TextStyle(
+                      fontSize: 13,
+                      letterSpacing: -0.1,
+                      color: accentColor,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+
+            const SizedBox(height: AppSizes.p20),
+            if (_capsLockOn) ...[
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.keyboard_capslock_rounded,
+                      size: 15,
+                      color: Colors.amber.shade700,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Caps Lock is on',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: -0.1,
+                        color: Colors.amber.shade700,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
-          ),
-
-          const SizedBox(height: AppSizes.p20),
-          if (_capsLockOn) ...[
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Row(
-                children: [
-                  Icon(Icons.keyboard_capslock_rounded,
-                      size: 15, color: Colors.amber.shade700),
-                  const SizedBox(width: 6),
-                  Text(
-                    'Caps Lock is on',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.amber.shade700,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-          if (_inlineError != null) ...[
-            Container(
-              margin: const EdgeInsets.only(bottom: 12),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: Colors.red.withValues(alpha: isDark ? 0.16 : 0.08),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Colors.red.withValues(alpha: 0.35)),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Icon(Icons.error_outline_rounded,
-                      size: 17, color: Colors.red),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      _inlineError!,
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        color: Colors.red,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  InkWell(
-                    onTap: () => setState(() => _inlineError = null),
-                    child: const Icon(Icons.close, size: 16, color: Colors.red),
-                  ),
-                ],
-              ),
-            ),
-          ],
-          Row(
-            children: [
-              Expanded(
-                child: SizedBox(
-                  height: 48,
-                  child: PrimaryButton(
-                    label: 'Sign In',
-                    isLoading: isLoading,
-                    onPressed: _handleLogin,
+            if (_inlineError != null) ...[
+              Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: Colors.red.withValues(alpha: isDark ? 0.16 : 0.08),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: Colors.red.withValues(alpha: 0.30),
+                    width: 0.5,
                   ),
                 ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(
+                      Icons.error_outline_rounded,
+                      size: 17,
+                      color: Colors.red,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _inlineError!,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          color: Colors.red,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    InkWell(
+                      onTap: () => setState(() => _inlineError = null),
+                      child: const Icon(
+                        Icons.close,
+                        size: 16,
+                        color: Colors.red,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              if (_biometricSupported && _hasBiometricCredentials) ...[
-                const SizedBox(width: 10),
-                Tooltip(
-                  message: _biometricUsername != null &&
-                          _biometricUsername!.isNotEmpty
-                      ? 'Sign in with ${BiometricAuthService.shortLabelFor(_deviceAuthType)} ($_biometricUsername)'
-                      : 'Sign in with ${BiometricAuthService.shortLabelFor(_deviceAuthType)}',
-                  child: SizedBox(
-                    width: 48,
-                    height: 48,
+            ],
+            _buildPrimaryActionButton(
+              label: 'Sign In',
+              isLoading: isLoading,
+              onPressed: _handleLogin,
+            ),
+            if (_biometricSupported && _hasBiometricCredentials) ...[
+              const SizedBox(height: 10),
+              Builder(
+                builder: (context) {
+                  final typed = _usernameController.text.trim();
+                  final isBio = _deviceAuthType == DeviceAuthType.biometric;
+                  final authShort =
+                      BiometricAuthService.shortLabelFor(_deviceAuthType);
+                  final String caption;
+                  final bool isWarning;
+
+                  if (typed.isNotEmpty) {
+                    final hasCreds = _enrolledBiometricUsers
+                        .any((u) => u.toLowerCase() == typed.toLowerCase());
+                    if (hasCreds) {
+                      caption = '$authShort unlock ready for @$typed';
+                      isWarning = false;
+                    } else {
+                      caption = isBio
+                          ? '@$typed has not enabled biometrics'
+                          : '@$typed has not enabled Device Lock';
+                      isWarning = true;
+                    }
+                  } else if (_enrolledBiometricUsers.length > 1) {
+                    caption = isBio
+                        ? 'Tap to select account to unlock'
+                        : 'Tap Device Lock to select account to unlock';
+                    isWarning = false;
+                  } else if (_enrolledBiometricUsers.isNotEmpty) {
+                    caption =
+                        '$authShort unlock ready for @${_enrolledBiometricUsers.first}';
+                    isWarning = false;
+                  } else {
+                    caption = '';
+                    isWarning = false;
+                  }
+
+                  final bioSurface = isDark
+                      ? const Color(0xFF2C2C2E)
+                      : const Color(0xFFF2F2F7);
+                  final bioHairline = isDark
+                      ? Colors.white.withValues(alpha: 0.10)
+                      : Colors.black.withValues(alpha: 0.08);
+
+                  return Tooltip(
+                    message: _biometricUsername != null &&
+                            _biometricUsername!.isNotEmpty
+                        ? 'Sign in with $authShort ($_biometricUsername)'
+                        : 'Sign in with $authShort',
                     child: OutlinedButton(
                       onPressed: (isLoading || _isBiometricAuthenticating)
                           ? null
                           : _handleBiometricLogin,
                       style: OutlinedButton.styleFrom(
-                        padding: EdgeInsets.zero,
-                        backgroundColor: AppColors.primaryGreen
-                            .withValues(alpha: isDark ? 0.14 : 0.08),
-                        side: BorderSide(
-                          color: AppColors.primaryGreen.withValues(alpha: 0.45),
+                        elevation: 0,
+                        shadowColor: Colors.transparent,
+                        backgroundColor: bioSurface,
+                        foregroundColor: primaryText,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 9,
                         ),
+                        minimumSize: const Size(double.infinity, 52),
+                        side: BorderSide(color: bioHairline, width: 0.5),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
                       ),
-                      child: AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 180),
-                        child: _isBiometricAuthenticating
-                            ? const SizedBox(
-                                key: ValueKey('bio-loading'),
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: AppColors.primaryGreen,
-                                ),
-                              )
-                            : Icon(
-                                _deviceAuthIcon,
-                                key: const ValueKey('bio-icon'),
-                                color: AppColors.primaryGreen,
-                                size: 24,
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 32,
+                            height: 32,
+                            decoration: BoxDecoration(
+                              color: AppColors.primaryGreen.withValues(
+                                alpha: isDark ? 0.22 : 0.12,
                               ),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Center(
+                              child: AnimatedSwitcher(
+                                duration: disableAnimations
+                                    ? Duration.zero
+                                    : const Duration(milliseconds: 180),
+                                child: _isBiometricAuthenticating
+                                    ? SizedBox(
+                                        key: const ValueKey('bio-loading'),
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: accentColor,
+                                        ),
+                                      )
+                                    : Icon(
+                                        _deviceAuthIcon,
+                                        key: const ValueKey('bio-icon'),
+                                        color: accentColor,
+                                        size: 19,
+                                      ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  'Quick Unlock with $authShort',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w600,
+                                    letterSpacing: -0.2,
+                                    color: primaryText,
+                                  ),
+                                ),
+                                if (caption.isNotEmpty) ...[
+                                  const SizedBox(height: 1),
+                                  Text(
+                                    caption,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: isWarning
+                                          ? FontWeight.w600
+                                          : FontWeight.w400,
+                                      color: isWarning
+                                          ? (isDark
+                                              ? Colors.amber.shade300
+                                              : Colors.orange.shade700)
+                                          : secondaryText,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            size: 18,
+                            color: secondaryText,
+                          ),
+                        ],
                       ),
                     ),
+                  );
+                },
+              ),
+            ],
+            const SizedBox(height: AppSizes.p12),
+            Center(
+              child: TextButton.icon(
+                onPressed: () => PrivacyComplianceDialog.show(context),
+                icon: Icon(
+                  Icons.verified_user_outlined,
+                  size: AppSizes.iconSmall,
+                  color: accentColor,
+                ),
+                label: Text(
+                  'Privacy Notice & Compliance (R.A. 10173 · ISO)',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    letterSpacing: -0.1,
+                    color: secondaryText,
                   ),
                 ),
-              ],
-            ],
-          ),
-          if (_biometricSupported && _hasBiometricCredentials) ...[
-            const SizedBox(height: 10),
-            Center(
-              child: Builder(builder: (context) {
-                final typed = _usernameController.text.trim();
-                final isBio = _deviceAuthType == DeviceAuthType.biometric;
-                final authShort =
-                    BiometricAuthService.shortLabelFor(_deviceAuthType);
-                final String caption;
-                final bool isWarning;
-
-                if (typed.isNotEmpty) {
-                  final hasCreds = _enrolledBiometricUsers
-                      .any((u) => u.toLowerCase() == typed.toLowerCase());
-                  if (hasCreds) {
-                    caption = '$authShort unlock ready for @$typed';
-                    isWarning = false;
-                  } else {
-                    caption = isBio
-                        ? '@$typed has not enabled biometrics'
-                        : '@$typed has not enabled Device Lock';
-                    isWarning = true;
-                  }
-                } else if (_enrolledBiometricUsers.length > 1) {
-                  caption = isBio
-                      ? 'Tap fingerprint to select account to unlock'
-                      : 'Tap Device Lock to select account to unlock';
-                  isWarning = false;
-                } else if (_enrolledBiometricUsers.isNotEmpty) {
-                  caption =
-                      '$authShort unlock ready for @${_enrolledBiometricUsers.first}';
-                  isWarning = false;
-                } else {
-                  caption = '';
-                  isWarning = false;
-                }
-
-                if (caption.isEmpty) return const SizedBox.shrink();
-                return Text(
-                  caption,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight:
-                        isWarning ? FontWeight.w600 : FontWeight.normal,
-                    color: isWarning
-                        ? Colors.orange.shade700
-                        : (isDark
-                            ? AppColors.darkTextSecondary
-                            : AppColors.textSecondary),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSizes.p12,
+                    vertical: AppSizes.p8,
                   ),
-                );
-              }),
+                  minimumSize: const Size(0, 36),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              ),
             ),
           ],
-          const SizedBox(height: AppSizes.p12),
-          Center(
-            child: TextButton.icon(
-              onPressed: () => PrivacyComplianceDialog.show(context),
-              icon: Icon(
-                Icons.verified_user_outlined,
-                size: AppSizes.iconSmall,
-                color: Theme.of(context).colorScheme.primary,
-              ),
-              label: Text(
-                'Privacy Notice & Compliance (R.A. 10173 · ISO)',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-              style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSizes.p12,
-                  vertical: AppSizes.p8,
-                ),
-                minimumSize: const Size(0, 36),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-            ),
-          ),
-        ],
-      ),
+        ),
       ),
     );
   }
@@ -1692,11 +1889,60 @@ class _ForgotPasswordDialogState extends ConsumerState<_ForgotPasswordDialog> {
     Navigator.pop(context);
   }
 
+  Widget _buildDialogPrimaryButton({
+    required String label,
+    required VoidCallback? onPressed,
+  }) {
+    return SizedBox(
+      height: 46,
+      child: ElevatedButton(
+        onPressed: _isLoading ? null : onPressed,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: AppColors.primaryGreen,
+          foregroundColor: Colors.white,
+          disabledBackgroundColor: AppColors.primaryGreen.withValues(alpha: 0.6),
+          disabledForegroundColor: Colors.white70,
+          elevation: 0,
+          shadowColor: Colors.transparent,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+        child: _isLoading
+            ? const AppButtonLoader(
+                color: Colors.white,
+                size: 18,
+                strokeWidth: 2.2,
+              )
+            : Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: -0.2,
+                  color: Colors.white,
+                ),
+              ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isMobile = MediaQuery.of(context).size.width < 600;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final borderColor = isDark ? AppColors.darkBorder : Colors.grey.shade300;
+    final surfaceColor =
+        isDark ? const Color(0xFF1C1C1E) : const Color(0xFFFFFFFF);
+    final hairlineColor = isDark
+        ? Colors.white.withValues(alpha: 0.12)
+        : Colors.black.withValues(alpha: 0.08);
+    final primaryText =
+        isDark ? const Color(0xFFFFFFFF) : const Color(0xFF1C1C1E);
+    final secondaryText =
+        isDark ? const Color(0xFF8E8E93) : const Color(0xFF6E6E73);
+    final accentColor =
+        isDark ? AppColors.primaryGreenLight : AppColors.primaryGreen;
 
     return PopScope(
       canPop: false,
@@ -1709,8 +1955,11 @@ class _ForgotPasswordDialogState extends ConsumerState<_ForgotPasswordDialog> {
         }
       },
       child: Dialog(
+        elevation: 0,
+        backgroundColor: surfaceColor,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppSizes.radiusLarge),
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(color: hairlineColor, width: 0.5),
         ),
         insetPadding: EdgeInsets.symmetric(
           horizontal: isMobile ? 16 : 24,
@@ -1744,15 +1993,17 @@ class _ForgotPasswordDialogState extends ConsumerState<_ForgotPasswordDialog> {
                     Container(
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: AppColors.primaryGreen.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(12),
+                        color: AppColors.primaryGreen.withValues(
+                          alpha: isDark ? 0.22 : 0.12,
+                        ),
+                        borderRadius: BorderRadius.circular(10),
                       ),
                       child: Icon(
                         _currentStep == 0
                             ? Icons.mark_email_unread_outlined
                             : Icons.lock_reset_rounded,
-                        color: AppColors.primaryGreen,
-                        size: 22,
+                        color: accentColor,
+                        size: 20,
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -1766,7 +2017,9 @@ class _ForgotPasswordDialogState extends ConsumerState<_ForgotPasswordDialog> {
                                 : 'Reset Password',
                             style: TextStyle(
                               fontSize: isMobile ? 17 : 19,
-                              fontWeight: FontWeight.bold,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.3,
+                              color: primaryText,
                             ),
                           ),
                           const SizedBox(height: 2),
@@ -1776,7 +2029,8 @@ class _ForgotPasswordDialogState extends ConsumerState<_ForgotPasswordDialog> {
                                 : 'Enter code & choose new password',
                             style: TextStyle(
                               fontSize: 12,
-                              color: AppColors.textSecondary,
+                              letterSpacing: -0.1,
+                              color: secondaryText,
                             ),
                           ),
                         ],
@@ -1796,7 +2050,7 @@ class _ForgotPasswordDialogState extends ConsumerState<_ForgotPasswordDialog> {
                 ),
 
                 const SizedBox(height: 16),
-                Divider(height: 1, color: borderColor.withValues(alpha: 0.6)),
+                Divider(height: 0.5, thickness: 0.5, color: hairlineColor),
                 const SizedBox(height: 18),
 
                 // ── STEP 0: Enter Username & Send Email OTP ─────────────────
@@ -1805,12 +2059,10 @@ class _ForgotPasswordDialogState extends ConsumerState<_ForgotPasswordDialog> {
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
                       color: isDark
-                          ? AppColors.darkSurface2
-                          : Colors.grey.shade50,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: borderColor.withValues(alpha: 0.8),
-                      ),
+                          ? const Color(0xFF2C2C2E)
+                          : const Color(0xFFF2F2F7),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: hairlineColor, width: 0.5),
                     ),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1818,7 +2070,7 @@ class _ForgotPasswordDialogState extends ConsumerState<_ForgotPasswordDialog> {
                         Icon(
                           Icons.info_outline_rounded,
                           size: 18,
-                          color: AppColors.primaryGreen,
+                          color: accentColor,
                         ),
                         const SizedBox(width: 10),
                         Expanded(
@@ -1827,7 +2079,7 @@ class _ForgotPasswordDialogState extends ConsumerState<_ForgotPasswordDialog> {
                             style: TextStyle(
                               fontSize: 12.5,
                               height: 1.4,
-                              color: AppColors.textSecondary,
+                              color: secondaryText,
                             ),
                           ),
                         ),
@@ -1856,10 +2108,12 @@ class _ForgotPasswordDialogState extends ConsumerState<_ForgotPasswordDialog> {
                           child: OutlinedButton(
                             onPressed: _isLoading ? null : _handleClose,
                             style: OutlinedButton.styleFrom(
+                              elevation: 0,
+                              shadowColor: Colors.transparent,
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
+                                borderRadius: BorderRadius.circular(12),
                               ),
-                              side: BorderSide(color: borderColor),
+                              side: BorderSide(color: hairlineColor, width: 0.5),
                             ),
                             child: const Text('Cancel'),
                           ),
@@ -1868,13 +2122,9 @@ class _ForgotPasswordDialogState extends ConsumerState<_ForgotPasswordDialog> {
                       const SizedBox(width: 12),
                       Expanded(
                         flex: 2,
-                        child: SizedBox(
-                          height: 46,
-                          child: PrimaryButton(
-                            label: 'Send Code',
-                            isLoading: _isLoading,
-                            onPressed: _handleSendEmailOtp,
-                          ),
+                        child: _buildDialogPrimaryButton(
+                          label: 'Send Code',
+                          onPressed: _handleSendEmailOtp,
                         ),
                       ),
                     ],
@@ -1890,27 +2140,29 @@ class _ForgotPasswordDialogState extends ConsumerState<_ForgotPasswordDialog> {
                     ),
                     decoration: BoxDecoration(
                       color: AppColors.primaryGreen.withValues(
-                        alpha: isDark ? 0.14 : 0.08,
+                        alpha: isDark ? 0.16 : 0.08,
                       ),
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(12),
                       border: Border.all(
-                        color: AppColors.primaryGreen.withValues(alpha: 0.3),
+                        color: AppColors.primaryGreen.withValues(alpha: 0.25),
+                        width: 0.5,
                       ),
                     ),
                     child: Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.mark_email_read_outlined,
-                          color: AppColors.primaryGreen,
+                          color: accentColor,
                           size: 18,
                         ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
                             'Code sent to ${_maskedEmail ?? "your registered email"}',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12.5,
                               fontWeight: FontWeight.w600,
+                              color: primaryText,
                             ),
                           ),
                         ),
@@ -1933,7 +2185,7 @@ class _ForgotPasswordDialogState extends ConsumerState<_ForgotPasswordDialog> {
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.textSecondary,
+                                color: secondaryText,
                               ),
                             ),
                             TextButton(
@@ -2040,10 +2292,12 @@ class _ForgotPasswordDialogState extends ConsumerState<_ForgotPasswordDialog> {
                           child: OutlinedButton(
                             onPressed: _isLoading ? null : _handleBackStep,
                             style: OutlinedButton.styleFrom(
+                              elevation: 0,
+                              shadowColor: Colors.transparent,
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
+                                borderRadius: BorderRadius.circular(12),
                               ),
-                              side: BorderSide(color: borderColor),
+                              side: BorderSide(color: hairlineColor, width: 0.5),
                             ),
                             child: const Text('Back'),
                           ),
@@ -2052,13 +2306,9 @@ class _ForgotPasswordDialogState extends ConsumerState<_ForgotPasswordDialog> {
                       const SizedBox(width: 12),
                       Expanded(
                         flex: 2,
-                        child: SizedBox(
-                          height: 46,
-                          child: PrimaryButton(
-                            label: 'Reset Password',
-                            isLoading: _isLoading,
-                            onPressed: _handleResetPassword,
-                          ),
+                        child: _buildDialogPrimaryButton(
+                          label: 'Reset Password',
+                          onPressed: _handleResetPassword,
                         ),
                       ),
                     ],

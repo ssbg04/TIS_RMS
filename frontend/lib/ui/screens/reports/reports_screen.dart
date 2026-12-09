@@ -34,6 +34,15 @@ class ReportsScreen extends ConsumerStatefulWidget {
 }
 
 class _ReportsScreenState extends ConsumerState<ReportsScreen> {
+  // Apple HIG grouped card & segmented control constants
+  static const double _higCardRadius = 14.0;
+  static const Color _higLightCard = Color(0xFFFFFFFF);
+  static const Color _higDarkCard = Color(0xFF1C1C1E);
+  static const Color _higLightBorder = Color(0xFFD1D1D6);
+  static const Color _higDarkBorder = Color(0xFF38383A);
+  static const Color _higLightDivider = Color(0xFFC6C6C8);
+  static const Color _higDarkDivider = Color(0xFF38383A);
+
   bool _isExporting = false;
   final ScrollController _scrollController = ScrollController();
   final ScrollController _tableHorizontalScrollController = ScrollController();
@@ -563,31 +572,30 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
 
         return Container(
           key: _toggleKey,
-          padding: const EdgeInsets.all(5),
+          padding: const EdgeInsets.all(3.5),
           decoration: BoxDecoration(
-            color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-            borderRadius: BorderRadius.circular(AppSizes.radiusLarge),
+            color: isDark ? const Color(0xFF2C2C2E) : const Color(0xFFE5E5EA),
+            borderRadius: BorderRadius.circular(_higCardRadius),
             border: Border.all(
-              color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+              color: isDark ? _higDarkBorder : _higLightBorder,
+              width: 0.5,
             ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: isDark ? 0.35 : 0.08),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
-              ),
-            ],
           ),
           child: Row(
             children: tabs.map((tab) {
               final isSelected = _selectedViewMode == tab.index;
+              final activeIconColor = isDark && tab.index == 0
+                  ? AppColors.primaryGreenLight
+                  : (isDark && tab.index == 1
+                      ? const Color(0xFF38BDF8)
+                      : tab.accentColor);
 
               return Expanded(
                 child: Material(
                   color: Colors.transparent,
                   child: InkWell(
                     onTap: () => onSelectTab(tab.index),
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(10.5),
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 200),
                       curve: Curves.easeInOut,
@@ -596,16 +604,17 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                         vertical: isCompact ? 7 : 7,
                       ),
                       decoration: BoxDecoration(
-                        color: isSelected ? tab.accentColor : Colors.transparent,
-                        borderRadius: BorderRadius.circular(10),
-                        boxShadow: isSelected
-                            ? [
-                                BoxShadow(
-                                  color: tab.accentColor.withValues(alpha: 0.32),
-                                  blurRadius: 8,
-                                  offset: const Offset(0, 2),
-                                ),
-                              ]
+                        color: isSelected
+                            ? (isDark ? const Color(0xFF1C1C1E) : const Color(0xFFFFFFFF))
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(10.5),
+                        border: isSelected
+                            ? Border.all(
+                                color: isDark
+                                    ? const Color(0xFF48484A)
+                                    : const Color(0xFFD1D1D6),
+                                width: 0.5,
+                              )
                             : null,
                       ),
                       child: Row(
@@ -615,10 +624,10 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                             tab.icon,
                             size: isCompact ? 18 : 20,
                             color: isSelected
-                                ? Colors.white
+                                ? activeIconColor
                                 : (isDark
-                                    ? AppColors.darkTextSecondary
-                                    : AppColors.textSecondary),
+                                    ? const Color(0xFFAEAEB2)
+                                    : const Color(0xFF636366)),
                           ),
                           const SizedBox(width: 8),
                           Flexible(
@@ -635,13 +644,15 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                                   style: TextStyle(
                                     fontSize: isMobile ? 12 : (isCompact ? 13 : 13.5),
                                     fontWeight: isSelected
-                                        ? FontWeight.w700
-                                        : FontWeight.w600,
+                                        ? FontWeight.w600
+                                        : FontWeight.w500,
                                     color: isSelected
-                                        ? Colors.white
+                                        ? (isDark
+                                            ? Colors.white
+                                            : const Color(0xFF1C1C1E))
                                         : (isDark
-                                            ? AppColors.darkTextPrimary
-                                            : AppColors.textPrimary),
+                                            ? const Color(0xFFAEAEB2)
+                                            : const Color(0xFF636366)),
                                   ),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -654,10 +665,12 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                                       fontSize: 10.5,
                                       fontWeight: FontWeight.normal,
                                       color: isSelected
-                                          ? Colors.white.withValues(alpha: 0.88)
+                                          ? (isDark
+                                              ? const Color(0xFFAEAEB2)
+                                              : const Color(0xFF636366))
                                           : (isDark
-                                              ? AppColors.darkTextSecondary
-                                              : AppColors.textSecondary),
+                                              ? const Color(0xFF8E8E93)
+                                              : const Color(0xFF8E8E93)),
                                     ),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
@@ -703,14 +716,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
-              borderRadius: BorderRadius.circular(8),
-              boxShadow: [
-                BoxShadow(
-                  color: const Color(0xFF166534).withValues(alpha: 0.28),
-                  blurRadius: 6,
-                  offset: const Offset(0, 2),
-                ),
-              ],
+              borderRadius: BorderRadius.circular(10),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -1041,21 +1047,14 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
 
     return Container(
       decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite,
-        borderRadius: BorderRadius.circular(AppSizes.radiusLarge),
+        color: isDark ? _higDarkCard : _higLightCard,
+        borderRadius: BorderRadius.circular(_higCardRadius),
         border: Border.all(
           color: hasActiveFilters
-              ? AppColors.primaryGreen.withValues(alpha: isDark ? 0.4 : 0.3)
-              : (isDark ? AppColors.darkBorder : Colors.grey.shade200),
-          width: hasActiveFilters ? 1.5 : 1,
+              ? AppColors.primaryGreen.withValues(alpha: isDark ? 0.55 : 0.45)
+              : (isDark ? _higDarkBorder : _higLightBorder),
+          width: hasActiveFilters ? 1.0 : 0.5,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1064,9 +1063,9 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           InkWell(
             borderRadius: isExpanded
                 ? const BorderRadius.vertical(
-                    top: Radius.circular(AppSizes.radiusLarge),
+                    top: Radius.circular(_higCardRadius),
                   )
-                : BorderRadius.circular(AppSizes.radiusLarge),
+                : BorderRadius.circular(_higCardRadius),
             onTap: () {
               if (MediaQuery.of(context).size.width <= 900) {
                 _showComplianceFilterModal(context);
@@ -1195,8 +1194,9 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Divider(
-                  height: 1,
-                  color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+                  height: 0.5,
+                  thickness: 0.5,
+                  color: isDark ? _higDarkDivider : _higLightDivider,
                 ),
                 Padding(
                   padding: const EdgeInsets.all(AppSizes.p16),
@@ -1688,18 +1688,12 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        color: isDark ? _higDarkCard : _higLightCard,
+        borderRadius: BorderRadius.circular(_higCardRadius),
         border: Border.all(
-          color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+          color: isDark ? _higDarkBorder : _higLightBorder,
+          width: 0.5,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1838,18 +1832,12 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
         vertical: isMobile ? 10 : 12,
       ),
       decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        color: isDark ? _higDarkCard : _higLightCard,
+        borderRadius: BorderRadius.circular(_higCardRadius),
         border: Border.all(
-          color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+          color: isDark ? _higDarkBorder : _higLightBorder,
+          width: 0.5,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.03),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2376,19 +2364,12 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       richMessage: richMessage,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite,
-        borderRadius: BorderRadius.circular(8),
+        color: isDark ? _higDarkCard : _higLightCard,
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(
-          color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
-          width: 1,
+          color: isDark ? _higDarkBorder : _higLightBorder,
+          width: 0.5,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: isDark ? Colors.black45 : Colors.black.withValues(alpha: 0.12),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
       ),
       preferBelow: false,
       child: child,
@@ -3260,12 +3241,13 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
             ),
           ),
           Divider(
-            height: 1,
-            color: isDark ? AppColors.darkBorder : null,
+            height: 0.5,
+            thickness: 0.5,
+            color: isDark ? _higDarkDivider : _higLightDivider,
           ),
           ClipRRect(
             borderRadius: const BorderRadius.vertical(
-              bottom: Radius.circular(AppSizes.radiusLarge),
+              bottom: Radius.circular(_higCardRadius),
             ),
             child: LayoutBuilder(
               builder: (context, tableConstraints) {
@@ -3481,11 +3463,11 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                           Container(
                             width: 135,
                             decoration: BoxDecoration(
-                              color: isDark ? AppColors.darkSurfaceCard : Colors.white,
+                              color: isDark ? _higDarkCard : _higLightCard,
                               border: Border(
                                 right: BorderSide(
-                                  color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
-                                  width: 1.5,
+                                  color: isDark ? _higDarkDivider : _higLightDivider,
+                                  width: 0.5,
                                 ),
                               ),
                             ),
@@ -3500,8 +3482,8 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                                     color: AppColors.primaryGreen.withValues(alpha: 0.04),
                                     border: Border(
                                       bottom: BorderSide(
-                                        color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
-                                        width: 1.0,
+                                        color: isDark ? _higDarkDivider : _higLightDivider,
+                                        width: 0.5,
                                       ),
                                     ),
                                   ),
@@ -3532,8 +3514,8 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                                         decoration: BoxDecoration(
                                           border: Border(
                                             bottom: BorderSide(
-                                              color: isDark ? AppColors.darkBorder : Colors.grey.shade100,
-                                              width: 1.0,
+                                              color: isDark ? _higDarkDivider : _higLightDivider,
+                                              width: 0.5,
                                             ),
                                           ),
                                         ),
@@ -3760,8 +3742,9 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           ),
           if (totalRows > 0) ...[
             Divider(
-              height: 1,
-              color: isDark ? AppColors.darkBorder : null,
+              height: 0.5,
+              thickness: 0.5,
+              color: isDark ? _higDarkDivider : _higLightDivider,
             ),
             Padding(
               padding: const EdgeInsets.symmetric(
@@ -4403,17 +4386,11 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   BoxDecoration _cardDecoration() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return BoxDecoration(
-      color: isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite,
-      borderRadius: BorderRadius.circular(AppSizes.radiusLarge),
-      boxShadow: [
-        BoxShadow(
-          color: Colors.black.withValues(alpha: 0.02),
-          blurRadius: 10,
-          offset: const Offset(0, 4),
-        ),
-      ],
+      color: isDark ? _higDarkCard : _higLightCard,
+      borderRadius: BorderRadius.circular(_higCardRadius),
       border: Border.all(
-        color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+        color: isDark ? _higDarkBorder : _higLightBorder,
+        width: 0.5,
       ),
     );
   }
@@ -5548,13 +5525,6 @@ class _CustomHorizontalScrollBarState
                             decoration: BoxDecoration(
                               color: thumbColor,
                               borderRadius: BorderRadius.circular(2.25),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: thumbColor.withValues(alpha: 0.3),
-                                  blurRadius: 3,
-                                  offset: const Offset(0, 1),
-                                ),
-                              ],
                             ),
                           ),
                         ),

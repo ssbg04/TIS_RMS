@@ -3,14 +3,29 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../providers/connected_users_provider.dart';
 
-(Color color, String label) _statusMeta(ServerConnectionStatus status) {
+(Color dotColor, Color textColor, String label) _statusMeta(
+  ServerConnectionStatus status,
+  bool isDark,
+) {
   switch (status) {
     case ServerConnectionStatus.connected:
-      return (const Color(0xFF10B981), 'Connected');
+      return (
+        const Color(0xFF10B981),
+        isDark ? const Color(0xFF34D399) : const Color(0xFF0E8A56),
+        'Connected',
+      );
     case ServerConnectionStatus.reconnecting:
-      return (const Color(0xFFF59E0B), 'Reconnecting...');
+      return (
+        const Color(0xFFF59E0B),
+        isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309),
+        'Reconnecting...',
+      );
     case ServerConnectionStatus.offline:
-      return (const Color(0xFFEF4444), 'Offline');
+      return (
+        const Color(0xFFEF4444),
+        isDark ? const Color(0xFFF87171) : const Color(0xFFDC2626),
+        'Offline',
+      );
   }
 }
 
@@ -26,8 +41,9 @@ class ServerConnectionPill extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final status = ref.watch(serverConnectionStatusProvider);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final (color, label) = _statusMeta(status);
-    final bgColor = color.withValues(alpha: isDark ? 0.20 : 0.12);
+    final (dotColor, textColor, label) = _statusMeta(status, isDark);
+    final bgColor = dotColor.withValues(alpha: isDark ? 0.16 : 0.10);
+    final borderColor = dotColor.withValues(alpha: isDark ? 0.36 : 0.26);
 
     if (compact) {
       if (status == ServerConnectionStatus.connected) {
@@ -39,41 +55,45 @@ class ServerConnectionPill extends ConsumerWidget {
           message: status == ServerConnectionStatus.offline
               ? 'Server: Offline (Tap to retry)'
               : 'Server: $label',
-          child: InkWell(
-            borderRadius: BorderRadius.circular(12),
-            onTap: status == ServerConnectionStatus.offline
-                ? () => ref.read(heartbeatServiceProvider).checkNow()
-                : null,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: bgColor,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: color.withValues(alpha: 0.35)),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 7,
-                    height: 7,
-                    decoration: BoxDecoration(
-                      color: color,
-                      shape: BoxShape.circle,
+          child: Material(
+            color: Colors.transparent,
+            borderRadius: BorderRadius.circular(14),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: status == ServerConnectionStatus.offline
+                  ? () => ref.read(heartbeatServiceProvider).checkNow()
+                  : null,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+                decoration: BoxDecoration(
+                  color: bgColor,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: borderColor, width: 0.5),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 6.5,
+                      height: 6.5,
+                      decoration: BoxDecoration(
+                        color: dotColor,
+                        shape: BoxShape.circle,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 5),
-                  Text(
-                    status == ServerConnectionStatus.offline
-                        ? 'Offline'
-                        : 'Syncing',
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w600,
-                      color: color,
+                    const SizedBox(width: 5),
+                    Text(
+                      status == ServerConnectionStatus.offline
+                          ? 'Offline'
+                          : 'Syncing',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w600,
+                        color: textColor,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -87,8 +107,9 @@ class ServerConnectionPill extends ConsumerWidget {
           : 'Server status: $label',
       child: Material(
         color: Colors.transparent,
+        borderRadius: BorderRadius.circular(16),
         child: InkWell(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(16),
           onTap: status == ServerConnectionStatus.offline
               ? () => ref.read(heartbeatServiceProvider).checkNow()
               : null,
@@ -96,17 +117,17 @@ class ServerConnectionPill extends ConsumerWidget {
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             decoration: BoxDecoration(
               color: bgColor,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: color.withValues(alpha: 0.35)),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: borderColor, width: 0.5),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
-                  width: 7,
-                  height: 7,
+                  width: 6.5,
+                  height: 6.5,
                   decoration: BoxDecoration(
-                    color: color,
+                    color: dotColor,
                     shape: BoxShape.circle,
                   ),
                 ),
@@ -116,8 +137,8 @@ class ServerConnectionPill extends ConsumerWidget {
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
-                    color: color,
-                    letterSpacing: 0.2,
+                    color: textColor,
+                    letterSpacing: 0.1,
                   ),
                 ),
               ],
@@ -135,12 +156,13 @@ class ServerConnectionInline extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final status = ref.watch(serverConnectionStatusProvider);
-    final (color, label) = _statusMeta(status);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final (dotColor, statusTextColor, label) = _statusMeta(status, isDark);
     final isOffline = status == ServerConnectionStatus.offline;
     final displayText = isOffline ? 'Offline · Retry' : label;
     final textColor = status == ServerConnectionStatus.connected
-        ? Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6)
-        : color;
+        ? Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.58)
+        : statusTextColor;
 
     return Tooltip(
       message: isOffline
@@ -148,8 +170,9 @@ class ServerConnectionInline extends ConsumerWidget {
           : 'Server status: $label',
       child: Material(
         color: Colors.transparent,
+        borderRadius: BorderRadius.circular(8),
         child: InkWell(
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(8),
           onTap: isOffline
               ? () => ref.read(heartbeatServiceProvider).checkNow()
               : null,
@@ -159,14 +182,14 @@ class ServerConnectionInline extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
-                  width: 7,
-                  height: 7,
+                  width: 6.5,
+                  height: 6.5,
                   decoration: BoxDecoration(
-                    color: color,
+                    color: dotColor,
                     shape: BoxShape.circle,
                   ),
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: 5.5),
                 Flexible(
                   child: Text(
                     displayText,
@@ -209,7 +232,8 @@ class ServerStatusAvatar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final status = ref.watch(serverConnectionStatusProvider);
-    final (color, label) = _statusMeta(status);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final (dotColor, _, label) = _statusMeta(status, isDark);
     final isOffline = status == ServerConnectionStatus.offline;
 
     return Tooltip(
@@ -233,7 +257,7 @@ class ServerStatusAvatar extends ConsumerWidget {
                   initials,
                   style: TextStyle(
                     color: Colors.white,
-                    fontWeight: FontWeight.bold,
+                    fontWeight: FontWeight.w600,
                     fontSize: radius * 0.76,
                   ),
                 ),
@@ -246,7 +270,7 @@ class ServerStatusAvatar extends ConsumerWidget {
                     width: 10,
                     height: 10,
                     decoration: BoxDecoration(
-                      color: color,
+                      color: dotColor,
                       shape: BoxShape.circle,
                       border: Border.all(
                         color: Theme.of(context).colorScheme.surface,

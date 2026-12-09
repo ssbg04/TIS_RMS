@@ -522,13 +522,14 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
           foregroundColor: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
           side: BorderSide(
             color: isDark
-                ? Colors.white.withValues(alpha: 0.08)
-                : Colors.grey.shade300,
+                ? Colors.white.withValues(alpha: 0.10)
+                : Colors.black.withValues(alpha: 0.07),
+            width: 0.5,
           ),
           padding: compact
               ? const EdgeInsets.all(10)
               : const EdgeInsets.symmetric(horizontal: 14),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         ),
       ),
     );
@@ -612,9 +613,17 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, kToolbarHeight + 24, 16, 0),
             child: Material(
-              color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-              elevation: 4,
-              borderRadius: BorderRadius.circular(12),
+              color: isDark ? const Color(0xFF1C1C1E) : const Color(0xFFFFFFFF),
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: BorderSide(
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.10)
+                      : Colors.black.withValues(alpha: 0.07),
+                  width: 0.5,
+                ),
+              ),
               child: AppSearchBar(
                 hint: 'Search by name, LRN, file…',
                 controller: _searchController,
@@ -658,21 +667,14 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
   Widget _buildSegmentedTabSwitcher(
     bool isDark,
     bool isMobile,
-    bool isMobileOrAndroid,
   ) {
     final activeIndex = _tabController.index;
     return Container(
       height: 36,
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurface2 : const Color(0xFFF1F3F5),
-        borderRadius: BorderRadius.circular(9),
-        border: Border.all(
-          color: isDark
-              ? Colors.white.withValues(alpha: 0.08)
-              : const Color(0xFFE9ECEF),
-          width: 1,
-        ),
+        color: isDark ? const Color(0xFF2C2C2E) : const Color(0xFFE5E5EA),
+        borderRadius: BorderRadius.circular(10),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -685,7 +687,6 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
             isSelected: activeIndex == 0,
             isDark: isDark,
             isMobile: isMobile,
-            isMobileOrAndroid: isMobileOrAndroid,
           ),
           const SizedBox(width: 2),
           _buildSegmentedTabItem(
@@ -696,7 +697,6 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
             isSelected: activeIndex == 1,
             isDark: isDark,
             isMobile: isMobile,
-            isMobileOrAndroid: isMobileOrAndroid,
           ),
         ],
       ),
@@ -711,12 +711,16 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
     required bool isSelected,
     required bool isDark,
     required bool isMobile,
-    required bool isMobileOrAndroid,
   }) {
+    final activeFg =
+        isDark ? AppColors.primaryGreenLight : AppColors.primaryGreen;
+    final inactiveFg =
+        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
+
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(7),
+        borderRadius: BorderRadius.circular(8),
         onTap: () {
           if (_tabController.index == index) {
             if (index == 0 && _openedFolderStudentId != null) {
@@ -734,16 +738,17 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
             vertical: 4,
           ),
           decoration: BoxDecoration(
-            color: isSelected ? AppColors.primaryGreen : Colors.transparent,
-            borderRadius: BorderRadius.circular(7),
-            boxShadow: isSelected && !isDark && !isMobileOrAndroid
-                ? [
-                    BoxShadow(
-                      color: AppColors.primaryGreen.withValues(alpha: 0.25),
-                      blurRadius: 4,
-                      offset: const Offset(0, 1),
-                    ),
-                  ]
+            color: isSelected
+                ? (isDark ? const Color(0xFF1C1C1E) : const Color(0xFFFFFFFF))
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+            border: isSelected
+                ? Border.all(
+                    color: isDark
+                        ? Colors.white.withValues(alpha: 0.10)
+                        : Colors.black.withValues(alpha: 0.06),
+                    width: 0.5,
+                  )
                 : null,
           ),
           child: Row(
@@ -752,11 +757,7 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
               Icon(
                 isSelected ? activeIcon : icon,
                 size: 15,
-                color: isSelected
-                    ? Colors.white
-                    : (isDark
-                        ? AppColors.darkTextSecondary
-                        : AppColors.textSecondary),
+                color: isSelected ? activeFg : inactiveFg,
               ),
               const SizedBox(width: 5),
               Text(
@@ -764,11 +765,7 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
                 style: TextStyle(
                   fontSize: isMobile ? 12 : 12.5,
                   fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                  color: isSelected
-                      ? Colors.white
-                      : (isDark
-                          ? AppColors.darkTextSecondary
-                          : AppColors.textSecondary),
+                  color: isSelected ? activeFg : inactiveFg,
                 ),
               ),
             ],
@@ -803,8 +800,6 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
     AsyncValue<DocumentPage> docState,
   ) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final isMobileOrAndroid =
-        isMobile || defaultTargetPlatform == TargetPlatform.android;
 
     return RepaintBoundary(
       child: Container(
@@ -817,23 +812,16 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
         decoration: isMobile
             ? null
             : BoxDecoration(
-                color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-                borderRadius: BorderRadius.circular(12),
+                color: isDark
+                    ? const Color(0xFF1C1C1E)
+                    : const Color(0xFFFFFFFF),
+                borderRadius: BorderRadius.circular(14),
                 border: Border.all(
                   color: isDark
-                      ? Colors.white.withValues(alpha: 0.08)
-                      : AppColors.borderLight,
-                  width: 1.0,
+                      ? Colors.white.withValues(alpha: 0.10)
+                      : Colors.black.withValues(alpha: 0.07),
+                  width: 0.5,
                 ),
-                boxShadow: isMobileOrAndroid
-                    ? null
-                    : [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.05),
-                          blurRadius: 8,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
               ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
@@ -905,7 +893,11 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
                         ),
                         decoration: BoxDecoration(
                           color: AppColors.primaryGreen.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: AppColors.primaryGreen.withValues(alpha: 0.25),
+                            width: 0.5,
+                          ),
                         ),
                         child: Text(
                           '${docState.valueOrNull!.total} ${docState.valueOrNull!.total == 1 ? 'item' : 'items'}',
@@ -942,7 +934,7 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
               ),
               const SizedBox(width: 2),
             ] else ...[
-              _buildSegmentedTabSwitcher(isDark, isMobile, isMobileOrAndroid),
+              _buildSegmentedTabSwitcher(isDark, isMobile),
               const Spacer(),
             ],
 
@@ -1145,27 +1137,17 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
         bottom: bottomMargin ?? (isMobile ? 6 : 16),
       ),
       decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite,
-        borderRadius: BorderRadius.circular(12),
-        border: isMobile
-            ? Border.all(
-                color: isDark
-                    ? Colors.white.withValues(alpha: 0.08)
-                    : Colors.grey.shade200,
-              )
-            : null,
-        boxShadow: isMobile
-            ? null
-            : [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.04),
-                  blurRadius: 10,
-                  offset: const Offset(0, 2),
-                ),
-              ],
+        color: isDark ? const Color(0xFF1C1C1E) : const Color(0xFFFFFFFF),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.10)
+              : Colors.black.withValues(alpha: 0.07),
+          width: 0.5,
+        ),
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         child: child,
       ),
     );
@@ -1278,11 +1260,11 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
 
         if (!_isGridView) {
           final borderColor = isDark
-              ? Colors.white.withValues(alpha: 0.08)
-              : Colors.grey.shade200;
+              ? Colors.white.withValues(alpha: 0.10)
+              : Colors.black.withValues(alpha: 0.07);
           final dividerColor = isDark
               ? Colors.white.withValues(alpha: 0.08)
-              : Colors.grey.shade100;
+              : Colors.black.withValues(alpha: 0.06);
 
           return Column(
             children: [
@@ -1306,9 +1288,9 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
                       final isFirst = i == 0;
                       final isLast = i == paginatedFolders.length - 1;
                       final itemRadius = BorderRadius.vertical(
-                        top: isFirst ? const Radius.circular(12) : Radius.zero,
+                        top: isFirst ? const Radius.circular(14) : Radius.zero,
                         bottom: isLast
-                            ? const Radius.circular(12)
+                            ? const Radius.circular(14)
                             : Radius.zero,
                       );
                       final iconColor = _archiveStatusIconColor(
@@ -1322,16 +1304,16 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
                           child: Container(
                             decoration: BoxDecoration(
                               color: isDark
-                                  ? AppColors.darkSurfaceCard
-                                  : AppColors.surfaceWhite,
+                                  ? const Color(0xFF1C1C1E)
+                                  : const Color(0xFFFFFFFF),
                               border: Border(
-                                left: BorderSide(color: borderColor),
-                                right: BorderSide(color: borderColor),
+                                left: BorderSide(color: borderColor, width: 0.5),
+                                right: BorderSide(color: borderColor, width: 0.5),
                                 top: isFirst
-                                    ? BorderSide(color: borderColor)
+                                    ? BorderSide(color: borderColor, width: 0.5)
                                     : BorderSide.none,
                                 bottom: isLast
-                                    ? BorderSide(color: borderColor)
+                                    ? BorderSide(color: borderColor, width: 0.5)
                                     : BorderSide.none,
                               ),
                             ),
@@ -1381,6 +1363,12 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
                                               ),
                                               borderRadius:
                                                   BorderRadius.circular(10),
+                                              border: Border.all(
+                                                color: iconColor.withValues(
+                                                  alpha: isDark ? 0.25 : 0.18,
+                                                ),
+                                                width: 0.5,
+                                              ),
                                             ),
                                             child: Center(
                                               child: Icon(
@@ -1454,8 +1442,8 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
                                 ),
                                 if (!isLast)
                                   Divider(
-                                    height: 1,
-                                    thickness: 1,
+                                    height: 0.5,
+                                    thickness: 0.5,
                                     color: dividerColor,
                                   ),
                               ],
@@ -1826,11 +1814,11 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final borderColor = isDark
-        ? Colors.white.withValues(alpha: 0.08)
-        : Colors.grey.shade200;
+        ? Colors.white.withValues(alpha: 0.10)
+        : Colors.black.withValues(alpha: 0.07);
     final dividerColor = isDark
         ? Colors.white.withValues(alpha: 0.08)
-        : Colors.grey.shade100;
+        : Colors.black.withValues(alpha: 0.06);
 
     return RefreshIndicator(
       onRefresh: () async {
@@ -1849,8 +1837,8 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
           final isFirst = i == 0;
           final isLast = i == documents.length - 1;
           final itemRadius = BorderRadius.vertical(
-            top: isFirst ? const Radius.circular(12) : Radius.zero,
-            bottom: isLast ? const Radius.circular(12) : Radius.zero,
+            top: isFirst ? const Radius.circular(14) : Radius.zero,
+            bottom: isLast ? const Radius.circular(14) : Radius.zero,
           );
 
           return RepaintBoundary(
@@ -1859,16 +1847,16 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
               child: Container(
                 decoration: BoxDecoration(
                   color: isDark
-                      ? AppColors.darkSurfaceCard
-                      : AppColors.surfaceWhite,
+                      ? const Color(0xFF1C1C1E)
+                      : const Color(0xFFFFFFFF),
                   border: Border(
-                    left: BorderSide(color: borderColor),
-                    right: BorderSide(color: borderColor),
+                    left: BorderSide(color: borderColor, width: 0.5),
+                    right: BorderSide(color: borderColor, width: 0.5),
                     top: isFirst
-                        ? BorderSide(color: borderColor)
+                        ? BorderSide(color: borderColor, width: 0.5)
                         : BorderSide.none,
                     bottom: isLast
-                        ? BorderSide(color: borderColor)
+                        ? BorderSide(color: borderColor, width: 0.5)
                         : BorderSide.none,
                   ),
                 ),
@@ -1932,8 +1920,8 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
                     ),
                     if (!isLast)
                       Divider(
-                        height: 1,
-                        thickness: 1,
+                        height: 0.5,
+                        thickness: 0.5,
                         color: dividerColor,
                       ),
                   ],
@@ -2128,7 +2116,10 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
           decoration: BoxDecoration(
             color: bg,
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: fg.withValues(alpha: 0.3)),
+            border: Border.all(
+              color: fg.withValues(alpha: 0.3),
+              width: 0.5,
+            ),
           ),
           child: Text(
             status,

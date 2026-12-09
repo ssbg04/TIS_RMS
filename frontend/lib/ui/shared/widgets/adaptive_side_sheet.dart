@@ -1,7 +1,6 @@
 import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import '../../../core/constants/app_colors.dart';
 
 /// Inherited scope placed around the Windows right-side panel by
 /// [showAdaptiveSideSheet]. Widgets should check [isInsideAdaptiveSideSheet]
@@ -46,10 +45,10 @@ bool useWindowsRightSideSheet(BuildContext context) {
 /// (`width >= 760`), and falls back to [showModalBottomSheet] (or [showDialog]
 /// when [fallbackAsDialog] is true) on Android and narrow windows.
 ///
-/// Optimized for zero lag on Windows:
-/// - No `BackdropFilter` or `BoxShadow` blur (uses crisp 1px border + flat scrim).
-/// - `RepaintBoundary` + `SlideTransition` (`170ms`, `Curves.easeOutCubic`) on
-///   a single composited GPU layer.
+/// Optimized for zero extra GPU cost:
+/// - No `BackdropFilter` or `BoxShadow` blur (uses crisp 0.5px hairline border + flat scrim).
+/// - `RepaintBoundary` + `SlideTransition` (`Curves.easeOutQuart`) on a single
+///   composited GPU layer, respecting `MediaQuery.disableAnimationsOf(context)`.
 Future<T?> showAdaptiveSideSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
@@ -60,19 +59,25 @@ Future<T?> showAdaptiveSideSheet<T>({
   Color? barrierColor,
   EdgeInsets? desktopPadding,
 }) {
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  final disableAnimations = MediaQuery.disableAnimationsOf(context);
+  final defaultScrim = Colors.black.withValues(alpha: isDark ? 0.50 : 0.28);
+
   if (useWindowsRightSideSheet(context)) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final panelBg = isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite;
+    final panelBg =
+        isDark ? const Color(0xFF1C1C1E) : const Color(0xFFFFFFFF);
     final borderColor = isDark
-        ? Colors.white.withValues(alpha: 0.10)
-        : Colors.grey.shade200;
+        ? Colors.white.withValues(alpha: 0.14)
+        : Colors.black.withValues(alpha: 0.08);
 
     return showGeneralDialog<T>(
       context: context,
       barrierDismissible: isDismissible,
       barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-      barrierColor: barrierColor ?? Colors.black.withValues(alpha: 0.28),
-      transitionDuration: const Duration(milliseconds: 170),
+      barrierColor: barrierColor ?? defaultScrim,
+      transitionDuration: disableAnimations
+          ? Duration.zero
+          : const Duration(milliseconds: 240),
       pageBuilder: (dialogContext, animation, secondaryAnimation) {
         return SafeArea(
           child: Padding(
@@ -95,9 +100,10 @@ Future<T?> showAdaptiveSideSheet<T>({
         );
       },
       transitionBuilder: (context, animation, secondaryAnimation, child) {
+        if (disableAnimations) return child;
         final curved = CurvedAnimation(
           parent: animation,
-          curve: Curves.easeOutCubic,
+          curve: Curves.easeOutQuart,
           reverseCurve: Curves.easeInCubic,
         );
         return SlideTransition(
@@ -115,7 +121,7 @@ Future<T?> showAdaptiveSideSheet<T>({
     return showDialog<T>(
       context: context,
       barrierDismissible: isDismissible,
-      barrierColor: barrierColor ?? Colors.black54,
+      barrierColor: barrierColor ?? defaultScrim,
       builder: builder,
     );
   }
@@ -125,6 +131,7 @@ Future<T?> showAdaptiveSideSheet<T>({
     isScrollControlled: isScrollControlled,
     isDismissible: isDismissible,
     enableDrag: isDismissible,
+    barrierColor: barrierColor ?? defaultScrim,
     backgroundColor: Colors.transparent,
     builder: builder,
   );
@@ -158,6 +165,7 @@ class _AdaptiveSideSheetHostState extends State<_AdaptiveSideSheetHost> {
   @override
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.sizeOf(context).width;
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
     final baseWidth =
         _overrideWidth ??
         widget.initialWidth ??
@@ -166,15 +174,19 @@ class _AdaptiveSideSheetHostState extends State<_AdaptiveSideSheetHost> {
 
     return Material(
       color: widget.panelBg,
+      surfaceTintColor: Colors.transparent,
+      shadowColor: Colors.transparent,
       elevation: 0,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: widget.borderColor, width: 1),
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: widget.borderColor, width: 0.5),
       ),
       clipBehavior: Clip.antiAlias,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 210),
-        curve: Curves.easeOutCubic,
+        duration: disableAnimations
+            ? Duration.zero
+            : const Duration(milliseconds: 220),
+        curve: Curves.easeOutQuart,
         width: resolvedWidth,
         height: double.infinity,
         child: _AdaptiveSideSheetScope(

@@ -49,6 +49,10 @@ class _AppSearchBarState extends ConsumerState<AppSearchBar> {
   OverlayEntry? _overlayEntry;
   final LayerLink _layerLink = LayerLink();
   final Object _tapRegionGroupId = Object();
+  final FocusNode _clearButtonFocusNode = FocusNode(
+    skipTraversal: true,
+    canRequestFocus: false,
+  );
   bool _isOverlayOpen = false;
   bool _isPointerOverOverlay = false;
 
@@ -233,15 +237,17 @@ class _AppSearchBarState extends ConsumerState<AppSearchBar> {
           skipTraversal: true,
           descendantsAreFocusable: false,
           child: Material(
-            elevation: 4,
-            color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-            borderRadius: BorderRadius.circular(12),
+            elevation: 0,
+            shadowColor: Colors.transparent,
+            color: isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite,
+            borderRadius: BorderRadius.circular(14),
             child: Container(
               constraints: BoxConstraints(maxHeight: halfScreenHeight),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(14),
                 border: Border.all(
-                  color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+                  color: isDark ? AppColors.darkBorder : AppColors.borderLight,
+                  width: 0.5,
                 ),
               ),
               child: Column(
@@ -259,8 +265,8 @@ class _AppSearchBarState extends ConsumerState<AppSearchBar> {
                             fontWeight: FontWeight.w600,
                             color: isDark
                                 ? AppColors.darkTextMuted
-                                : Colors.grey.shade500,
-                            letterSpacing: 0.3,
+                                : AppColors.textMuted,
+                            letterSpacing: 0.2,
                           ),
                         ),
                         InkWell(
@@ -287,7 +293,7 @@ class _AppSearchBarState extends ConsumerState<AppSearchBar> {
                                 fontWeight: FontWeight.w500,
                                 color: isDark
                                     ? AppColors.darkTextSecondary
-                                    : Colors.grey.shade600,
+                                    : AppColors.textSecondary,
                               ),
                             ),
                           ),
@@ -297,8 +303,8 @@ class _AppSearchBarState extends ConsumerState<AppSearchBar> {
                   ),
                   Divider(
                     height: 1,
-                    thickness: 1,
-                    color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+                    thickness: 0.5,
+                    color: isDark ? AppColors.darkBorder : AppColors.borderLight,
                   ),
                   Flexible(
                     child: ListView.builder(
@@ -409,6 +415,7 @@ class _AppSearchBarState extends ConsumerState<AppSearchBar> {
     _removeOverlay();
     _controller.removeListener(_onTextChanged);
     _focusNode.removeListener(_onFocusChanged);
+    _clearButtonFocusNode.dispose();
     if (widget.controller == null) _controller.dispose();
     if (widget.focusNode == null) _focusNode.dispose();
     super.dispose();
@@ -491,9 +498,15 @@ class _AppSearchBarState extends ConsumerState<AppSearchBar> {
             height: 42.0,
             decoration: BoxDecoration(
               color: _focusNode.hasFocus
-                  ? AppColors.primaryGreen.withValues(alpha: 0.05)
-                  : Colors.transparent,
-              borderRadius: BorderRadius.circular(12),
+                  ? (isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite)
+                  : (isDark ? AppColors.darkSurface2 : AppColors.inputBackground),
+              borderRadius: BorderRadius.circular(100),
+              border: Border.all(
+                color: _focusNode.hasFocus
+                    ? AppColors.primaryGreen
+                    : (isDark ? AppColors.darkBorder : AppColors.borderLight),
+                width: _focusNode.hasFocus ? 1.5 : 0.5,
+              ),
             ),
             child: TextField(
               controller: _controller,
@@ -518,40 +531,42 @@ class _AppSearchBarState extends ConsumerState<AppSearchBar> {
               },
               style: TextStyle(
                 fontSize: 14,
-                color: isDark ? AppColors.darkTextPrimary : Colors.black87,
+                letterSpacing: -0.1,
+                color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
               ),
               decoration: InputDecoration(
                 hintText: widget.hint,
                 hintStyle: TextStyle(
-                  fontSize: 13,
-                  color:
-                      isDark ? AppColors.darkTextMuted : Colors.grey.shade500,
+                  fontSize: 13.5,
+                  letterSpacing: -0.1,
+                  color: isDark ? AppColors.darkTextMuted : AppColors.textMuted,
                 ),
                 prefixIcon: widget.hideIconWhenExpanded
                     ? null
-                    : const Icon(
+                    : Icon(
                         Icons.search_rounded,
-                        size: 20,
-                        color: AppColors.primaryGreen,
+                        size: 19,
+                        color: _focusNode.hasFocus
+                            ? AppColors.primaryGreen
+                            : (isDark
+                                ? AppColors.darkTextMuted
+                                : AppColors.textMuted),
                       ),
                 prefixIconConstraints: widget.hideIconWhenExpanded
                     ? const BoxConstraints(minWidth: 16, minHeight: 0)
-                    : const BoxConstraints(minWidth: 42, minHeight: 42),
+                    : const BoxConstraints(minWidth: 40, minHeight: 40),
                 suffixIcon: widget.showClear &&
                         (_hasText ||
                             _controller.text.isNotEmpty ||
                             (widget.collapsible && _isExpanded))
                     ? IconButton(
-                        focusNode: FocusNode(
-                          skipTraversal: true,
-                          canRequestFocus: false,
-                        ),
+                        focusNode: _clearButtonFocusNode,
                         icon: Icon(
                           Icons.close_rounded,
                           size: 18,
                           color: isDark
                               ? AppColors.darkTextMuted
-                              : Colors.grey.shade500,
+                              : AppColors.textMuted,
                         ),
                         splashRadius: 16,
                         onPressed: () {

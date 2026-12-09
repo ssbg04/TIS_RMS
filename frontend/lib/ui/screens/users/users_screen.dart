@@ -321,27 +321,38 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
         decoration: isMobile
             ? null
             : BoxDecoration(
-                color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-                borderRadius: BorderRadius.circular(12),
+                color: isDark ? const Color(0xFF1C1C1E) : Colors.white,
+                borderRadius: BorderRadius.circular(14),
                 border: Border.all(
                   color: isDark
-                      ? Colors.white.withValues(alpha: 0.08)
-                      : AppColors.borderLight,
-                  width: 1.0,
+                      ? Colors.white.withValues(alpha: 0.12)
+                      : Colors.black.withValues(alpha: 0.08),
+                  width: 0.5,
                 ),
-                boxShadow: isMobileOrAndroid
-                    ? null
-                    : [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.05),
-                          blurRadius: 8,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
               ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
+            if (!isMobile) ...[
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: AppColors.primaryGreen.withValues(
+                    alpha: isDark ? 0.20 : 0.12,
+                  ),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(
+                  Icons.people_alt_rounded,
+                  size: 17,
+                  color: isDark
+                      ? AppColors.primaryGreenLight
+                      : AppColors.primaryGreen,
+                ),
+              ),
+              const SizedBox(width: 10),
+            ],
             // Left: Segmented Tabs (All, Admin, Teacher, Inactive)
             _buildSegmentedTabSwitcher(
               isDark: isDark,
@@ -411,11 +422,14 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
                           ),
                         ),
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: isDark ? AppColors.darkTextPrimary : AppColors.primaryGreen,
+                          foregroundColor: isDark
+                              ? AppColors.darkTextPrimary
+                              : AppColors.primaryGreen,
                           side: BorderSide(
                             color: isDark
-                                ? AppColors.darkBorder
-                                : AppColors.primaryGreen.withValues(alpha: 0.5),
+                                ? Colors.white.withValues(alpha: 0.14)
+                                : AppColors.primaryGreen.withValues(alpha: 0.45),
+                            width: 0.5,
                           ),
                           padding: EdgeInsets.symmetric(
                             horizontal: isDesktop ? 12 : 8,
@@ -446,6 +460,7 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primaryGreen,
                     foregroundColor: Colors.white,
+                    elevation: 0,
                     padding: EdgeInsets.symmetric(
                       horizontal: isDesktop ? 14 : 10,
                     ),
@@ -475,13 +490,13 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
       height: 36,
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurface2 : const Color(0xFFF1F3F5),
-        borderRadius: BorderRadius.circular(9),
+        color: isDark ? const Color(0xFF2C2C2E) : const Color(0xFFE5E5EA),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(
           color: isDark
               ? Colors.white.withValues(alpha: 0.08)
-              : const Color(0xFFE9ECEF),
-          width: 1,
+              : Colors.black.withValues(alpha: 0.04),
+          width: 0.5,
         ),
       ),
       child: SingleChildScrollView(
@@ -571,7 +586,7 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(7),
+        borderRadius: BorderRadius.circular(7.5),
         onTap: onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
@@ -581,16 +596,17 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
             vertical: 4,
           ),
           decoration: BoxDecoration(
-            color: isSelected ? AppColors.primaryGreen : Colors.transparent,
-            borderRadius: BorderRadius.circular(7),
-            boxShadow: isSelected && !isDark && !isMobileOrAndroid
-                ? [
-                    BoxShadow(
-                      color: AppColors.primaryGreen.withValues(alpha: 0.25),
-                      blurRadius: 4,
-                      offset: const Offset(0, 1),
-                    ),
-                  ]
+            color: isSelected
+                ? (isDark ? const Color(0xFF3A3A3C) : Colors.white)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(7.5),
+            border: isSelected
+                ? Border.all(
+                    color: isDark
+                        ? Colors.white.withValues(alpha: 0.10)
+                        : Colors.black.withValues(alpha: 0.06),
+                    width: 0.5,
+                  )
                 : null,
           ),
           child: Row(
@@ -600,10 +616,12 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
                 isSelected ? activeIcon : icon,
                 size: 15,
                 color: isSelected
-                    ? Colors.white
+                    ? (isDark
+                        ? AppColors.primaryGreenLight
+                        : AppColors.primaryGreen)
                     : (isDark
-                        ? AppColors.darkTextSecondary
-                        : AppColors.textSecondary),
+                        ? const Color(0xFFAEAEB2)
+                        : const Color(0xFF636366)),
               ),
               const SizedBox(width: 5),
               Text(
@@ -612,10 +630,12 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
                   fontSize: 12.5,
                   fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
                   color: isSelected
-                      ? Colors.white
+                      ? (isDark
+                          ? AppColors.primaryGreenLight
+                          : AppColors.primaryGreen)
                       : (isDark
-                          ? AppColors.darkTextSecondary
-                          : AppColors.textSecondary),
+                          ? const Color(0xFFAEAEB2)
+                          : const Color(0xFF636366)),
                 ),
               ),
             ],
@@ -760,9 +780,17 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, kToolbarHeight + 24, 16, 0),
             child: Material(
-              color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-              elevation: 4,
-              borderRadius: BorderRadius.circular(12),
+              color: isDark ? const Color(0xFF1C1C1E) : Colors.white,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: BorderSide(
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.12)
+                      : Colors.black.withValues(alpha: 0.08),
+                  width: 0.5,
+                ),
+              ),
               child: AppSearchBar(
                 hint: 'Search by username, name, email or role...',
                 controller: _searchController,
@@ -794,30 +822,31 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final textPrimary = isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
     final textSecondary = isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
-    final cardBg = isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite;
+    final cardBg = isDark ? const Color(0xFF1C1C1E) : Colors.white;
+    final hairlineColor = isDark
+        ? Colors.white.withValues(alpha: 0.12)
+        : Colors.black.withValues(alpha: 0.08);
 
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
         color: cardBg,
-        borderRadius: BorderRadius.circular(AppSizes.radiusLarge),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 15,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: hairlineColor,
+          width: 0.5,
+        ),
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(AppSizes.radiusLarge),
+        borderRadius: BorderRadius.circular(14),
         child: DataTable2(
           fixedTopRows: 1,
           minWidth: 900,
           columnSpacing: 24,
           horizontalMargin: 20,
-          headingRowHeight: 52,
-          dataRowHeight: 65,
+          headingRowHeight: 48,
+          dataRowHeight: 64,
+          dividerThickness: 0.5,
           showCheckboxColumn: false,
           showBottomBorder: true,
           isVerticalScrollBarVisible: true,
@@ -830,13 +859,14 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
           ),
           headingRowColor: WidgetStateProperty.all(
             isDark
-                ? Colors.white.withValues(alpha: 0.03)
-                : AppColors.primaryGreen.withValues(alpha: 0.05),
+                ? const Color(0xFF2C2C2E).withValues(alpha: 0.55)
+                : const Color(0xFFF2F2F7),
           ),
           headingTextStyle: TextStyle(
-            fontWeight: FontWeight.bold,
-            fontSize: 13,
-            color: textPrimary,
+            fontWeight: FontWeight.w600,
+            fontSize: 12.5,
+            letterSpacing: 0.1,
+            color: textSecondary,
           ),
           columns: const [
             DataColumn2(
@@ -939,13 +969,13 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final textPrimary = isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
     final textSecondary = isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
-    final cardBg = isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite;
+    final cardBg = isDark ? const Color(0xFF1C1C1E) : Colors.white;
     final borderColor = isDark
-        ? Colors.white.withValues(alpha: 0.08)
-        : Colors.grey.shade200;
+        ? Colors.white.withValues(alpha: 0.12)
+        : Colors.black.withValues(alpha: 0.08);
     final dividerColor = isDark
-        ? Colors.white.withValues(alpha: 0.08)
-        : Colors.grey.shade100;
+        ? Colors.white.withValues(alpha: 0.10)
+        : Colors.black.withValues(alpha: 0.07);
 
     if (users.isEmpty) {
       return Center(
@@ -963,8 +993,8 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
         final isFirst = index == 0;
         final isLast = index == users.length - 1;
         final itemRadius = BorderRadius.vertical(
-          top: isFirst ? const Radius.circular(12) : Radius.zero,
-          bottom: isLast ? const Radius.circular(12) : Radius.zero,
+          top: isFirst ? const Radius.circular(14) : Radius.zero,
+          bottom: isLast ? const Radius.circular(14) : Radius.zero,
         );
         final phone = user.phone?.trim() ?? '';
         final email = user.email?.trim() ?? '';
@@ -976,13 +1006,13 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
               decoration: BoxDecoration(
                 color: cardBg,
                 border: Border(
-                  left: BorderSide(color: borderColor),
-                  right: BorderSide(color: borderColor),
+                  left: BorderSide(color: borderColor, width: 0.5),
+                  right: BorderSide(color: borderColor, width: 0.5),
                   top: isFirst
-                      ? BorderSide(color: borderColor)
+                      ? BorderSide(color: borderColor, width: 0.5)
                       : BorderSide.none,
                   bottom: isLast
-                      ? BorderSide(color: borderColor)
+                      ? BorderSide(color: borderColor, width: 0.5)
                       : BorderSide.none,
                 ),
               ),
@@ -1055,15 +1085,22 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
                             ),
                           ),
                           const SizedBox(width: 12),
-                          const Icon(Icons.chevron_right, color: Colors.grey),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            size: 18,
+                            color: isDark
+                                ? const Color(0xFF636366)
+                                : const Color(0xFFC7C7CC),
+                          ),
                         ],
                       ),
                     ),
                   ),
                   if (!isLast)
                     Divider(
-                      height: 1,
-                      thickness: 1,
+                      height: 0.5,
+                      thickness: 0.5,
+                      indent: 76,
                       color: dividerColor,
                     ),
                 ],
@@ -1078,16 +1115,20 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
   Widget _buildRoleChip(String role) {
     final color = _roleColor(role);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
+        color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: color.withValues(alpha: 0.22),
+          width: 0.5,
+        ),
       ),
       child: Text(
         role.toUpperCase().replaceAll('_', ' '),
         style: TextStyle(
           color: color,
-          fontWeight: FontWeight.bold,
+          fontWeight: FontWeight.w600,
           fontSize: 11,
         ),
       ),
@@ -1095,21 +1136,38 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
   }
 
   Widget _buildStatusChip(bool isActive) {
+    final statusColor = isActive ? AppColors.primaryGreen : Colors.grey;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
       decoration: BoxDecoration(
-        color: isActive
-            ? Colors.green.withValues(alpha: 0.1)
-            : Colors.grey.withValues(alpha: 0.15),
+        color: statusColor.withValues(alpha: isActive ? 0.11 : 0.14),
         borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(
-        isActive ? 'Active' : 'Inactive',
-        style: TextStyle(
-          color: isActive ? Colors.green.shade700 : Colors.grey.shade600,
-          fontWeight: FontWeight.bold,
-          fontSize: 11,
+        border: Border.all(
+          color: statusColor.withValues(alpha: 0.22),
+          width: 0.5,
         ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 5.5,
+            height: 5.5,
+            decoration: BoxDecoration(
+              color: isActive ? Colors.green.shade600 : Colors.grey.shade500,
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 5),
+          Text(
+            isActive ? 'Active' : 'Inactive',
+            style: TextStyle(
+              color: isActive ? Colors.green.shade700 : Colors.grey.shade600,
+              fontWeight: FontWeight.w600,
+              fontSize: 11,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1435,24 +1493,35 @@ class _AddUserModalContentState extends ConsumerState<_AddUserModalContent> {
             ),
             const SizedBox(height: AppSizes.p16),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               decoration: BoxDecoration(
-                color: AppColors.primaryGreen.withValues(alpha: 0.07),
-                borderRadius: BorderRadius.circular(8),
+                color: AppColors.primaryGreen.withValues(
+                  alpha: isDark ? 0.14 : 0.07,
+                ),
+                borderRadius: BorderRadius.circular(14),
                 border: Border.all(
-                  color: AppColors.primaryGreen.withValues(alpha: 0.3),
+                  color: AppColors.primaryGreen.withValues(alpha: 0.25),
+                  width: 0.5,
                 ),
               ),
-              child: const Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Icon(
-                    Icons.info_outline,
-                    color: AppColors.primaryGreen,
-                    size: 16,
+                  Container(
+                    width: 28,
+                    height: 28,
+                    decoration: BoxDecoration(
+                      color: AppColors.primaryGreen.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Icon(
+                      Icons.info_outline_rounded,
+                      color: AppColors.primaryGreen,
+                      size: 16,
+                    ),
                   ),
-                  SizedBox(width: 8),
-                  Expanded(
+                  const SizedBox(width: 10),
+                  const Expanded(
                     child: Text(
                       'Temporary login credentials and account access instructions will be sent to the user\'s email.',
                       style: TextStyle(
@@ -1476,11 +1545,13 @@ class _AddUserModalContentState extends ConsumerState<_AddUserModalContent> {
                       style: OutlinedButton.styleFrom(
                         foregroundColor: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
                         side: BorderSide(
-                          color: isDark ? AppColors.darkBorder : const Color(0xFFCBD5E1),
-                          width: 1.2,
+                          color: isDark
+                              ? Colors.white.withValues(alpha: 0.16)
+                              : Colors.black.withValues(alpha: 0.12),
+                          width: 0.5,
                         ),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(10),
                         ),
                       ),
                       child: const Text(
@@ -1612,13 +1683,31 @@ void _showUserCreatedSuccessDialog(
     context: ctx,
     barrierDismissible: false,
     builder: (dialogCtx) => AlertDialog(
+      backgroundColor: isDark ? const Color(0xFF1C1C1E) : Colors.white,
+      elevation: 0,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppSizes.radiusLarge),
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.12)
+              : Colors.black.withValues(alpha: 0.08),
+          width: 0.5,
+        ),
       ),
-      icon: const Icon(
-        Icons.check_circle,
-        color: AppColors.success,
-        size: 48,
+      icon: Center(
+        child: Container(
+          width: 48,
+          height: 48,
+          decoration: BoxDecoration(
+            color: AppColors.success.withValues(alpha: isDark ? 0.20 : 0.12),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: const Icon(
+            Icons.check_circle_rounded,
+            color: AppColors.success,
+            size: 28,
+          ),
+        ),
       ),
       title: const Text(
         'User Created Successfully!',
@@ -1634,19 +1723,30 @@ void _showUserCreatedSuccessDialog(
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: AppColors.primaryGreen.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(8),
+              color: AppColors.primaryGreen.withValues(
+                alpha: isDark ? 0.14 : 0.08,
+              ),
+              borderRadius: BorderRadius.circular(14),
               border: Border.all(
                 color: AppColors.primaryGreen.withValues(alpha: 0.25),
+                width: 0.5,
               ),
             ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(
-                  Icons.mark_email_read_outlined,
-                  color: AppColors.primaryGreen,
-                  size: 20,
+                Container(
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryGreen.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Icon(
+                    Icons.mark_email_read_outlined,
+                    color: AppColors.primaryGreen,
+                    size: 16,
+                  ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -1675,9 +1775,10 @@ void _showUserCreatedSuccessDialog(
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.primaryGreen,
               foregroundColor: Colors.white,
+              elevation: 0,
               padding: const EdgeInsets.symmetric(vertical: 12),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(10),
               ),
             ),
             onPressed: () => Navigator.of(dialogCtx).pop(),
@@ -1701,12 +1802,15 @@ Widget _credentialRow(
     decoration: BoxDecoration(
       color: highlight
           ? AppColors.primaryGreen.withValues(alpha: 0.07)
-          : (isDark ? AppColors.darkSurface2 : Colors.grey.shade50),
-      borderRadius: BorderRadius.circular(8),
+          : (isDark ? const Color(0xFF2C2C2E) : const Color(0xFFF2F2F7)),
+      borderRadius: BorderRadius.circular(12),
       border: Border.all(
         color: highlight
             ? AppColors.primaryGreen.withValues(alpha: 0.3)
-            : (isDark ? AppColors.darkBorder : Colors.grey.shade200),
+            : (isDark
+                ? Colors.white.withValues(alpha: 0.12)
+                : Colors.black.withValues(alpha: 0.08)),
+        width: 0.5,
       ),
     ),
     child: Row(
@@ -1823,10 +1927,17 @@ class _ResetPasswordConfirmationDialogState
         email.isNotEmpty && AppValidators.validateEmail(email) == null;
 
     return Dialog(
+      elevation: 0,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppSizes.radiusLarge),
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.12)
+              : Colors.black.withValues(alpha: 0.08),
+          width: 0.5,
+        ),
       ),
-      backgroundColor: isDark ? AppColors.darkSurfaceCard : Colors.white,
+      backgroundColor: isDark ? const Color(0xFF1C1C1E) : Colors.white,
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 440),
@@ -1840,15 +1951,18 @@ class _ResetPasswordConfirmationDialogState
                 Row(
                   children: [
                     Container(
-                      padding: const EdgeInsets.all(8),
+                      width: 32,
+                      height: 32,
                       decoration: BoxDecoration(
-                        color: AppColors.primaryGreen.withValues(alpha: isDark ? 0.25 : 0.12),
-                        borderRadius: BorderRadius.circular(10),
+                        color: AppColors.primaryGreen.withValues(
+                          alpha: isDark ? 0.22 : 0.12,
+                        ),
+                        borderRadius: BorderRadius.circular(8),
                       ),
                       child: const Icon(
                         Icons.mark_email_read_rounded,
                         color: AppColors.primaryGreen,
-                        size: 22,
+                        size: 18,
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -1886,10 +2000,15 @@ class _ResetPasswordConfirmationDialogState
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: isDark ? AppColors.darkSurface2 : const Color(0xFFF8FAFC),
-                    borderRadius: BorderRadius.circular(10),
+                    color: isDark
+                        ? const Color(0xFF2C2C2E)
+                        : const Color(0xFFF2F2F7),
+                    borderRadius: BorderRadius.circular(14),
                     border: Border.all(
-                      color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+                      color: isDark
+                          ? Colors.white.withValues(alpha: 0.12)
+                          : Colors.black.withValues(alpha: 0.08),
+                      width: 0.5,
                     ),
                   ),
                   child: Row(
@@ -1938,14 +2057,23 @@ class _ResetPasswordConfirmationDialogState
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                     decoration: BoxDecoration(
                       color: Colors.blue.withValues(alpha: isDark ? 0.12 : 0.08),
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(12),
                       border: Border.all(
                         color: Colors.blue.withValues(alpha: isDark ? 0.3 : 0.2),
+                        width: 0.5,
                       ),
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.email_outlined, size: 16, color: Colors.blue),
+                        Container(
+                          width: 28,
+                          height: 28,
+                          decoration: BoxDecoration(
+                            color: Colors.blue.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Icon(Icons.email_outlined, size: 15, color: Colors.blue),
+                        ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
@@ -1966,15 +2094,24 @@ class _ResetPasswordConfirmationDialogState
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
                       color: Colors.red.withValues(alpha: isDark ? 0.15 : 0.08),
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(12),
                       border: Border.all(
                         color: Colors.red.withValues(alpha: isDark ? 0.4 : 0.25),
+                        width: 0.5,
                       ),
                     ),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(Icons.warning_amber_rounded, size: 18, color: Colors.redAccent),
+                        Container(
+                          width: 28,
+                          height: 28,
+                          decoration: BoxDecoration(
+                            color: Colors.red.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Icon(Icons.warning_amber_rounded, size: 16, color: Colors.redAccent),
+                        ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
@@ -2040,14 +2177,13 @@ class _ResetPasswordConfirmationDialogState
                         style: ElevatedButton.styleFrom(
                           backgroundColor: hasValidEmail ? AppColors.primaryGreen : Colors.grey,
                           foregroundColor: Colors.white,
+                          elevation: 0,
                           padding: const EdgeInsets.symmetric(
                             horizontal: 20,
                             vertical: 12,
                           ),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(
-                              AppSizes.radiusMedium,
-                            ),
+                            borderRadius: BorderRadius.circular(10),
                           ),
                         ),
                         onPressed: hasValidEmail ? _submit : null,

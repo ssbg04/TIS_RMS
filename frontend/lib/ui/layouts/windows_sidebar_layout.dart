@@ -372,8 +372,22 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final onSurface = theme.colorScheme.onSurface;
-    final primaryColor = theme.colorScheme.primary;
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final animDuration =
+        disableAnimations ? Duration.zero : const Duration(milliseconds: 160);
     final tooltipMsg = shortcutLabel != null ? '$label ($shortcutLabel)' : label;
+
+    final badgeBg = isSelected
+        ? AppColors.primaryGreen
+        : (isDark
+              ? Colors.white.withValues(alpha: 0.08)
+              : Colors.black.withValues(alpha: 0.055));
+    final badgeIconColor = isSelected
+        ? Colors.white
+        : onSurface.withValues(alpha: 0.72);
+    final activeTextColor = isDark
+        ? AppColors.primaryGreenLight
+        : AppColors.primaryGreen;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -381,24 +395,24 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
         if (isCategoryHeader && category != null && showExpanded)
           Padding(
             padding: EdgeInsets.only(
-              left: 14,
-              bottom: 4,
-              top: isFirstItem ? 4 : 10,
+              left: 12,
+              bottom: 5,
+              top: isFirstItem ? 4 : 14,
             ),
             child: Text(
               category.toUpperCase(),
               style: TextStyle(
-                color: onSurface.withValues(alpha: 0.68),
+                color: onSurface.withValues(alpha: 0.50),
                 fontSize: 10.5,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 1.1,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.8,
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
           ),
         Padding(
-          padding: const EdgeInsets.symmetric(vertical: 2.0),
+          padding: const EdgeInsets.symmetric(vertical: 1.5),
           child: Tooltip(
             message: tooltipMsg,
             waitDuration: const Duration(milliseconds: 450),
@@ -412,35 +426,45 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
                 hoverColor: onSurface.withValues(alpha: 0.05),
                 onTap: () => _selectTab(label),
                 child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
+                  duration: animDuration,
                   curve: Curves.easeOutCubic,
                   height: 38,
                   decoration: BoxDecoration(
                     color: isSelected
-                        ? AppColors.primaryGreen
-                            .withValues(alpha: isDark ? 0.18 : 0.11)
+                        ? AppColors.primaryGreen.withValues(
+                            alpha: isDark ? 0.18 : 0.11,
+                          )
                         : Colors.transparent,
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(
                       color: isSelected
-                          ? AppColors.primaryGreen
-                              .withValues(alpha: isDark ? 0.32 : 0.22)
+                          ? AppColors.primaryGreen.withValues(
+                              alpha: isDark ? 0.30 : 0.20,
+                            )
                           : Colors.transparent,
-                      width: 1,
+                      width: 0.5,
                     ),
                   ),
                   child: showExpanded
                       ? Row(
                           children: [
-                            const SizedBox(width: 10),
-                            Icon(
-                              isSelected ? activeIcon : icon,
-                              color: isSelected
-                                  ? primaryColor
-                                  : onSurface.withValues(alpha: 0.62),
-                              size: 19,
+                            const SizedBox(width: 8),
+                            AnimatedContainer(
+                              duration: animDuration,
+                              curve: Curves.easeOutCubic,
+                              width: 26,
+                              height: 26,
+                              decoration: BoxDecoration(
+                                color: badgeBg,
+                                borderRadius: BorderRadius.circular(7),
+                              ),
+                              child: Icon(
+                                isSelected ? activeIcon : icon,
+                                color: badgeIconColor,
+                                size: 15,
+                              ),
                             ),
-                            const SizedBox(width: 11),
+                            const SizedBox(width: 10),
                             Expanded(
                               child: Text(
                                 label,
@@ -450,8 +474,8 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
                                       ? FontWeight.w600
                                       : FontWeight.w500,
                                   color: isSelected
-                                      ? primaryColor
-                                      : onSurface.withValues(alpha: 0.84),
+                                      ? activeTextColor
+                                      : onSurface.withValues(alpha: 0.85),
                                 ),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
@@ -461,12 +485,20 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
                           ],
                         )
                       : Center(
-                          child: Icon(
-                            isSelected ? activeIcon : icon,
-                            color: isSelected
-                                ? primaryColor
-                                : onSurface.withValues(alpha: 0.62),
-                            size: 21,
+                          child: AnimatedContainer(
+                            duration: animDuration,
+                            curve: Curves.easeOutCubic,
+                            width: 26,
+                            height: 26,
+                            decoration: BoxDecoration(
+                              color: badgeBg,
+                              borderRadius: BorderRadius.circular(7),
+                            ),
+                            child: Icon(
+                              isSelected ? activeIcon : icon,
+                              color: badgeIconColor,
+                              size: 16,
+                            ),
                           ),
                         ),
                 ),
@@ -556,7 +588,11 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
 
     ref.listen<String>(activeTabProvider, (prev, next) {
       if (prev != next) {
-        _pageTransitionController.forward(from: 0.0);
+        if (MediaQuery.disableAnimationsOf(context)) {
+          _pageTransitionController.value = 1.0;
+        } else {
+          _pageTransitionController.forward(from: 0.0);
+        }
       }
     });
 
@@ -673,67 +709,83 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
               Expanded(
                 child: Row(
                   children: [
-                    // Minimalist Collapsible Windows Sidebar
-                    RepaintBoundary(
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 240),
-                        curve: Curves.easeOutCubic,
-                        width: _isMinimized ? 68 : 248,
-                        clipBehavior: Clip.hardEdge,
-                        decoration: BoxDecoration(
-                          color: Theme.of(context).colorScheme.surface,
-                          border: Border(
-                            right: BorderSide(
-                              color: Theme.of(context).dividerColor,
-                              width: 1,
+                    // macOS Finder-style Collapsible Sidebar
+                    Builder(
+                      builder: (context) {
+                        final theme = Theme.of(context);
+                        final isDark = theme.brightness == Brightness.dark;
+                        final disableAnimations =
+                            MediaQuery.disableAnimationsOf(context);
+                        final sidebarSurface = isDark
+                            ? const Color(0xFF1C1C1E)
+                            : const Color(0xFFF2F2F7);
+                        final hairlineColor = isDark
+                            ? Colors.white.withValues(alpha: 0.10)
+                            : Colors.black.withValues(alpha: 0.08);
+                        return RepaintBoundary(
+                          child: AnimatedContainer(
+                            duration: disableAnimations
+                                ? Duration.zero
+                                : const Duration(milliseconds: 220),
+                            curve: Curves.easeOutCubic,
+                            width: _isMinimized ? 68 : 248,
+                            clipBehavior: Clip.hardEdge,
+                            decoration: BoxDecoration(
+                              color: sidebarSurface,
+                              border: Border(
+                                right: BorderSide(
+                                  color: hairlineColor,
+                                  width: 0.5,
+                                ),
+                              ),
+                            ),
+                            child: LayoutBuilder(
+                              builder: (context, constraints) {
+                                final showExpanded =
+                                    !_isMinimized && constraints.maxWidth >= 190;
+                                return Column(
+                                  children: [
+                                    _buildSidebarHeader(context, showExpanded),
+                                    const SizedBox(height: 2),
+                                    Expanded(
+                                      child: ListView.builder(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 4,
+                                        ),
+                                        itemCount: navTabs.length,
+                                        itemBuilder: (context, index) {
+                                          final tab = navTabs[index];
+                                          final isSelected =
+                                              tab['label'] ==
+                                              tabs[currentIndex]['label'];
+                                          final isCategoryHeader =
+                                              index == 0 ||
+                                              navTabs[index - 1]['category'] !=
+                                                  tab['category'];
+                                          return _buildNavItem(
+                                            tab,
+                                            isSelected,
+                                            isCategoryHeader,
+                                            showExpanded: showExpanded,
+                                            isFirstItem: index == 0,
+                                            shortcutLabel: 'Ctrl+${index + 1}',
+                                          );
+                                        },
+                                      ),
+                                    ),
+                                    _buildSidebarFooter(
+                                      context,
+                                      showExpanded,
+                                      activeTab,
+                                    ),
+                                  ],
+                                );
+                              },
                             ),
                           ),
-                        ),
-                        child: LayoutBuilder(
-                          builder: (context, constraints) {
-                            final showExpanded =
-                                !_isMinimized && constraints.maxWidth >= 190;
-                            return Column(
-                              children: [
-                                _buildSidebarHeader(context, showExpanded),
-                                const SizedBox(height: 4),
-                                Expanded(
-                                  child: ListView.builder(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 4,
-                                    ),
-                                    itemCount: navTabs.length,
-                                    itemBuilder: (context, index) {
-                                      final tab = navTabs[index];
-                                      final isSelected =
-                                          tab['label'] ==
-                                          tabs[currentIndex]['label'];
-                                      final isCategoryHeader =
-                                          index == 0 ||
-                                          navTabs[index - 1]['category'] !=
-                                              tab['category'];
-                                        return _buildNavItem(
-                                          tab,
-                                          isSelected,
-                                          isCategoryHeader,
-                                          showExpanded: showExpanded,
-                                          isFirstItem: index == 0,
-                                          shortcutLabel: 'Ctrl+${index + 1}',
-                                        );
-                                    },
-                                  ),
-                                ),
-                                _buildSidebarFooter(
-                                  context,
-                                  showExpanded,
-                                  activeTab,
-                                ),
-                              ],
-                            );
-                          },
-                        ),
-                      ),
+                        );
+                      },
                     ),
 
                     // ==========================================
@@ -877,9 +929,12 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
                 color: AppColors.primaryGreen.withValues(
                   alpha: isDark ? 0.16 : 0.09,
                 ),
-                borderRadius: BorderRadius.circular(6),
+                borderRadius: BorderRadius.circular(7),
                 border: Border.all(
-                  color: AppColors.primaryGreen.withValues(alpha: 0.25),
+                  color: AppColors.primaryGreen.withValues(
+                    alpha: isDark ? 0.30 : 0.22,
+                  ),
+                  width: 0.5,
                 ),
               ),
               child: Row(
@@ -930,229 +985,240 @@ class _WindowsSidebarLayoutState extends ConsumerState<WindowsSidebarLayout>
     String activeTab,
   ) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final onSurface = theme.colorScheme.onSurface;
+    final cardSurface = isDark ? const Color(0xFF2C2C2E) : Colors.white;
+    final hairlineColor = isDark
+        ? Colors.white.withValues(alpha: 0.10)
+        : Colors.black.withValues(alpha: 0.08);
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Divider(height: 1, color: Theme.of(context).dividerColor),
-        if (showExpanded)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 8, 12),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Consumer(
-                    builder: (context, ref, _) {
-                      final identity = _watchUserIdentity(ref);
-                      return Row(
-                        children: [
-                          UserAvatar(
-                            avatarUrl: identity.avatarUrl,
-                            initials: identity.initials,
-                            radius: 17,
-                            backgroundColor: AppColors.primaryGreen,
-                            textColor: Colors.white,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  identity.fullName,
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 13,
-                                    color: onSurface,
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                const SizedBox(height: 2),
-                                const ServerConnectionInline(),
-                              ],
-                            ),
-                          ),
-                        ],
-                      );
-                    },
-                  ),
-                ),
-                const SizedBox(width: 2),
-                Tooltip(
-                  message: 'User Guide & Documentation',
-                  waitDuration: const Duration(milliseconds: 300),
-                  child: Material(
-                    color: Colors.transparent,
-                    borderRadius: BorderRadius.circular(8),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      hoverColor: onSurface.withValues(alpha: 0.08),
-                      onTap: () => DocumentationScreen.open(context),
-                      child: SizedBox(
-                        width: 28,
-                        height: 28,
-                        child: Icon(
-                          Icons.menu_book_outlined,
-                          size: 17,
-                          color: onSurface.withValues(alpha: 0.62),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                Tooltip(
-                  message: 'Logout',
-                  waitDuration: const Duration(milliseconds: 300),
-                  child: Material(
-                    color: Colors.transparent,
-                    borderRadius: BorderRadius.circular(8),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      hoverColor: onSurface.withValues(alpha: 0.08),
-                      onTap: () => showLogoutConfirmationDialog(context),
-                      child: SizedBox(
-                        width: 28,
-                        height: 28,
-                        child: Icon(
-                          Icons.logout_rounded,
-                          size: 17,
-                          color: onSurface.withValues(alpha: 0.62),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          )
-        else
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Tooltip(
-                  message: 'User Guide & Documentation',
-                  waitDuration: const Duration(milliseconds: 300),
-                  child: Material(
-                    color: Colors.transparent,
-                    borderRadius: BorderRadius.circular(8),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      hoverColor: onSurface.withValues(alpha: 0.08),
-                      onTap: () => DocumentationScreen.open(context),
-                      child: SizedBox(
-                        width: 44,
-                        height: 34,
-                        child: Icon(
-                          Icons.menu_book_outlined,
-                          size: 18,
-                          color: onSurface.withValues(alpha: 0.62),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Consumer(
-                  builder: (context, ref, _) {
-                    final identity = _watchUserIdentity(ref);
-                    final status = ref.watch(serverConnectionStatusProvider);
-                    final (statusColor, statusLabel) = switch (status) {
-                      ServerConnectionStatus.connected => (
-                        const Color(0xFF10B981),
-                        'Connected',
-                      ),
-                      ServerConnectionStatus.reconnecting => (
-                        const Color(0xFFF59E0B),
-                        'Reconnecting...',
-                      ),
-                      ServerConnectionStatus.offline => (
-                        const Color(0xFFEF4444),
-                        'Offline',
-                      ),
-                    };
-                    final isOffline =
-                        status == ServerConnectionStatus.offline;
-                    return Tooltip(
-                      message:
-                          '${identity.fullName} (${widget.userRole.toUpperCase()}) • Server: $statusLabel',
-                      waitDuration: const Duration(milliseconds: 300),
-                      child: Material(
-                        color: Colors.transparent,
-                        shape: const CircleBorder(),
-                        child: InkWell(
-                          customBorder: const CircleBorder(),
-                          onTap: isOffline
-                              ? () => ref
-                                    .read(heartbeatServiceProvider)
-                                    .checkNow()
-                              : null,
-                          child: Stack(
-                            clipBehavior: Clip.none,
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        showExpanded ? 10 : 8,
+        6,
+        showExpanded ? 10 : 8,
+        10,
+      ),
+      child: Container(
+        decoration: BoxDecoration(
+          color: cardSurface,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: hairlineColor, width: 0.5),
+        ),
+        child: showExpanded
+            ? Padding(
+                padding: const EdgeInsets.fromLTRB(10, 8, 6, 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Consumer(
+                        builder: (context, ref, _) {
+                          final identity = _watchUserIdentity(ref);
+                          return Row(
                             children: [
                               UserAvatar(
                                 avatarUrl: identity.avatarUrl,
                                 initials: identity.initials,
-                                radius: 17,
+                                radius: 16,
                                 backgroundColor: AppColors.primaryGreen,
                                 textColor: Colors.white,
                               ),
-                              Positioned(
-                                right: -1,
-                                bottom: -1,
-                                child: Container(
-                                  width: 10,
-                                  height: 10,
-                                  decoration: BoxDecoration(
-                                    color: statusColor,
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.surface,
-                                      width: 1.8,
+                              const SizedBox(width: 9),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      identity.fullName,
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 12.5,
+                                        color: onSurface,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                     ),
-                                  ),
+                                    const SizedBox(height: 1.5),
+                                    const ServerConnectionInline(),
+                                  ],
                                 ),
                               ),
                             ],
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    Tooltip(
+                      message: 'User Guide & Documentation',
+                      waitDuration: const Duration(milliseconds: 300),
+                      child: Material(
+                        color: Colors.transparent,
+                        borderRadius: BorderRadius.circular(8),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(8),
+                          hoverColor: onSurface.withValues(alpha: 0.07),
+                          onTap: () => DocumentationScreen.open(context),
+                          child: SizedBox(
+                            width: 28,
+                            height: 28,
+                            child: Icon(
+                              Icons.menu_book_outlined,
+                              size: 16,
+                              color: onSurface.withValues(alpha: 0.65),
+                            ),
                           ),
                         ),
                       ),
-                    );
-                  },
-                ),
-                const SizedBox(height: 6),
-                Tooltip(
-                  message: 'Logout',
-                  waitDuration: const Duration(milliseconds: 300),
-                  child: Material(
-                    color: Colors.transparent,
-                    borderRadius: BorderRadius.circular(8),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      hoverColor: onSurface.withValues(alpha: 0.08),
-                      onTap: () => showLogoutConfirmationDialog(context),
-                      child: SizedBox(
-                        width: 44,
-                        height: 34,
-                        child: Icon(
-                          Icons.logout_rounded,
-                          size: 18,
-                          color: onSurface.withValues(alpha: 0.62),
+                    ),
+                    Tooltip(
+                      message: 'Logout',
+                      waitDuration: const Duration(milliseconds: 300),
+                      child: Material(
+                        color: Colors.transparent,
+                        borderRadius: BorderRadius.circular(8),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(8),
+                          hoverColor: onSurface.withValues(alpha: 0.07),
+                          onTap: () => showLogoutConfirmationDialog(context),
+                          child: SizedBox(
+                            width: 28,
+                            height: 28,
+                            child: Icon(
+                              Icons.logout_rounded,
+                              size: 16,
+                              color: onSurface.withValues(alpha: 0.65),
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                  ),
+                  ],
                 ),
-              ],
-            ),
-          ),
-      ],
+              )
+            : Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Tooltip(
+                      message: 'User Guide & Documentation',
+                      waitDuration: const Duration(milliseconds: 300),
+                      child: Material(
+                        color: Colors.transparent,
+                        borderRadius: BorderRadius.circular(8),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(8),
+                          hoverColor: onSurface.withValues(alpha: 0.07),
+                          onTap: () => DocumentationScreen.open(context),
+                          child: SizedBox(
+                            width: 38,
+                            height: 32,
+                            child: Icon(
+                              Icons.menu_book_outlined,
+                              size: 17,
+                              color: onSurface.withValues(alpha: 0.65),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Consumer(
+                      builder: (context, ref, _) {
+                        final identity = _watchUserIdentity(ref);
+                        final status = ref.watch(serverConnectionStatusProvider);
+                        final (statusColor, statusLabel) = switch (status) {
+                          ServerConnectionStatus.connected => (
+                            const Color(0xFF10B981),
+                            'Connected',
+                          ),
+                          ServerConnectionStatus.reconnecting => (
+                            const Color(0xFFF59E0B),
+                            'Reconnecting...',
+                          ),
+                          ServerConnectionStatus.offline => (
+                            const Color(0xFFEF4444),
+                            'Offline',
+                          ),
+                        };
+                        final isOffline =
+                            status == ServerConnectionStatus.offline;
+                        return Tooltip(
+                          message:
+                              '${identity.fullName} (${widget.userRole.toUpperCase()}) • Server: $statusLabel',
+                          waitDuration: const Duration(milliseconds: 300),
+                          child: Material(
+                            color: Colors.transparent,
+                            shape: const CircleBorder(),
+                            child: InkWell(
+                              customBorder: const CircleBorder(),
+                              onTap: isOffline
+                                  ? () => ref
+                                        .read(heartbeatServiceProvider)
+                                        .checkNow()
+                                  : null,
+                              child: Stack(
+                                clipBehavior: Clip.none,
+                                children: [
+                                  UserAvatar(
+                                    avatarUrl: identity.avatarUrl,
+                                    initials: identity.initials,
+                                    radius: 16,
+                                    backgroundColor: AppColors.primaryGreen,
+                                    textColor: Colors.white,
+                                  ),
+                                  Positioned(
+                                    right: -1,
+                                    bottom: -1,
+                                    child: Container(
+                                      width: 10,
+                                      height: 10,
+                                      decoration: BoxDecoration(
+                                        color: statusColor,
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color: cardSurface,
+                                          width: 1.8,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 6),
+                    Tooltip(
+                      message: 'Logout',
+                      waitDuration: const Duration(milliseconds: 300),
+                      child: Material(
+                        color: Colors.transparent,
+                        borderRadius: BorderRadius.circular(8),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(8),
+                          hoverColor: onSurface.withValues(alpha: 0.07),
+                          onTap: () => showLogoutConfirmationDialog(context),
+                          child: SizedBox(
+                            width: 38,
+                            height: 32,
+                            child: Icon(
+                              Icons.logout_rounded,
+                              size: 17,
+                              color: onSurface.withValues(alpha: 0.65),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+      ),
     );
   }
 }

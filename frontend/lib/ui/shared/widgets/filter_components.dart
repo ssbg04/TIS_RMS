@@ -22,6 +22,12 @@ class FilterDropdownSection<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = context.isDark;
+    final hairlineColor = isDark
+        ? Colors.white.withValues(alpha: 0.12)
+        : Colors.black.withValues(alpha: 0.10);
+    final fieldFill = isDark
+        ? const Color(0xFF2C2C2E)
+        : const Color(0xFFF2F2F7);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -32,6 +38,7 @@ class FilterDropdownSection<T> extends StatelessWidget {
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w600,
+            letterSpacing: 0.1,
             color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
           ),
         ),
@@ -39,25 +46,27 @@ class FilterDropdownSection<T> extends StatelessWidget {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: AppSizes.p12),
           decoration: BoxDecoration(
-            color: isDark ? AppColors.darkSurface2 : AppColors.inputBackground,
-            borderRadius: BorderRadius.circular(AppSizes.radiusMedium),
-            border: Border.all(
-              color: isDark ? AppColors.darkBorder : AppColors.borderLight,
-            ),
+            color: fieldFill,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: hairlineColor, width: 0.5),
           ),
           child: DropdownButtonHideUnderline(
             child: DropdownButton<T>(
               value: value,
               items: items,
               onChanged: onChanged,
+              elevation: 0,
+              borderRadius: BorderRadius.circular(12),
               icon: Icon(
-                icon ?? Icons.arrow_drop_down_rounded,
+                icon ?? Icons.keyboard_arrow_down_rounded,
+                size: 19,
                 color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
               ),
               isExpanded: true,
-              dropdownColor: isDark ? AppColors.darkSurfaceCard : Colors.white,
+              dropdownColor: isDark ? const Color(0xFF2C2C2E) : Colors.white,
               style: TextStyle(
-                fontSize: 14,
+                fontSize: 13.5,
+                fontWeight: FontWeight.w500,
                 color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
               ),
             ),
@@ -85,32 +94,54 @@ class FilterChipGroup<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = context.isDark;
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final animDuration =
+        disableAnimations ? Duration.zero : const Duration(milliseconds: 150);
 
     return Wrap(
       spacing: AppSizes.p8,
       runSpacing: AppSizes.p8,
       children: options.map((option) {
         final isSelected = option == selectedValue;
-        return ChoiceChip(
-          label: Text(labelBuilder(option)),
-          selected: isSelected,
-          onSelected: (_) => onSelected(option),
-          selectedColor: AppColors.primaryGreen,
-          backgroundColor: isDark ? AppColors.darkSurface2 : AppColors.inputBackground,
-          labelStyle: TextStyle(
-            color: isSelected
-                ? Colors.white
-                : (isDark ? AppColors.darkTextPrimary : AppColors.textPrimary),
-            fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-            fontSize: 13,
-          ),
-          side: BorderSide(
-            color: isSelected
-                ? AppColors.primaryGreen
-                : (isDark ? AppColors.darkBorder : AppColors.borderLight),
-          ),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppSizes.radiusCircular),
+        final bgColor = isSelected
+            ? AppColors.primaryGreen.withValues(alpha: isDark ? 0.22 : 0.12)
+            : (isDark
+                  ? Colors.white.withValues(alpha: 0.06)
+                  : Colors.black.withValues(alpha: 0.04));
+        final borderColor = isSelected
+            ? AppColors.primaryGreen.withValues(alpha: isDark ? 0.45 : 0.32)
+            : (isDark
+                  ? Colors.white.withValues(alpha: 0.12)
+                  : Colors.black.withValues(alpha: 0.09));
+        final textColor = isSelected
+            ? (isDark ? AppColors.primaryGreenLight : AppColors.primaryGreen)
+            : (isDark ? AppColors.darkTextPrimary : AppColors.textPrimary);
+
+        return Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(18),
+          child: InkWell(
+            onTap: () => onSelected(option),
+            borderRadius: BorderRadius.circular(18),
+            hoverColor: AppColors.primaryGreen.withValues(alpha: 0.06),
+            child: AnimatedContainer(
+              duration: animDuration,
+              curve: Curves.easeOutCubic,
+              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+              decoration: BoxDecoration(
+                color: bgColor,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: borderColor, width: 0.5),
+              ),
+              child: Text(
+                labelBuilder(option),
+                style: TextStyle(
+                  color: textColor,
+                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                  fontSize: 13,
+                ),
+              ),
+            ),
           ),
         );
       }).toList(),

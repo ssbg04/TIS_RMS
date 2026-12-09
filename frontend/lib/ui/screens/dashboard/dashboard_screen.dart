@@ -176,12 +176,63 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   }
 
 
+  Color _cardSurface(bool isDark) =>
+      isDark ? const Color(0xFF1C1C1E) : Colors.white;
+
+  Color _nestedSurface(bool isDark) =>
+      isDark ? const Color(0xFF2C2C2E) : const Color(0xFFF2F2F7);
+
+  Color _hairlineColor(bool isDark) =>
+      isDark ? const Color(0xFF38383A) : const Color(0xFFDCDCE0);
+
+  Color _primaryLabel(bool isDark) =>
+      isDark ? Colors.white : const Color(0xFF1C1C1E);
+
+  Color _secondaryLabel(bool isDark) =>
+      isDark ? const Color(0xFF98989D) : const Color(0xFF6E6E73);
+
+  Widget _buildSectionHeader(BuildContext context, String title) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Padding(
+      padding: const EdgeInsets.only(left: 4, bottom: 8),
+      child: Text(
+        title.toUpperCase(),
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.4,
+          color: _secondaryLabel(isDark),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTintedIconBadge({
+    required IconData icon,
+    required Color color,
+    required bool isDark,
+    double size = 28,
+    double iconSize = 15,
+    double radius = 7.5,
+  }) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: isDark ? 0.22 : 0.12),
+        borderRadius: BorderRadius.circular(radius),
+      ),
+      alignment: Alignment.center,
+      child: Icon(icon, color: color, size: iconSize),
+    );
+  }
+
   Color _getNotificationColor(String title) {
     final t = title.toLowerCase();
-    if (t.contains('student')) return Colors.blue;
+    if (t.contains('student')) return const Color(0xFF007AFF);
     if (t.contains('document')) return const Color(0xFF1C8248);
-    if (t.contains('password')) return Colors.orange;
-    return Colors.grey;
+    if (t.contains('password')) return const Color(0xFFFF9500);
+    return const Color(0xFF8E8E93);
   }
 
   IconData _getNotificationIcon(String title) {
@@ -195,6 +246,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   void _showNotifications(BuildContext context) {
     final notificationsAsync = ref.read(notificationsProvider);
     final list = notificationsAsync.value ?? [];
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final hairlineColor = _hairlineColor(isDark);
+    final cardSurface = _cardSurface(isDark);
+    final primaryLabel = _primaryLabel(isDark);
+    final secondaryLabel = _secondaryLabel(isDark);
+    final accentGreen =
+        isDark ? AppColors.primaryGreenLight : AppColors.primaryGreen;
 
     final RenderBox? button = context.findRenderObject() as RenderBox?;
     final RenderBox? overlay =
@@ -215,17 +273,26 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     showMenu(
       context: context,
       position: position,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      elevation: 8,
+      color: cardSurface,
+      surfaceTintColor: Colors.transparent,
+      shadowColor: Colors.black.withValues(alpha: isDark ? 0.32 : 0.08),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: hairlineColor, width: 0.5),
+      ),
+      elevation: 4,
       items: [
         // ── Header row ────────────────────────────────────────────────
         PopupMenuItem(
           enabled: false,
+          padding: EdgeInsets.zero,
           child: Container(
-            width: 300,
-            padding: const EdgeInsets.only(bottom: 8),
+            width: 320,
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
             decoration: BoxDecoration(
-              border: Border(bottom: BorderSide(color: Theme.of(context).dividerColor)),
+              border: Border(
+                bottom: BorderSide(color: hairlineColor, width: 0.5),
+              ),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -233,9 +300,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 Text(
                   'Notifications',
                   style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                    color: Theme.of(context).colorScheme.onSurface,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 15,
+                    letterSpacing: -0.2,
+                    color: primaryLabel,
                   ),
                 ),
                 Row(
@@ -250,16 +318,17 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                               .read(notificationsProvider.notifier)
                               .markAllAsRead();
                         },
-                        child: const Text(
+                        child: Text(
                           'Mark all read',
                           style: TextStyle(
                             fontSize: 12,
-                            color: Color(0xFF1C8248),
+                            color: accentGreen,
                             fontWeight: FontWeight.w600,
+                            letterSpacing: -0.1,
                           ),
                         ),
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 12),
                       InkWell(
                         mouseCursor: SystemMouseCursors.click,
                         onTap: () {
@@ -272,8 +341,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                           'Clear',
                           style: TextStyle(
                             fontSize: 12,
-                            color: Colors.redAccent,
+                            color: Color(0xFFFF3B30),
                             fontWeight: FontWeight.w600,
+                            letterSpacing: -0.1,
                           ),
                         ),
                       ),
@@ -288,22 +358,31 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         if (list.isEmpty)
           PopupMenuItem(
             enabled: false,
+            padding: EdgeInsets.zero,
             child: SizedBox(
-              width: 300,
-              height: 120,
+              width: 320,
+              height: 128,
               child: Center(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(
-                      Icons.notifications_off_rounded,
-                      size: 48,
-                      color: Colors.grey,
+                    _buildTintedIconBadge(
+                      icon: Icons.notifications_off_rounded,
+                      color: secondaryLabel,
+                      isDark: isDark,
+                      size: 36,
+                      iconSize: 19,
+                      radius: 9,
                     ),
-                    const SizedBox(height: 12),
-                    const Text(
+                    const SizedBox(height: 10),
+                    Text(
                       'No new notifications',
-                      style: TextStyle(color: Colors.grey, fontSize: 13),
+                      style: TextStyle(
+                        color: secondaryLabel,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                        letterSpacing: -0.1,
+                      ),
                     ),
                   ],
                 ),
@@ -317,6 +396,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             padding: EdgeInsets.zero,
             child: NotificationDropdownWidget(
               notifications: list,
+              showCardChrome: false,
               onViewActivity: (context, title, desc, date, icon, color) {
                 ViewActivityModal.show(
                   context: context,
@@ -413,7 +493,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                                             MediaQuery.of(context).size.width > 600
                                             ? 28
                                             : 22,
-                                        fontWeight: FontWeight.bold,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: -0.6,
+                                        color: _primaryLabel(isDark),
                                       ),
                                     ),
                                   ),
@@ -494,7 +576,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                                             child: Container(
                                               padding: const EdgeInsets.all(4),
                                               decoration: const BoxDecoration(
-                                                color: Colors.redAccent,
+                                                color: Color(0xFFFF3B30),
                                                 shape: BoxShape.circle,
                                               ),
                                               child: Text(
@@ -502,7 +584,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                                                 style: const TextStyle(
                                                   color: Colors.white,
                                                   fontSize: 10,
-                                                  fontWeight: FontWeight.bold,
+                                                  fontWeight: FontWeight.w600,
                                                 ),
                                               ),
                                             ),
@@ -516,21 +598,23 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                               ),
                           ],
                         ),
-                        const SizedBox(height: 16),
-                        if (isAdmin && data.stats.totalStudents == 0 && !_setupBannerDismissed) ...[
-                          _buildSetupGuidanceBanner(context),
-                          const SizedBox(height: 24),
-                        ],
+                        const SizedBox(height: 6),
                         Text(
                           'Welcome back, ${user?.firstName ?? 'Admin'}. Here is what is happening today.',
                           style: TextStyle(
-                            fontSize: 16,
-                            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+                            fontSize: 14.5,
+                            letterSpacing: -0.1,
+                            color: _secondaryLabel(isDark),
                           ),
                         ),
                         const SizedBox(height: 16),
+                        if (isAdmin && data.stats.totalStudents == 0 && !_setupBannerDismissed) ...[
+                          _buildSectionHeader(context, 'Setup Checklist'),
+                          _buildSetupGuidanceBanner(context),
+                          const SizedBox(height: 20),
+                        ],
                         const HolidayGreetingBanner(),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 4),
                         if (_isCustomizing) ...[
                           DashboardCustomizeBanner(
                             hiddenCards: hiddenCards,
@@ -540,6 +624,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                                 layoutNotifier.toggleCardVisibility(id, isVisible: true),
                           ),
                         ],
+                        _buildSectionHeader(context, 'Overview'),
                         _buildCardGrid(
                           context: context,
                           cards: visibleCards,
@@ -661,16 +746,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       decoration: BoxDecoration(
         color: completedCount == 4
             ? accentGreen.withValues(alpha: isDark ? 0.2 : 0.12)
-            : (isDark
-                ? AppColors.darkSurface2
-                : AppColors.primaryGreen.withValues(alpha: 0.08)),
+            : _nestedSurface(isDark),
         borderRadius: BorderRadius.circular(999),
         border: Border.all(
           color: completedCount == 4
-              ? accentGreen.withValues(alpha: 0.5)
-              : (isDark
-                  ? AppColors.darkBorder
-                  : AppColors.primaryGreen.withValues(alpha: 0.25)),
+              ? accentGreen.withValues(alpha: 0.45)
+              : _hairlineColor(isDark),
+          width: 0.5,
         ),
       ),
       child: Row(
@@ -689,6 +771,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
+              letterSpacing: -0.1,
               color: accentGreen,
             ),
           ),
@@ -834,96 +917,75 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       );
     }
 
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.18 : 0.05),
-            blurRadius: 8,
-            offset: const Offset(0, 3),
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: _cardSurface(isDark),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: _hairlineColor(isDark),
+            width: 0.5,
           ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
-              width: 1.0,
-            ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: accentGreen.withValues(alpha: isDark ? 0.15 : 0.1),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Icon(
-                      Icons.settings_suggest_rounded,
-                      color: accentGreen,
-                      size: 20,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Wrap(
-                          spacing: 10,
-                          runSpacing: 6,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            Text(
-                              'Admin Setup Checklist',
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 15,
-                                color: isDark
-                                    ? AppColors.darkTextPrimary
-                                    : AppColors.textPrimary,
-                              ),
-                            ),
-                            progressPill,
-                          ],
-                        ),
-                        if (!_setupBannerMinimized) ...[
-                          const SizedBox(height: 4),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildTintedIconBadge(
+                  icon: Icons.settings_suggest_rounded,
+                  color: accentGreen,
+                  isDark: isDark,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
                           Text(
-                            'Complete these steps to prepare the system before enrolling students:',
+                            'Admin Setup Checklist',
                             style: TextStyle(
-                              fontSize: 13,
-                              color: isDark
-                                  ? AppColors.darkTextSecondary
-                                  : AppColors.textSecondary,
+                              fontWeight: FontWeight.w600,
+                              fontSize: 15,
+                              letterSpacing: -0.2,
+                              color: _primaryLabel(isDark),
                             ),
                           ),
+                          progressPill,
                         ],
+                      ),
+                      if (!_setupBannerMinimized) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          'Complete these steps to prepare the system before enrolling students:',
+                          style: TextStyle(
+                            fontSize: 13,
+                            letterSpacing: -0.1,
+                            color: _secondaryLabel(isDark),
+                          ),
+                        ),
                       ],
-                    ),
+                    ],
                   ),
-                  const SizedBox(width: 8),
-                  headerActions,
-                ],
-              ),
-              if (!_setupBannerMinimized) ...[
-                const SizedBox(height: 14),
-                buildChecklistItems(),
+                ),
+                const SizedBox(width: 8),
+                headerActions,
               ],
+            ),
+            if (!_setupBannerMinimized) ...[
+              const SizedBox(height: 14),
+              buildChecklistItems(),
             ],
-          ),
+          ],
         ),
       ),
     );
@@ -946,45 +1008,38 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         ? (isDark
             ? AppColors.primaryGreen.withValues(alpha: 0.14)
             : AppColors.primaryGreen.withValues(alpha: 0.06))
-        : (isDark ? AppColors.darkSurface2 : Colors.white);
+        : _nestedSurface(isDark);
 
     final borderColor = isDone
-        ? accentGreen.withValues(alpha: isDark ? 0.5 : 0.4)
-        : (isDark ? AppColors.darkBorder : AppColors.borderLight);
+        ? accentGreen.withValues(alpha: isDark ? 0.45 : 0.35)
+        : _hairlineColor(isDark);
 
     return Material(
       color: Colors.transparent,
       child: InkWell(
         mouseCursor: SystemMouseCursors.click,
         onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(11),
         hoverColor: isDark
-            ? AppColors.hoverDark.withValues(alpha: 0.5)
-            : AppColors.hoverLight,
+            ? Colors.white.withValues(alpha: 0.05)
+            : Colors.black.withValues(alpha: 0.03),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
           decoration: BoxDecoration(
             color: tileBg,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: borderColor),
+            borderRadius: BorderRadius.circular(11),
+            border: Border.all(color: borderColor, width: 0.5),
           ),
           child: Row(
             children: [
               Container(
-                width: 26,
-                height: 26,
+                width: 28,
+                height: 28,
                 decoration: BoxDecoration(
                   color: isDone
-                      ? AppColors.primaryGreen
-                      : (isDark
-                          ? AppColors.darkSurfaceCard
-                          : AppColors.primaryGreen.withValues(alpha: 0.1)),
-                  shape: BoxShape.circle,
-                  border: isDone
-                      ? null
-                      : Border.all(
-                          color: accentGreen.withValues(alpha: 0.45),
-                        ),
+                      ? accentGreen
+                      : accentGreen.withValues(alpha: isDark ? 0.22 : 0.12),
+                  borderRadius: BorderRadius.circular(7.5),
                 ),
                 alignment: Alignment.center,
                 child: isDone
@@ -1014,11 +1069,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w600,
-                        color: isDone
-                            ? accentGreen
-                            : (isDark
-                                ? AppColors.darkTextPrimary
-                                : AppColors.textPrimary),
+                        letterSpacing: -0.15,
+                        color: isDone ? accentGreen : _primaryLabel(isDark),
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -1028,9 +1080,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 11.5,
-                        color: isDark
-                            ? AppColors.darkTextMuted
-                            : AppColors.textMuted,
+                        letterSpacing: -0.05,
+                        color: _secondaryLabel(isDark),
                       ),
                     ),
                   ],
@@ -1038,13 +1089,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               ),
               const SizedBox(width: 8),
               Icon(
-                Icons.arrow_forward_ios_rounded,
-                size: 13,
-                color: isDone
-                    ? accentGreen
-                    : (isDark
-                        ? AppColors.darkTextMuted
-                        : AppColors.textMuted),
+                Icons.chevron_right_rounded,
+                size: 16,
+                color: isDone ? accentGreen : _secondaryLabel(isDark),
               ),
             ],
           ),
@@ -1064,9 +1111,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, kToolbarHeight + 24, 16, 0),
             child: Material(
-              color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-              elevation: 4,
-              borderRadius: BorderRadius.circular(12),
+              color: _cardSurface(isDark),
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: BorderSide(color: _hairlineColor(isDark), width: 0.5),
+              ),
               child: AppSearchBar(
                 controller: _searchController,
                 focusNode: _searchFocusNode,
@@ -1114,56 +1164,42 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         width: double.infinity,
         padding: const EdgeInsets.all(32),
         decoration: BoxDecoration(
-          color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-          borderRadius: BorderRadius.circular(16),
+          color: _cardSurface(isDark),
+          borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: isDark
-                ? AppColors.darkBorder
-                : Colors.orange.shade200.withValues(alpha: 0.6),
+            color: _hairlineColor(isDark),
+            width: 0.5,
           ),
-          boxShadow: [
-            BoxShadow(
-              color: isDark
-                  ? Colors.black.withValues(alpha: 0.2)
-                  : Colors.orange.withValues(alpha: 0.05),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            ),
-          ],
         ),
         child: Column(
           children: [
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: isDark
-                    ? Colors.orange.withValues(alpha: 0.15)
-                    : Colors.orange.shade50,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.class_outlined,
-                size: 56,
-                color: isDark ? Colors.orangeAccent : Colors.orange.shade400,
-              ),
+            _buildTintedIconBadge(
+              icon: Icons.class_outlined,
+              color: const Color(0xFFFF9500),
+              isDark: isDark,
+              size: 48,
+              iconSize: 24,
+              radius: 12,
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 16),
             Text(
               'No sections assigned',
               style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+                letterSpacing: -0.3,
+                color: _primaryLabel(isDark),
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
             Text(
               'You have no sections assigned to your account yet.\nContact your administrator to assign sections so you can see your students here.',
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: 14,
-                height: 1.5,
+                color: _secondaryLabel(isDark),
+                fontSize: 13.5,
+                height: 1.45,
+                letterSpacing: -0.1,
               ),
             ),
           ],
@@ -1255,36 +1291,42 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       final isDark = Theme.of(context).brightness == Brightness.dark;
       return Container(
         width: double.infinity,
-        padding: const EdgeInsets.all(40),
+        padding: const EdgeInsets.all(36),
         decoration: BoxDecoration(
-          color: isDark ? AppColors.darkSurfaceCard : Colors.white,
-          borderRadius: BorderRadius.circular(16),
+          color: _cardSurface(isDark),
+          borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: isDark ? AppColors.darkBorder : Colors.grey.shade200,
+            color: _hairlineColor(isDark),
+            width: 0.5,
           ),
         ),
         child: Column(
           children: [
-            const Icon(
-              Icons.dashboard_customize_outlined,
-              size: 48,
-              color: Colors.grey,
+            _buildTintedIconBadge(
+              icon: Icons.dashboard_customize_outlined,
+              color: _secondaryLabel(isDark),
+              isDark: isDark,
+              size: 44,
+              iconSize: 22,
+              radius: 11,
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             Text(
               'All dashboard cards are currently hidden.',
               style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: Theme.of(context).colorScheme.onSurface,
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                letterSpacing: -0.2,
+                color: _primaryLabel(isDark),
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
             Text(
               'Click below to restore all cards to default layout.',
               style: TextStyle(
                 fontSize: 13,
-                color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+                letterSpacing: -0.1,
+                color: _secondaryLabel(isDark),
               ),
             ),
             const SizedBox(height: 16),
@@ -1294,6 +1336,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               label: const Text('Reset to Default Layout'),
               style: FilledButton.styleFrom(
                 backgroundColor: AppColors.primaryGreen,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
               ),
             ),
           ],

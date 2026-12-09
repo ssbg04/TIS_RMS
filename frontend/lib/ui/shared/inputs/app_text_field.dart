@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 import '../../../core/constants/app_colors.dart';
 
 /// Shared decoration helper for dropdowns and custom inputs that should match
-/// [AppTextField]'s modern 1px-border + subtle-fill style.
+/// [AppTextField]'s Apple HIG 12px-radius, 0.5px-hairline border + subtle-fill style.
 InputDecoration buildAppInputDecoration(
   BuildContext context, {
   String? hintText,
@@ -21,18 +21,16 @@ InputDecoration buildAppInputDecoration(
   final isDark = Theme.of(context).brightness == Brightness.dark;
   final fillColor = !enabled
       ? (isDark
-            ? AppColors.darkSurface2.withValues(alpha: 0.45)
-            : const Color(0xFFF1F5F9))
-      : (isDark ? AppColors.darkSurface2 : const Color(0xFFF8FAFC));
+            ? AppColors.darkSurface2.withValues(alpha: 0.5)
+            : AppColors.inputBackground.withValues(alpha: 0.6))
+      : (isDark ? AppColors.darkSurface2 : AppColors.inputBackground);
   final idleBorderColor = isDark
       ? AppColors.darkBorder
-      : Colors.grey.shade300;
-  final hintColor = isDark
-      ? AppColors.darkTextSecondary.withValues(alpha: 0.7)
-      : Colors.grey.shade500;
+      : AppColors.borderLight;
+  final hintColor = isDark ? AppColors.darkTextMuted : AppColors.textMuted;
 
   OutlineInputBorder border(Color color, double width) => OutlineInputBorder(
-    borderRadius: BorderRadius.circular(10),
+    borderRadius: BorderRadius.circular(12),
     borderSide: BorderSide(color: color, width: width),
   );
 
@@ -43,7 +41,11 @@ InputDecoration buildAppInputDecoration(
     counterText: counterText,
     prefixText: prefixText,
     suffixText: suffixText,
-    hintStyle: TextStyle(fontSize: 13, color: hintColor),
+    hintStyle: TextStyle(
+      fontSize: 13.5,
+      letterSpacing: -0.1,
+      color: hintColor,
+    ),
     helperStyle: TextStyle(
       fontSize: 11,
       color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
@@ -59,17 +61,17 @@ InputDecoration buildAppInputDecoration(
     contentPadding:
         contentPadding ??
         const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-    border: border(idleBorderColor, 1),
-    enabledBorder: border(idleBorderColor, 1),
-    disabledBorder: border(idleBorderColor.withValues(alpha: 0.55), 1),
-    focusedBorder: border(AppColors.primaryGreen, 1.6),
-    errorBorder: border(AppColors.error, 1.3),
-    focusedErrorBorder: border(AppColors.error, 1.6),
+    border: border(idleBorderColor, 0.5),
+    enabledBorder: border(idleBorderColor, 0.5),
+    disabledBorder: border(idleBorderColor.withValues(alpha: 0.5), 0.5),
+    focusedBorder: border(AppColors.primaryGreen, 1.5),
+    errorBorder: border(AppColors.error, 1.0),
+    focusedErrorBorder: border(AppColors.error, 1.5),
   );
 }
 
-/// Optimized, modern Material 3 text field with a static above-field label,
-/// crisp 1px border, smooth focus ring, and optional zero-rebuild clear button.
+/// Optimized, iOS-style rounded filled text field with a static above-field label,
+/// 0.5px hairline border, crisp 1.5px focus border, and optional zero-rebuild clear button.
 class AppTextField extends StatelessWidget {
   final TextEditingController? controller;
   final String? initialValue;
@@ -294,8 +296,8 @@ class AppTextField extends StatelessWidget {
   }
 }
 
-/// Optimized, modern Material 3 dropdown field matching [AppTextField]'s
-/// static above-field label, 1px border, subtle surface fill, and focus ring.
+/// Optimized, iOS-style dropdown field matching [AppTextField]'s
+/// static above-field label, 0.5px hairline border, subtle fill, and 1.5px focus border.
 class AppDropdownField<T> extends StatelessWidget {
   final T? value;
   final List<DropdownMenuItem<T>> items;
@@ -346,7 +348,7 @@ class AppDropdownField<T> extends StatelessWidget {
       onChanged: enabled ? onChanged : null,
       isExpanded: isExpanded,
       validator: validator,
-      dropdownColor: isDark ? AppColors.darkSurfaceCard : Colors.white,
+      dropdownColor: isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite,
       style: TextStyle(
         fontSize: 13.5,
         fontWeight: FontWeight.w500,

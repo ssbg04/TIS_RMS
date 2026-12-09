@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../../../core/constants/app_colors.dart';
-import '../../../core/constants/app_sizes.dart';
 import '../../../core/services/haptic_service.dart';
 import '../../../core/services/sound_service.dart';
 
@@ -28,56 +27,85 @@ void showWarningDialog(
 
   if (!context.mounted) return;
 
-  final isDark = Theme.of(context).brightness == Brightness.dark;
-  final textPrimary = isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
-  final textSecondary = isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
-  final cardBg = isDark ? AppColors.darkSurfaceCard : AppColors.surfaceWhite;
+  final isDarkOuter = Theme.of(context).brightness == Brightness.dark;
 
   showDialog(
     context: context,
     barrierDismissible: false,
+    barrierColor: Colors.black.withValues(alpha: isDarkOuter ? 0.55 : 0.32),
     builder: (dialogContext) {
+      final isDark = Theme.of(dialogContext).brightness == Brightness.dark;
+      final cardBg =
+          isDark ? const Color(0xFF1C1C1E) : const Color(0xFFFFFFFF);
+      final borderColor = isDark
+          ? Colors.white.withValues(alpha: 0.14)
+          : Colors.black.withValues(alpha: 0.08);
+      final textPrimary =
+          isDark ? const Color(0xFFF2F2F7) : const Color(0xFF1C1C1E);
+      final textSecondary =
+          isDark ? const Color(0xFFAEAEB2) : const Color(0xFF636366);
+
       return AlertDialog(
         backgroundColor: cardBg,
+        surfaceTintColor: Colors.transparent,
+        shadowColor: Colors.transparent,
+        elevation: 0,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppSizes.radiusLarge),
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(color: borderColor, width: 0.5),
         ),
-        titlePadding: const EdgeInsets.fromLTRB(24, 20, 24, 8),
-        contentPadding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
-        actionsPadding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
-        title: Row(
+        titlePadding: const EdgeInsets.fromLTRB(24, 24, 24, 8),
+        contentPadding: const EdgeInsets.fromLTRB(24, 4, 24, 20),
+        actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        title: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              padding: const EdgeInsets.all(8),
+              width: 44,
+              height: 44,
               decoration: BoxDecoration(
-                color: Colors.orange.withValues(alpha: 0.12),
-                shape: BoxShape.circle,
+                color: AppColors.warning.withValues(alpha: isDark ? 0.18 : 0.12),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: AppColors.warning.withValues(
+                    alpha: isDark ? 0.28 : 0.18,
+                  ),
+                  width: 0.5,
+                ),
               ),
               child: const Icon(
                 Icons.warning_amber_rounded,
-                color: Colors.orange,
-                size: 24,
+                color: AppColors.warning,
+                size: 22,
               ),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                title,
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: textPrimary,
-                ),
+            const SizedBox(height: 14),
+            Text(
+              title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w600,
+                letterSpacing: -0.2,
+                height: 1.25,
+                color: textPrimary,
               ),
             ),
           ],
         ),
-        content: Text(
-          message,
-          style: TextStyle(
-            fontSize: 14,
-            color: textSecondary,
-            height: 1.4,
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360),
+          child: Text(
+            message,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 14,
+              color: textSecondary,
+              height: 1.45,
+            ),
           ),
         ),
         actions: [
@@ -85,12 +113,14 @@ void showWarningDialog(
             width: double.infinity,
             child: ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.orange,
+                backgroundColor: AppColors.warning,
                 foregroundColor: Colors.white,
                 elevation: 0,
-                padding: const EdgeInsets.symmetric(vertical: 14),
+                shadowColor: Colors.transparent,
+                minimumSize: const Size(0, 44),
+                padding: const EdgeInsets.symmetric(vertical: 12),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppSizes.radiusMedium),
+                  borderRadius: BorderRadius.circular(12),
                 ),
               ),
               onPressed: () {
@@ -99,7 +129,10 @@ void showWarningDialog(
               },
               child: Text(
                 buttonLabel,
-                style: const TextStyle(fontWeight: FontWeight.bold),
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ),
