@@ -1,8 +1,8 @@
-import 'dart:ffi' show Abi;
 import 'dart:io' show Platform, File, Directory, Process, ProcessStartMode, exit;
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
+import 'abi_helper.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
@@ -79,14 +79,9 @@ class AppUpdateService {
       debugPrint('[AppUpdateService] DeviceInfoPlugin architecture query failed: $e');
     }
 
-    // Fallback to dart:ffi Abi.current()
-    try {
-      final currentAbi = Abi.current();
-      if (currentAbi == Abi.androidArm64) return 'arm64';
-      if (currentAbi == Abi.androidArm) return 'arm32';
-      if (currentAbi == Abi.androidX64) return 'x86_64';
-      if (currentAbi == Abi.androidIA32) return 'x86';
-    } catch (_) {}
+    // Fallback to dart:ffi Abi.current() on native platforms
+    final ffiAbi = detectAndroidAbiFromFfi();
+    if (ffiAbi != null) return ffiAbi;
 
     return null;
   }
@@ -95,6 +90,7 @@ class AppUpdateService {
   static Future<AppUpdateInfo?> checkForUpdate({
     Duration timeout = const Duration(seconds: 5),
   }) async {
+    if (kIsWeb) return null;
     try {
       // 1. Get current installed app version
       String currentVersion = defaultFallbackVersion;

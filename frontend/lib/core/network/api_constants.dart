@@ -24,9 +24,15 @@ class ApiConstants {
   static const String legacyTunnelUrl = 'https://api.tisrms.de5.net/api';
   static const String localhostUrl = 'http://127.0.0.1:$port/api';
 
+  static const String _envApiBaseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: '',
+  );
+
   // Runtime-mutable base URL — set by ServerDiscoveryService before first use.
-  // Default: tunnel domain or discovered local server.
-  static String _baseUrl = tunnelUrl;
+  // Default: --dart-define=API_BASE_URL override, or tunnel domain.
+  static String _baseUrl =
+      _envApiBaseUrl.isNotEmpty ? _envApiBaseUrl : tunnelUrl;
   static String _deviceId = '';
   static String _deviceName = '';
 
@@ -315,7 +321,10 @@ class ApiConstants {
             options.headers['X-Device-Id'] ??= _deviceId;
           }
           options.headers['Accept'] ??= 'application/json, text/plain, */*';
-          options.headers['User-Agent'] ??= 'TIS-RMS-Client/1.0 ($clientPlatform)';
+          if (!kIsWeb) {
+            options.headers['User-Agent'] ??=
+                'TIS-RMS-Client/1.0 ($clientPlatform)';
+          }
 
           // Prevent unauthenticated or malformed token requests from hitting the server
           final authHeader = options.headers['Authorization']?.toString() ?? '';

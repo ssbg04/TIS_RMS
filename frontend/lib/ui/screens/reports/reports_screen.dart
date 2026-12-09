@@ -253,7 +253,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   }
 
   Future<String?> _saveExcelFile(List<int> bytes, String fileName) async {
-    if (Platform.isWindows) {
+    if (!kIsWeb && Platform.isWindows) {
       final savePath = await FilePicker.saveFile(
         dialogTitle: 'Save Report As Excel...',
         fileName: fileName,

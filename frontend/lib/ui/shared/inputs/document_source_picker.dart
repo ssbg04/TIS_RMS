@@ -68,7 +68,7 @@ class _DocumentSourcePickerState extends State<DocumentSourcePicker> {
   }
 
   Future<void> _takePhoto() async {
-    if (!Platform.isAndroid && !Platform.isIOS) return;
+    if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) return;
     try {
       final scanner = DocumentScanner(
         options: DocumentScannerOptions(
@@ -112,7 +112,7 @@ class _DocumentSourcePickerState extends State<DocumentSourcePicker> {
 
   @override
   Widget build(BuildContext context) {
-    final isMobile = Platform.isAndroid || Platform.isIOS;
+    final isMobile = !kIsWeb && (Platform.isAndroid || Platform.isIOS);
     final isWindows = defaultTargetPlatform == TargetPlatform.windows;
     final allowed =
         widget.allowedExtensions ??

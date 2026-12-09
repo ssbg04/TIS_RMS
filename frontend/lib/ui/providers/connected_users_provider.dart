@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:connectivity_plus/connectivity_plus.dart';
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -40,6 +40,7 @@ class HeartbeatService {
   HeartbeatService(this._repository, [this._ref]);
 
   String get _platformName {
+    if (kIsWeb) return 'web';
     if (Platform.isWindows) return 'windows';
     if (Platform.isAndroid) return 'android';
     return 'other';

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_sizes.dart';
@@ -10,8 +11,8 @@ class DownloadGuideDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final isWindows = Platform.isWindows;
-    final isAndroid = Platform.isAndroid;
+    final isWindows = !kIsWeb && Platform.isWindows;
+    final isAndroid = !kIsWeb && Platform.isAndroid;
     final isSideSheet = isInsideAdaptiveSideSheet(context);
 
     final content = SingleChildScrollView(

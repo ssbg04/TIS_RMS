@@ -718,7 +718,7 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
   }
 
   Future<void> _scanDocument() async {
-    if (!Platform.isAndroid && !Platform.isIOS) return;
+    if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) return;
     try {
       final scanner = DocumentScanner(
         options: DocumentScannerOptions(
@@ -1582,7 +1582,7 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
   // ── Step 0: Pick files ────────────────────────────────────────
   Widget _buildStep0() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final isMobile = Platform.isAndroid || Platform.isIOS;
+    final isMobile = !kIsWeb && (Platform.isAndroid || Platform.isIOS);
     final isWindows = defaultTargetPlatform == TargetPlatform.windows;
     final requirementsAsync = ref.watch(documentRequirementsProvider);
 
@@ -2066,7 +2066,7 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
                       children: [
                         Row(
                           children: [
-                            if (Platform.isAndroid || Platform.isIOS) ...[
+                            if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) ...[
                               Expanded(
                                 child: SizedBox(
                                   height: 40,
