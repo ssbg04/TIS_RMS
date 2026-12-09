@@ -146,6 +146,14 @@ class _GuidedTourOverlayState extends State<_GuidedTourOverlay>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    _animCtrl.duration =
+        reduceMotion ? Duration.zero : const Duration(milliseconds: 300);
+  }
+
+  @override
   void dispose() {
     _cancelRemeasureTimers();
     WidgetsBinding.instance.removeObserver(this);
@@ -287,6 +295,7 @@ class _GuidedTourOverlayState extends State<_GuidedTourOverlay>
   Widget build(BuildContext context) {
     final screen = MediaQuery.of(context).size;
     final safePad = MediaQuery.of(context).padding;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isFirst = _index == 0;
     final isLast = _index == widget.steps.length - 1;
@@ -341,6 +350,7 @@ class _GuidedTourOverlayState extends State<_GuidedTourOverlay>
                   isDark: isDark,
                   isFirst: isFirst,
                   isLast: isLast,
+                  reduceMotion: reduceMotion,
                 ),
               ],
             );
@@ -357,6 +367,7 @@ class _GuidedTourOverlayState extends State<_GuidedTourOverlay>
     required bool isDark,
     required bool isFirst,
     required bool isLast,
+    required bool reduceMotion,
   }) {
     final double cardWidth = (screen.width - 32).clamp(260.0, 360.0);
     const double estimatedCardHeight = 230.0;
@@ -367,6 +378,7 @@ class _GuidedTourOverlayState extends State<_GuidedTourOverlay>
       isDark: isDark,
       isFirst: isFirst,
       isLast: isLast,
+      reduceMotion: reduceMotion,
     );
 
     if (spotlight == null) {
@@ -404,7 +416,7 @@ class _GuidedTourOverlayState extends State<_GuidedTourOverlay>
     }
 
     return AnimatedPositioned(
-      duration: const Duration(milliseconds: 260),
+      duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 260),
       curve: Curves.easeInOut,
       left: left,
       top: top,
@@ -417,6 +429,7 @@ class _GuidedTourOverlayState extends State<_GuidedTourOverlay>
     required bool isDark,
     required bool isFirst,
     required bool isLast,
+    required bool reduceMotion,
   }) {
     final bg = isDark ? AppColors.darkSurfaceCard : Colors.white;
     final border = isDark ? AppColors.darkBorder : Colors.grey.shade200;
@@ -510,7 +523,9 @@ class _GuidedTourOverlayState extends State<_GuidedTourOverlay>
             children: List.generate(widget.steps.length, (i) {
               final active = i == _index;
               return AnimatedContainer(
-                duration: const Duration(milliseconds: 220),
+                duration: reduceMotion
+                    ? Duration.zero
+                    : const Duration(milliseconds: 220),
                 curve: Curves.easeInOut,
                 margin: const EdgeInsets.only(right: 5),
                 width: active ? 18 : 6,

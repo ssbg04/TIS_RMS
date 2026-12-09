@@ -141,24 +141,26 @@ class RecentActivityFeed extends ConsumerWidget {
               ),
             )
           else
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              child: Column(
-                children: [
-                  for (int i = 0; i < displayedActivities.length; i++) ...[
-                    if (i > 0)
-                      Divider(
-                        height: 1,
-                        color: isDark ? AppColors.darkBorder : Colors.grey.shade100,
+            SelectionArea(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                child: Column(
+                  children: [
+                    for (int i = 0; i < displayedActivities.length; i++) ...[
+                      if (i > 0)
+                        Divider(
+                          height: 1,
+                          color: isDark ? AppColors.darkBorder : Colors.grey.shade100,
+                        ),
+                      _buildActivityItem(
+                        context: context,
+                        activity: displayedActivities[i],
+                        userRole: userRole,
+                        isDark: isDark,
                       ),
-                    _buildActivityItem(
-                      context: context,
-                      activity: displayedActivities[i],
-                      userRole: userRole,
-                      isDark: isDark,
-                    ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
         ],
@@ -179,9 +181,12 @@ class RecentActivityFeed extends ConsumerWidget {
         activity.entityId != null &&
         !formatted.isBulk;
 
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
+    return Semantics(
+      button: true,
+      onTapHint: isStudentTarget ? 'open student profile' : 'view activity details',
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
         onTap: () {
           if (isStudentTarget) {
             showStudentProfileModal(
@@ -357,6 +362,7 @@ class RecentActivityFeed extends ConsumerWidget {
           ),
         ),
       ),
+    ),
     );
   }
 }

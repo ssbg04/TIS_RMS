@@ -726,29 +726,31 @@ class _UserProfileSheetState extends ConsumerState<UserProfileSheet> {
     final hasReset = widget.onResetPassword != null;
     final hasToggle = widget.onToggleStatus != null && canToggle;
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _buildHeroIdentityCard(isDark),
-          const SizedBox(height: 14),
-          _buildContactCard(isDark),
-          if (isTeacher) ...[
+    return SelectionArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _buildHeroIdentityCard(isDark),
             const SizedBox(height: 14),
-            _buildAssignedSectionsCard(isDark),
-          ],
-          const SizedBox(height: 14),
-          _buildAccountSecurityCard(isDark),
-          if (hasReset || hasToggle) ...[
+            _buildContactCard(isDark),
+            if (isTeacher) ...[
+              const SizedBox(height: 14),
+              _buildAssignedSectionsCard(isDark),
+            ],
             const SizedBox(height: 14),
-            _buildSecurityActionsRow(
-              isDark: isDark,
-              showReset: hasReset,
-              showToggle: hasToggle,
-            ),
+            _buildAccountSecurityCard(isDark),
+            if (hasReset || hasToggle) ...[
+              const SizedBox(height: 14),
+              _buildSecurityActionsRow(
+                isDark: isDark,
+                showReset: hasReset,
+                showToggle: hasToggle,
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -1477,8 +1479,9 @@ class _UserProfileSheetState extends ConsumerState<UserProfileSheet> {
     final textSecondary =
         isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
 
-    return FutureBuilder<PaginatedUserHistory>(
-      future: future,
+    return SelectionArea(
+      child: FutureBuilder<PaginatedUserHistory>(
+        future: future,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return Center(
@@ -1606,15 +1609,22 @@ class _UserProfileSheetState extends ConsumerState<UserProfileSheet> {
                     ),
                   ),
                   const Spacer(),
-                  InkWell(
-                    onTap: _refreshActivity,
-                    borderRadius: BorderRadius.circular(6),
-                    child: Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: Icon(
-                        Icons.refresh_rounded,
-                        size: 15,
-                        color: textSecondary,
+                  Tooltip(
+                    message: 'Refresh activity',
+                    child: Semantics(
+                      button: true,
+                      label: 'Refresh activity',
+                      child: InkWell(
+                        onTap: _refreshActivity,
+                        borderRadius: BorderRadius.circular(6),
+                        child: Padding(
+                          padding: const EdgeInsets.all(4),
+                          child: Icon(
+                            Icons.refresh_rounded,
+                            size: 15,
+                            color: textSecondary,
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -1625,6 +1635,7 @@ class _UserProfileSheetState extends ConsumerState<UserProfileSheet> {
           },
         );
       },
+      ),
     );
   }
 

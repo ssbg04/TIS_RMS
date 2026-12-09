@@ -33,6 +33,7 @@ class ApiConstants {
   static HttpClient? _sharedHttpClient;
   static const FlutterSecureStorage _sharedStorage = FlutterSecureStorage();
   static String? _cachedJwtToken;
+  static final Random _retryRandom = Random();
 
   static HttpClient _getSharedHttpClient() {
     return _sharedHttpClient ??= HttpClient()
@@ -397,6 +398,49 @@ class ApiConstants {
                 message: dialogMessage,
               );
             });
+          }
+
+          return handler.next(err);
+        },
+      ),
+    );
+
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          if (options.method.toUpperCase() == 'POST' &&
+              options.headers['Idempotency-Key'] == null) {
+            final ts = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
+            final randHex = List.generate(
+              8,
+              (_) => _retryRandom.nextInt(16).toRadixString(16),
+            ).join();
+            options.headers['Idempotency-Key'] = '$ts-$randHex';
+          }
+          return handler.next(options);
+        },
+        onError: (DioException err, handler) async {
+          final isGet = err.requestOptions.method.toUpperCase() == 'GET';
+          final statusCode = err.response?.statusCode;
+          final isTransient =
+              err.type == DioExceptionType.connectionTimeout ||
+              err.type == DioExceptionType.receiveTimeout ||
+              err.type == DioExceptionType.connectionError ||
+              statusCode == 502 ||
+              statusCode == 503 ||
+              statusCode == 504;
+          final attempt = (err.requestOptions.extra['_retryCount'] as int?) ?? 0;
+
+          if (isGet && isTransient && attempt < 2) {
+            err.requestOptions.extra['_retryCount'] = attempt + 1;
+            final delayMs = (400 * (1 << attempt)) + _retryRandom.nextInt(151);
+            await Future<void>.delayed(Duration(milliseconds: delayMs));
+            try {
+              final response = await dio.fetch(err.requestOptions);
+              return handler.resolve(response);
+            } on DioException catch (retryErr) {
+              return handler.next(retryErr);
+            }
           }
 
           return handler.next(err);

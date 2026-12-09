@@ -2,13 +2,16 @@ const express = require('express');
 const router  = express.Router();
 const studentController = require('../controllers/studentController');
 const { authenticateToken, authorizeRoles } = require('../middleware/auth');
+const { idempotencyMiddleware } = require('../middleware/idempotency');
+
+const idempotency = idempotencyMiddleware();
 
 // All routes require authentication
 router.get('/',    authenticateToken, studentController.getAllStudents);
 router.get('/:id', authenticateToken, studentController.getStudentById);
 
 // Create / Update / Delete restricted to super_admin & admin
-router.post('/',    authenticateToken, authorizeRoles('admin'), studentController.createStudent);
+router.post('/',    authenticateToken, authorizeRoles('admin'), idempotency, studentController.createStudent);
 router.post('/verify-lrns', authenticateToken, authorizeRoles('admin'), studentController.verifyLrns);
 router.post('/bulk-enroll', authenticateToken, authorizeRoles('admin'), studentController.bulkEnrollStudents);
 router.post('/bulk-ocr-import', authenticateToken, authorizeRoles('admin'), studentController.bulkCreateStudents);

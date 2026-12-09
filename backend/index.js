@@ -7,6 +7,8 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const zlib = require('zlib');
+const crypto = require('crypto');
+const db = require('./src/config/db');
 const { initSocket } = require('./src/services/socketService');
 require('dotenv').config({ path: path.join(__dirname, '.env'), override: true });
 require('dotenv').config({ path: path.join(__dirname, '..', '.env'), override: true });
@@ -47,10 +49,51 @@ initSocket(server);
 initSchema();
 
 // Middleware
-app.use(cors());
+const corsOrigins = (process.env.CORS_ORIGINS || '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
+if (corsOrigins.length > 0) {
+    app.use(cors({
+        origin(origin, callback) {
+            if (!origin || corsOrigins.includes(origin)) {
+                return callback(null, true);
+            }
+            const err = new Error('Not allowed by CORS');
+            err.status = 403;
+            return callback(err);
+        }
+    }));
+} else {
+    app.use(cors());
+}
+
+const REQUEST_ID_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
+app.use((req, res, next) => {
+    const incomingId = typeof req.headers['x-request-id'] === 'string'
+        ? req.headers['x-request-id'].trim()
+        : '';
+    const requestId = REQUEST_ID_PATTERN.test(incomingId)
+        ? incomingId
+        : crypto.randomUUID();
+    req.requestId = requestId;
+    res.setHeader('X-Request-Id', requestId);
+    next();
+});
+
 app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    const forwardedProto = String(req.headers['x-forwarded-proto'] || '')
+        .split(',')[0]
+        .trim()
+        .toLowerCase();
+    if (req.secure || forwardedProto === 'https') {
+        res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
     next();
 });
 app.use(express.json({ limit: '10mb' }));
@@ -86,6 +129,48 @@ const uploadsDir = process.env.UPLOAD_PATH
     ? path.resolve(process.env.UPLOAD_PATH)
     : path.resolve(__dirname, isBundled ? '../uploads' : 'uploads');
 app.use('/uploads', express.static(uploadsDir));
+
+// Health & Readiness Probes
+app.get('/healthz', (req, res) => {
+    return res.status(200).json({
+        status: 'ok',
+        uptime: process.uptime(),
+        timestamp: new Date().toISOString()
+    });
+});
+
+app.get('/readyz', (req, res) => {
+    let dbOk = false;
+    let uploadsOk = false;
+
+    try {
+        db.prepare('SELECT 1').get();
+        dbOk = true;
+    } catch (_) {
+        dbOk = false;
+    }
+
+    try {
+        fs.accessSync(uploadsDir, fs.constants.W_OK);
+        uploadsOk = true;
+    } catch (_) {
+        uploadsOk = false;
+    }
+
+    if (dbOk && uploadsOk) {
+        return res.status(200).json({
+            status: 'ready',
+            db: 'ok',
+            uploads: 'ok'
+        });
+    }
+
+    return res.status(503).json({
+        status: 'not_ready',
+        db: dbOk ? 'ok' : 'error',
+        uploads: uploadsOk ? 'ok' : 'error'
+    });
+});
 
 // Routes
 app.use('/api/auth', authRoutes);

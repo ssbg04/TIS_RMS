@@ -290,7 +290,7 @@ class DocumentRepository {
             'documentType': documentType.trim(),
           if (gradeLevel.trim().isNotEmpty) 'gradeLevel': gradeLevel.trim(),
           if (schoolYear.trim().isNotEmpty) 'schoolYear': schoolYear.trim(),
-          if (studentId != null) 'studentId': studentId,
+          'studentId': ?studentId,
           'page': page,
           'limit': limit,
         },
@@ -358,7 +358,7 @@ class DocumentRepository {
       final formData = FormData.fromMap({
         'studentId': studentId,
         'documentType': documentType,
-        if (requirementId != null) 'requirementId': requirementId,
+        'requirementId': ?requirementId,
         'document': MultipartFile.fromBytes(
           bytes,
           filename: fileName,
@@ -505,7 +505,7 @@ class DocumentRepository {
       final response = await _dio.get(
         '/requirements',
         queryParameters: {
-          if (category != null) 'category': category,
+          'category': ?category,
           if (isEnabled != null) 'isEnabled': isEnabled.toString(),
           if (search.trim().isNotEmpty) 'search': search.trim(),
         },
@@ -631,12 +631,12 @@ class DocumentRepository {
       final response = await _dio.get(
         '/folders',
         queryParameters: {
-          if (studentId != null) 'studentId': studentId,
+          'studentId': ?studentId,
           if (parentId != null) 'parentId': parentId.toString(),
           if (search.trim().isNotEmpty) 'search': search.trim(),
-          if (academicYear != null) 'academicYear': academicYear,
-          if (gradeLevel != null) 'gradeLevel': gradeLevel,
-          if (section != null) 'section': section,
+          'academicYear': ?academicYear,
+          'gradeLevel': ?gradeLevel,
+          'section': ?section,
         },
         options: options,
       );
@@ -684,9 +684,9 @@ class DocumentRepository {
         '/folders',
         data: {
           'name': name,
-          if (parentId != null) 'parentId': parentId,
-          if (studentId != null) 'studentId': studentId,
-          if (category != null) 'category': category,
+          'parentId': ?parentId,
+          'studentId': ?studentId,
+          'category': ?category,
         },
         options: options,
       );
