@@ -2,6 +2,9 @@ const express = require('express');
 const router = express.Router();
 const documentController = require('../controllers/documentController');
 const { authenticateToken, authorizeRoles } = require('../middleware/auth');
+const { idempotencyMiddleware } = require('../middleware/idempotency');
+
+const idempotency = idempotencyMiddleware();
 
 router.get('/', authenticateToken, documentController.getAllDocuments);
 router.get('/requirements', authenticateToken, documentController.getRequirements);
@@ -24,7 +27,7 @@ router.get('/identification-aliases', authenticateToken, authorizeRoles('admin',
 router.patch('/identification-aliases/:aliasId', authenticateToken, authorizeRoles('admin'), documentController.updateIdentificationAlias);
 router.delete('/identification-aliases/:aliasId', authenticateToken, authorizeRoles('admin'), documentController.deleteIdentificationAlias);
 
-router.post('/upload', authenticateToken, authorizeRoles('admin', 'teacher'), documentController.uploadMiddleware, documentController.uploadDocument);
+router.post('/upload', authenticateToken, authorizeRoles('admin', 'teacher'), idempotency, documentController.uploadMiddleware, documentController.uploadDocument);
 router.get('/student/:studentId', authenticateToken, documentController.getDocumentsByStudent);
 
 // Recycle Bin / Trash routes — must be BEFORE /:id routes

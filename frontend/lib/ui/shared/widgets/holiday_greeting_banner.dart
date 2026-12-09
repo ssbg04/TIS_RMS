@@ -119,98 +119,117 @@ class _HolidayGreetingBannerState extends State<HolidayGreetingBanner> {
 
   @override
   Widget build(BuildContext context) {
-    if (!_loaded || _dismissed) return const SizedBox.shrink();
-
     final holiday = PhilippineHolidayService.getHolidayForDate(_effectiveDate);
     if (holiday == null) return const SizedBox.shrink();
+
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final duration =
+        reduceMotion ? Duration.zero : const Duration(milliseconds: 220);
+    final isVisible = _loaded && !_dismissed;
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final onSurface = Theme.of(context).colorScheme.onSurface;
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.centerLeft,
-          end: Alignment.centerRight,
-          colors: [
-            holiday.primaryAccent.withValues(alpha: isDark ? 0.22 : 0.11),
-            holiday.secondaryAccent.withValues(alpha: isDark ? 0.14 : 0.06),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: holiday.primaryAccent.withValues(alpha: isDark ? 0.42 : 0.25),
+    return AnimatedSwitcher(
+      duration: duration,
+      switchInCurve: Curves.easeOut,
+      switchOutCurve: Curves.easeIn,
+      transitionBuilder: (child, animation) => SizeTransition(
+        sizeFactor: animation,
+        alignment: Alignment.topCenter,
+        child: FadeTransition(
+          opacity: animation,
+          child: child,
         ),
       ),
-      child: Row(
-        children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [holiday.primaryAccent, holiday.secondaryAccent],
+      child: !isVisible
+          ? const SizedBox.shrink(key: ValueKey('holiday_banner_hidden'))
+          : Container(
+              key: const ValueKey('holiday_banner_visible'),
+              margin: const EdgeInsets.only(bottom: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.centerLeft,
+                  end: Alignment.centerRight,
+                  colors: [
+                    holiday.primaryAccent.withValues(alpha: isDark ? 0.22 : 0.11),
+                    holiday.secondaryAccent.withValues(alpha: isDark ? 0.14 : 0.06),
+                  ],
+                ),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: holiday.primaryAccent.withValues(alpha: isDark ? 0.42 : 0.25),
+                ),
               ),
-            ),
-            child: Icon(holiday.badgeIcon, size: 18, color: Colors.white),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Wrap(
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 8,
-              runSpacing: 4,
-              children: [
-                Text(
-                  holiday.greeting,
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
-                    color: onSurface,
+              child: Row(
+                children: [
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [holiday.primaryAccent, holiday.secondaryAccent],
+                      ),
+                    ),
+                    child: Icon(holiday.badgeIcon, size: 18, color: Colors.white),
                   ),
-                ),
-                Text(
-                  'Today is ${holiday.name}',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: onSurface.withValues(alpha: 0.78),
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: holiday.primaryAccent.withValues(alpha: isDark ? 0.28 : 0.14),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    holiday.categoryLabel,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: isDark ? Colors.white : holiday.primaryAccent,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        Text(
+                          holiday.greeting,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: onSurface,
+                          ),
+                        ),
+                        Text(
+                          'Today is ${holiday.name}',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: onSurface.withValues(alpha: 0.78),
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: holiday.primaryAccent.withValues(alpha: isDark ? 0.28 : 0.14),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            holiday.categoryLabel,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: isDark ? Colors.white : holiday.primaryAccent,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ),
-              ],
+                  IconButton(
+                    onPressed: _dismiss,
+                    tooltip: 'Dismiss for today',
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(
+                      Icons.close_rounded,
+                      size: 18,
+                      color: onSurface.withValues(alpha: 0.6),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-          IconButton(
-            onPressed: _dismiss,
-            tooltip: 'Dismiss for today',
-            visualDensity: VisualDensity.compact,
-            icon: Icon(
-              Icons.close_rounded,
-              size: 18,
-              color: onSurface.withValues(alpha: 0.6),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

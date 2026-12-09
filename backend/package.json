@@ -9,7 +9,7 @@
     "build": "esbuild index.js --bundle --minify --platform=node --target=node20 --outfile=dist/index.js --external:better-sqlite3 --external:bcrypt --external:sharp --external:@aws-sdk/client-s3 && node -e \"require('fs').copyFileSync('index.html', 'dist/index.html')\"",
     "prune:bundle": "node ../scripts/prune_modules.js",
     "start:bundle": "node dist/index.js",
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node --test tests/*.test.js",
     "service:install": "install_service.bat",
     "service:uninstall": "uninstall_service.bat",
     "service:start": "bin\\nssm.exe start TIS.RMS.ServerService",
