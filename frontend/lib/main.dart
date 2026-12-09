@@ -151,6 +151,7 @@ class TisRmsApp extends ConsumerWidget {
         navigatorKey: navigatorKey,
         title: 'TIS RMS',
         debugShowCheckedModeBanner: false,
+        scrollBehavior: const AppleScrollBehavior(),
 
         theme: isHighContrast
             ? AppTheme.highContrastLightTheme
