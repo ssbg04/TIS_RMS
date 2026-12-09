@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -151,7 +152,7 @@ class _InactivityWrapperState extends ConsumerState<InactivityWrapper>
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: (_) => _recordActivity(),
-      onPointerMove: (_) => _recordActivity(),
+      onPointerMove: kIsWeb ? null : (_) => _recordActivity(),
       onPointerSignal: (_) => _recordActivity(),
       child: widget.child,
     );

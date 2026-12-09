@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../domain/repositories/notification_repository.dart';
 import '../../domain/entities/notification_model.dart';
@@ -22,11 +23,14 @@ class NotificationNotifier extends AsyncNotifier<List<NotificationModel>> {
 
   @override
   FutureOr<List<NotificationModel>> build() async {
-    // Start real-time polling every 10 seconds while app is open
+    // Start polling while app is open (slower interval on Web to avoid main-thread jank)
     _pollingTimer?.cancel();
-    _pollingTimer = Timer.periodic(const Duration(seconds: 10), (_) {
-      refreshNotifications();
-    });
+    _pollingTimer = Timer.periodic(
+      kIsWeb ? const Duration(seconds: 45) : const Duration(seconds: 10),
+      (_) {
+        refreshNotifications();
+      },
+    );
 
     // Clean up on dispose
     ref.onDispose(() {

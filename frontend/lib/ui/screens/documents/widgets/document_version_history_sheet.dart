@@ -1,7 +1,9 @@
 import 'dart:io';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/network/api_constants.dart';
 import '../../../../core/utils/download_service.dart';
 import '../../../../core/utils/file_icon_helper.dart';
 import '../../../../domain/entities/document_model.dart';
@@ -68,14 +70,26 @@ class _VersionHistorySheetState extends State<_VersionHistorySheet> {
     try {
       final token = await const FlutterSecureStorage().read(key: 'jwt_token');
       if (token == null) throw Exception('Not authenticated');
-      final dirPath = await DownloadService.getDownloadDirectoryPath();
-      final sep = Platform.pathSeparator;
-      final savePath = '$dirPath${sep}v${version.versionNumber}_${version.fileName}';
-      await _repo.downloadDocumentVersion(
-        widget.document.id,
-        savePath,
-        versionId: version.id,
-      );
+      final fileName = 'v${version.versionNumber}_${version.fileName}';
+      final String savePath;
+      if (kIsWeb) {
+        final downloadUrl =
+            '${ApiConstants.baseUrl}/documents/${widget.document.id}/versions/${version.id}/download';
+        savePath = await DownloadService.downloadFile(
+          url: downloadUrl,
+          fileName: fileName,
+          headers: {'Authorization': 'Bearer $token'},
+        );
+      } else {
+        final dirPath = await DownloadService.getDownloadDirectoryPath();
+        final sep = Platform.pathSeparator;
+        savePath = '$dirPath$sep$fileName';
+        await _repo.downloadDocumentVersion(
+          widget.document.id,
+          savePath,
+          versionId: version.id,
+        );
+      }
       if (!mounted) return;
       showSuccessDialog(
         context,

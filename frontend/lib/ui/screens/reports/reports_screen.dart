@@ -98,14 +98,16 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
         }
       });
 
-      // Polling every 5 seconds
-      _pollingTimer = Timer.periodic(const Duration(seconds: 5), (_) {
-        if (mounted &&
-            ref.read(authProvider).value != null &&
-            ref.read(activeTabProvider) == 'Reports') {
-          _refreshData();
-        }
-      });
+      // Polling every 5 seconds (skipped on Web to avoid main-thread JSON stutter)
+      if (!kIsWeb) {
+        _pollingTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+          if (mounted &&
+              ref.read(authProvider).value != null &&
+              ref.read(activeTabProvider) == 'Reports') {
+            _refreshData();
+          }
+        });
+      }
     });
   }
 

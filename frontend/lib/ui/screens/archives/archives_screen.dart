@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart'
-    show defaultTargetPlatform, TargetPlatform;
+    show defaultTargetPlatform, TargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -97,14 +97,16 @@ class _ArchivesScreenState extends ConsumerState<ArchivesScreen>
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
 
-    _pollingTimer = Timer.periodic(const Duration(seconds: 15), (_) {
-      if (mounted &&
-          ref.read(authProvider).valueOrNull != null &&
-          ref.read(activeTabProvider) == 'Archives') {
-        ref.invalidate(archiveStudentFoldersProvider);
-        ref.invalidate(archiveDocumentPageProvider);
-      }
-    });
+    if (!kIsWeb) {
+      _pollingTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+        if (mounted &&
+            ref.read(authProvider).valueOrNull != null &&
+            ref.read(activeTabProvider) == 'Archives') {
+          ref.invalidate(archiveStudentFoldersProvider);
+          ref.invalidate(archiveDocumentPageProvider);
+        }
+      });
+    }
 
     _tabController.addListener(() {
       if (!_tabController.indexIsChanging) {

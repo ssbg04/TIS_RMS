@@ -146,8 +146,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
   void _startPolling() {
     _pollingTimer?.cancel();
-    // On Android mobile, avoid aggressive 5s background polling to save battery and eliminate UI stutter
-    if (defaultTargetPlatform == TargetPlatform.android) return;
+    // On Android mobile and Web, avoid aggressive background polling to prevent UI stutter
+    if (kIsWeb || defaultTargetPlatform == TargetPlatform.android) return;
     _pollingTimer = Timer.periodic(const Duration(seconds: 15), (_) {
       if (mounted &&
           ref.read(authProvider).value != null &&

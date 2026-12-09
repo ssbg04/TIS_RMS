@@ -40,9 +40,21 @@ enum ScannedSaveFormat { pdf, image }
 // Per-file upload entry model
 // ────────────────────────────────────────────────────────────
 class _UploadEntry {
-  final File file;
+  final File? file;
+  final Uint8List? bytes;
   final String fileName;
   final String fileSize;
+
+  bool get hasContent =>
+      bytes != null || (!kIsWeb && file != null && file!.existsSync());
+
+  Future<MultipartFile> toMultipartFile({String? filename}) async {
+    final effectiveName = filename ?? fileName;
+    if (bytes != null) {
+      return MultipartFile.fromBytes(bytes!, filename: effectiveName);
+    }
+    return MultipartFile.fromFile(file!.path, filename: effectiveName);
+  }
   int? selectedRequirementId;
   String? selectedDocumentType;
   double progress = 0.0; // 0.0 – 1.0
@@ -75,7 +87,8 @@ class _UploadEntry {
   String? matchedStudentName;
 
   _UploadEntry({
-    required this.file,
+    this.file,
+    this.bytes,
     required this.fileName,
     required this.fileSize,
   });
@@ -369,6 +382,7 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
   Future<void> _pickFiles() async {
     final result = await FilePicker.pickFiles(
       allowMultiple: true,
+      withData: kIsWeb,
       type: FileType.custom,
       allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png', 'xlsx', 'xls', 'csv'],
     );
@@ -378,15 +392,16 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
     final requirements = ref.read(documentRequirementsProvider).value ?? [];
 
     final newEntries = result.files
-        .where((f) => f.path != null)
+        .where((f) => kIsWeb ? f.bytes != null : f.path != null)
         .map((f) {
-          final file = File(f.path!);
+          final file = (!kIsWeb && f.path != null) ? File(f.path!) : null;
           final sizeKb = (f.size / 1024).toStringAsFixed(1);
           final sizeLabel = f.size > 1048576
               ? '${(f.size / 1048576).toStringAsFixed(1)} MB'
               : '$sizeKb KB';
           final entry = _UploadEntry(
             file: file,
+            bytes: f.bytes,
             fileName: f.name,
             fileSize: sizeLabel,
           );
@@ -454,7 +469,7 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
     _identifyEntriesBounded(accepted);
   }
 
-  void _handleDroppedFiles(List<dynamic> xFiles) {
+  Future<void> _handleDroppedFiles(List<dynamic> xFiles) async {
     if (xFiles.isEmpty) return;
     final allowed = [
       'pdf',
@@ -468,24 +483,45 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
     final requirements = ref.read(documentRequirementsProvider).value ?? [];
     final newEntries = <_UploadEntry>[];
     for (final xf in xFiles) {
+      final name = (xf.name as String?) ?? '';
       final path = xf.path as String?;
-      if (path == null) continue;
-      final ext = path.split('.').last.toLowerCase();
+      final extSource = name.isNotEmpty ? name : (path ?? '');
+      if (extSource.isEmpty) continue;
+      final ext = extSource.split('.').last.toLowerCase();
       if (!allowed.contains(ext)) continue;
-      final file = File(path);
-      final len = _safeFileSize(file);
-      final sizeKb = (len / 1024).toStringAsFixed(1);
-      final sizeLabel = len > 1048576
-          ? '${(len / 1048576).toStringAsFixed(1)} MB'
-          : '$sizeKb KB';
-      final entry = _UploadEntry(
-        file: file,
-        fileName: xf.name as String,
-        fileSize: sizeLabel,
-      );
-      _applyAutoDetect(entry, requirements);
-      newEntries.add(entry);
+
+      if (kIsWeb) {
+        final bytes = await xf.readAsBytes() as Uint8List;
+        final len = bytes.length;
+        final sizeKb = (len / 1024).toStringAsFixed(1);
+        final sizeLabel = len > 1048576
+            ? '${(len / 1048576).toStringAsFixed(1)} MB'
+            : '$sizeKb KB';
+        final entry = _UploadEntry(
+          bytes: bytes,
+          fileName: name.isNotEmpty ? name : 'document.$ext',
+          fileSize: sizeLabel,
+        );
+        _applyAutoDetect(entry, requirements);
+        newEntries.add(entry);
+      } else {
+        if (path == null) continue;
+        final file = File(path);
+        final len = _safeFileSize(file);
+        final sizeKb = (len / 1024).toStringAsFixed(1);
+        final sizeLabel = len > 1048576
+            ? '${(len / 1048576).toStringAsFixed(1)} MB'
+            : '$sizeKb KB';
+        final entry = _UploadEntry(
+          file: file,
+          fileName: name.isNotEmpty ? name : path.split(Platform.pathSeparator).last,
+          fileSize: sizeLabel,
+        );
+        _applyAutoDetect(entry, requirements);
+        newEntries.add(entry);
+      }
     }
+    if (!mounted) return;
 
     if (newEntries.isNotEmpty) {
       if (_isBatchByTypeMode && _batchRequirementId == null) {
@@ -863,7 +899,7 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
   }
 
   Future<void> _identifyEntry(_UploadEntry entry) async {
-    if (!mounted || !entry.file.existsSync()) return;
+    if (!mounted || !entry.hasContent) return;
 
     setState(() => entry.isIdentifying = true);
 
@@ -877,10 +913,7 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
       ));
 
       final map = <String, dynamic>{
-        'document': await MultipartFile.fromFile(
-          entry.file.path,
-          filename: entry.fileName,
-        ),
+        'document': await entry.toMultipartFile(),
       };
       if (_isBatchByTypeMode) {
         map['skipTypeDetection'] = 'true';
@@ -1132,8 +1165,7 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
               'originalFileName': entry.fileName,
               if (entry.studentMatchSource != null) 'detectionMethod': entry.studentMatchSource,
               'detectedConfidence': entry.confidence,
-              'document': await MultipartFile.fromFile(
-                entry.file.path,
+              'document': await entry.toMultipartFile(
                 filename: newFileName,
               ),
             });
@@ -1342,8 +1374,7 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
             if (entry.detectionMethod != null) 'detectionMethod': entry.detectionMethod,
             if (entry.detectedRequirementId != null) 'detectedRequirementId': entry.detectedRequirementId,
             'detectedConfidence': entry.confidence,
-            'document': await MultipartFile.fromFile(
-              entry.file.path,
+            'document': await entry.toMultipartFile(
               filename: newFileName,
             ),
           });
@@ -2160,13 +2191,20 @@ class _UploadOcrModalState extends ConsumerState<UploadOcrModal> {
 
   Future<void> _downloadTemplate(DocumentTemplateModel template) async {
     try {
-      final dirPath = await DownloadService.getDownloadDirectoryPath();
       final fileName = template.currentFileName ?? '${template.name}.docx';
-      final savePath = '$dirPath${Platform.pathSeparator}$fileName';
-
-      await ref
-          .read(templateMutationProvider.notifier)
-          .downloadTemplate(template.id, savePath);
+      final String savePath;
+      if (kIsWeb) {
+        savePath = await DownloadService.downloadFile(
+          url: '${ApiConstants.baseUrl}/templates/${template.id}/download',
+          fileName: fileName,
+        );
+      } else {
+        final dirPath = await DownloadService.getDownloadDirectoryPath();
+        savePath = '$dirPath${Platform.pathSeparator}$fileName';
+        await ref
+            .read(templateMutationProvider.notifier)
+            .downloadTemplate(template.id, savePath);
+      }
 
       if (!mounted) return;
       showSuccessDialog(

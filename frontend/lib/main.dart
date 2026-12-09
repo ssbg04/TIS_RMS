@@ -37,6 +37,9 @@ void main(List<String> args) async {
       (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
     PaintingBinding.instance.imageCache.maximumSizeBytes = 100 << 20;
     PaintingBinding.instance.imageCache.maximumSize = 120;
+  } else if (kIsWeb) {
+    PaintingBinding.instance.imageCache.maximumSizeBytes = 50 << 20;
+    PaintingBinding.instance.imageCache.maximumSize = 60;
   }
 
   if (!kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {

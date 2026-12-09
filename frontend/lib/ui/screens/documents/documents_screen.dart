@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart'
-    show defaultTargetPlatform, TargetPlatform;
+    show defaultTargetPlatform, TargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -124,20 +124,22 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen>
     });
     _searchFocusNode.addListener(_onSearchFocusChanged);
 
-    _pollingTimer = Timer.periodic(const Duration(seconds: 15), (_) {
-      if (mounted &&
-          ref.read(authProvider).valueOrNull != null &&
-          ref.read(activeTabProvider) == 'Documents') {
-        if (_tabController.index == 0) {
-          ref.invalidate(foldersProvider);
-          ref.invalidate(studentFoldersProvider);
-        } else if (_tabController.index == 1) {
-          ref.invalidate(documentPageProvider);
-        } else if (_tabController.index == 2) {
-          ref.invalidate(requirementsSettingsProvider);
+    if (!kIsWeb) {
+      _pollingTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+        if (mounted &&
+            ref.read(authProvider).valueOrNull != null &&
+            ref.read(activeTabProvider) == 'Documents') {
+          if (_tabController.index == 0) {
+            ref.invalidate(foldersProvider);
+            ref.invalidate(studentFoldersProvider);
+          } else if (_tabController.index == 1) {
+            ref.invalidate(documentPageProvider);
+          } else if (_tabController.index == 2) {
+            ref.invalidate(requirementsSettingsProvider);
+          }
         }
-      }
-    });
+      });
+    }
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;

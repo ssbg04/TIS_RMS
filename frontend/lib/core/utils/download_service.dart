@@ -1,18 +1,39 @@
 import 'dart:io';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show kIsWeb, Uint8List;
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:android_intent_plus/android_intent.dart';
 import 'package:android_intent_plus/flag.dart';
 import 'package:device_info_plus/device_info_plus.dart';
+import '../network/api_constants.dart';
+import 'web_download_helper.dart';
 
 class DownloadService {
   static final Dio _dio = Dio();
 
+  static String _mimeTypeForFileName(String fileName) {
+    final lower = fileName.toLowerCase();
+    if (lower.endsWith('.pdf')) return 'application/pdf';
+    if (lower.endsWith('.xlsx')) {
+      return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    }
+    if (lower.endsWith('.xls')) return 'application/vnd.ms-excel';
+    if (lower.endsWith('.csv')) return 'text/csv';
+    if (lower.endsWith('.docx')) {
+      return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    }
+    if (lower.endsWith('.doc')) return 'application/msword';
+    if (lower.endsWith('.png')) return 'image/png';
+    if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+    if (lower.endsWith('.webp')) return 'image/webp';
+    return 'application/octet-stream';
+  }
+
   /// Requests appropriate storage permissions based on platform and Android API level.
   static Future<bool> requestPermissions() async {
-    if (!Platform.isAndroid) return true;
+    if (kIsWeb || !Platform.isAndroid) return true;
 
     try {
       final androidInfo = await DeviceInfoPlugin().androidInfo;
@@ -42,6 +63,7 @@ class DownloadService {
   /// On Android: tries public /Download/TIS_RMS if permitted, otherwise gracefully
   /// falls back to app-specific external downloads/documents directories that require no permissions.
   static Future<String> getDownloadDirectoryPath() async {
+    if (kIsWeb) return 'Browser Downloads';
     String? path;
     if (Platform.isAndroid) {
       // 1. Try public Download folder if permissions are granted
@@ -135,7 +157,7 @@ class DownloadService {
   /// On Windows, returns a private app folder in AppData (not in %TEMP%),
   /// preventing Windows Storage Sense and Disk Cleanup from deleting cached files.
   static Future<Directory> getDocumentTempDirectory() async {
-    if (Platform.isWindows) {
+    if (!kIsWeb && Platform.isWindows) {
       try {
         final supportDir = await getApplicationSupportDirectory();
         final privateTemp = Directory('${supportDir.path}\\temp_documents');
@@ -159,7 +181,7 @@ class DownloadService {
 
   /// Resolves an unused file name in [dirPath] by appending (1), (2), etc.
   static Future<String> _resolveUniqueFilePath(String dirPath, String fileName) async {
-    final separator = Platform.isWindows ? '\\' : '/';
+    final separator = (!kIsWeb && Platform.isWindows) ? '\\' : '/';
     String savePath = '$dirPath$separator$fileName';
 
     int counter = 1;
@@ -184,6 +206,15 @@ class DownloadService {
     required List<int> bytes,
     required String fileName,
   }) async {
+    if (kIsWeb) {
+      triggerWebDownloadBytes(
+        Uint8List.fromList(bytes),
+        fileName,
+        mimeType: _mimeTypeForFileName(fileName),
+      );
+      return 'Browser Downloads/$fileName';
+    }
+
     await requestPermissions();
 
     final dirPath = await getDownloadDirectoryPath();
@@ -214,7 +245,41 @@ class DownloadService {
   static Future<String> downloadFile({
     required String url,
     required String fileName,
+    Map<String, dynamic>? headers,
   }) async {
+    if (kIsWeb) {
+      try {
+        final effectiveHeaders = <String, dynamic>{...?headers};
+        if (!effectiveHeaders.containsKey('Authorization')) {
+          final token = await ApiConstants.getAuthToken();
+          if (token != null && token.isNotEmpty) {
+            effectiveHeaders['Authorization'] = 'Bearer $token';
+          }
+        }
+        final response = await _dio.get<List<int>>(
+          url,
+          options: Options(
+            responseType: ResponseType.bytes,
+            headers: effectiveHeaders,
+          ),
+        );
+        final data = response.data;
+        if (data != null && data.isNotEmpty) {
+          triggerWebDownloadBytes(
+            Uint8List.fromList(data),
+            fileName,
+            mimeType: _mimeTypeForFileName(fileName),
+          );
+          return 'Browser Downloads/$fileName';
+        }
+      } catch (_) {
+        triggerWebOpenUrl(url);
+        return 'Browser Downloads/$fileName';
+      }
+      triggerWebOpenUrl(url);
+      return 'Browser Downloads/$fileName';
+    }
+
     await requestPermissions();
 
     final dirPath = await getDownloadDirectoryPath();
@@ -240,6 +305,7 @@ class DownloadService {
 
   /// Opens the downloaded document file directly in the default system viewer.
   static Future<void> openDownloadedFile(String filePath) async {
+    if (kIsWeb) return;
     final file = File(filePath);
     if (!await file.exists()) {
       throw Exception('File does not exist at $filePath');
@@ -258,6 +324,7 @@ class DownloadService {
 
   /// Opens the storage directory (Download/TIS_RMS) or highlights the file in File Explorer.
   static Future<void> openStorageFolder([String? filePath]) async {
+    if (kIsWeb) return;
     if (Platform.isAndroid) {
       if (filePath != null && filePath.contains('/Download/TIS_RMS')) {
         const folderUri =

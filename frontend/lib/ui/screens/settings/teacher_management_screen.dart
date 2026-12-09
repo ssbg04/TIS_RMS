@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -178,12 +179,14 @@ class _TeacherManagementModalState extends ConsumerState<TeacherManagementModal>
       _maybeAutoStartTour();
     });
 
-    // Polling every 5 seconds
-    _pollingTimer = Timer.periodic(const Duration(seconds: 5), (_) {
-      if (mounted && ref.read(authProvider).value != null) {
-        _refreshData();
-      }
-    });
+    // Polling every 5 seconds (skipped on Web to avoid main-thread JSON stutter)
+    if (!kIsWeb) {
+      _pollingTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+        if (mounted && ref.read(authProvider).value != null) {
+          _refreshData();
+        }
+      });
+    }
   }
 
   void _refreshData() {
