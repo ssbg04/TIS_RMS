@@ -6,7 +6,7 @@
     "background_color": "#1D7D38",
     "theme_color": "#1D7D38",
     "description": "Talisay Integrated School Records Management System (Experimental Web Client).",
-    "orientation": "portrait-primary",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {
