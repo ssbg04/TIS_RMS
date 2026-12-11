@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart' show SpringDescription, SpringSimulation;
 import 'package:flutter/services.dart';
 import '../../core/constants/app_colors.dart';
 import '../screens/dashboard/dashboard_screen.dart';
@@ -498,23 +499,37 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
 
   bool get _isDrawerOpen => _drawerController.value > 0.01;
 
-  void _openDrawer() {
-    FocusManager.instance.primaryFocus?.unfocus();
-    HapticFeedback.lightImpact();
-    _drawerController.animateTo(
-      1.0,
-      duration: const Duration(milliseconds: 220),
-      curve: Curves.easeOutCubic,
+  // Critically-damped UIKit-style spring: snappy, zero overshoot, velocity-preserving
+  static const SpringDescription _drawerSpring = SpringDescription(
+    mass: 1.0,
+    stiffness: 420.0,
+    damping: 41.0,
+  );
+
+  void _animateDrawerSpring(double target, {double velocity = 0.0}) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (reduceMotion) {
+      _drawerController.value = target;
+      return;
+    }
+    final simulation = SpringSimulation(
+      _drawerSpring,
+      _drawerController.value,
+      target,
+      velocity,
     );
+    _drawerController.animateWith(simulation);
   }
 
-  void _closeDrawer() {
+  void _openDrawer({double velocity = 0.0}) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    HapticFeedback.lightImpact();
+    _animateDrawerSpring(1.0, velocity: velocity);
+  }
+
+  void _closeDrawer({double velocity = 0.0}) {
     _drawerCloseTimer?.cancel();
-    _drawerController.animateTo(
-      0.0,
-      duration: const Duration(milliseconds: 190),
-      curve: Curves.easeInOutCubic,
-    );
+    _animateDrawerSpring(0.0, velocity: velocity);
   }
 
   void _toggleDrawer() {
@@ -538,37 +553,18 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
 
   void _onHorizontalDragEnd(DragEndDetails details) {
     _isDragging = false;
-    final velocity = details.primaryVelocity ?? 0.0;
-    if (velocity > 300) {
-      final ms =
-          ((1.0 - _drawerController.value) * 280).round().clamp(120, 280);
-      _drawerController.animateTo(
-        1.0,
-        duration: Duration(milliseconds: ms),
-        curve: Curves.easeOutCubic,
-      );
-    } else if (velocity < -300) {
-      final ms = (_drawerController.value * 250).round().clamp(120, 250);
-      _drawerController.animateTo(
-        0.0,
-        duration: Duration(milliseconds: ms),
-        curve: Curves.easeOutCubic,
-      );
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final drawerWidth = (screenWidth * 0.78).clamp(260.0, 304.0);
+    final rawVelocity = details.primaryVelocity ?? 0.0;
+    final normalizedVelocity = (rawVelocity / drawerWidth).clamp(-8.0, 8.0);
+    if (rawVelocity > 280) {
+      _animateDrawerSpring(1.0, velocity: normalizedVelocity);
+    } else if (rawVelocity < -280) {
+      _animateDrawerSpring(0.0, velocity: normalizedVelocity);
     } else if (_drawerController.value >= 0.35) {
-      final ms =
-          ((1.0 - _drawerController.value) * 280).round().clamp(120, 280);
-      _drawerController.animateTo(
-        1.0,
-        duration: Duration(milliseconds: ms),
-        curve: Curves.easeOutCubic,
-      );
+      _animateDrawerSpring(1.0, velocity: normalizedVelocity);
     } else {
-      final ms = (_drawerController.value * 250).round().clamp(120, 250);
-      _drawerController.animateTo(
-        0.0,
-        duration: Duration(milliseconds: ms),
-        curve: Curves.easeOutCubic,
-      );
+      _animateDrawerSpring(0.0, velocity: normalizedVelocity);
     }
   }
 
@@ -881,9 +877,7 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
           );
           final isDark = Theme.of(context).brightness == Brightness.dark;
           final double screenWidth = mediaQuery.size.width;
-          final double drawerWidth = (screenWidth * 0.68).clamp(220.0, 260.0);
-          final Color drawerBackdropColor =
-              isDark ? const Color(0xFF101613) : const Color(0xFFF0F4F1);
+          final double drawerWidth = (screenWidth * 0.78).clamp(260.0, 304.0);
 
           final overlayStyle = SystemUiOverlayStyle(
             statusBarColor: Colors.transparent,
@@ -1318,156 +1312,89 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
                 isStudentMultiSelect ? SystemUiOverlayStyle.light : overlayStyle,
             child: MediaQuery(
               data: lockedMediaQuery,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: isDark
-                        ? [
-                            Color.lerp(
-                              const Color(0xFF0E1411),
-                              AppColors.primaryGreen,
-                              0.12,
-                            )!,
-                            const Color(0xFF0E1411),
-                          ]
-                        : [
-                            Color.lerp(
-                              const Color(0xFFF3F6F4),
-                              AppColors.primaryGreen,
-                              0.07,
-                            )!,
-                            drawerBackdropColor,
-                          ],
-                  ),
+              child: AnimatedBuilder(
+                animation: _drawerController,
+                child: RepaintBoundary(
+                  child: AbstractBackground(child: mainScaffold),
                 ),
-                child: AnimatedBuilder(
-                  animation: _drawerController,
-                  child: RepaintBoundary(
-                    child: AbstractBackground(child: mainScaffold),
-                  ),
-                  builder: (context, child) {
-                    final double t = _drawerController.value;
-                    final bool drawerVisible = t > 0.001;
-                    final double cardScale = 1.0 - 0.10 * t;
-                    final Matrix4 pushTransform = Matrix4.identity()
-                      ..translateByDouble(drawerWidth * t, 0.0, 0.0, 1.0)
-                      ..scaleByDouble(cardScale, cardScale, 1.0, 1.0);
+                builder: (context, child) {
+                  final double t = _drawerController.value;
+                  final bool drawerVisible = t > 0.001;
 
-                    return Stack(
-                      children: [
-                        // Keep drawer mounted via Offstage so frame 1 never stutters inflating widgets
+                  return Stack(
+                    children: [
+                      // Main content stays 100% stationary (zero transform/clip GPU work)
+                      child!,
+                      // Flat scrim overlay when drawer is visible
+                      if (drawerVisible)
+                        Positioned.fill(
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: _closeDrawer,
+                            onHorizontalDragStart: _onHorizontalDragStart,
+                            onHorizontalDragUpdate: (d) =>
+                                _onHorizontalDragUpdate(d, drawerWidth),
+                            onHorizontalDragEnd: _onHorizontalDragEnd,
+                            onHorizontalDragCancel: _onHorizontalDragCancel,
+                            child: ColoredBox(
+                              color: Colors.black.withValues(
+                                alpha: (isDark ? 0.52 : 0.36) * t,
+                              ),
+                            ),
+                          ),
+                        ),
+                      // Left-edge swipe-to-open hit strip when drawer is closed
+                      if ((t <= 0.05 || _isDragging) && !isStudentMultiSelect)
                         Positioned(
                           left: 0,
                           top: 0,
                           bottom: 0,
-                          width: drawerWidth,
-                          child: Offstage(
-                            offstage: !drawerVisible,
-                            child: Transform.translate(
-                              offset: Offset(-18.0 * (1.0 - t), 0),
-                              child: RepaintBoundary(
-                                child: GestureDetector(
-                                  behavior: HitTestBehavior.translucent,
-                                  onHorizontalDragStart:
-                                      _onHorizontalDragStart,
-                                  onHorizontalDragUpdate: (d) {
-                                    if ((d.primaryDelta ?? 0) < 0) {
-                                      _onHorizontalDragUpdate(
-                                        d,
-                                        drawerWidth,
-                                      );
-                                    }
-                                  },
-                                  onHorizontalDragEnd: _onHorizontalDragEnd,
-                                  onHorizontalDragCancel:
-                                      _onHorizontalDragCancel,
-                                  child: _buildMinimalistDrawer(
-                                    context,
-                                    activeTab,
-                                    navPrimary,
-                                    navSecondary,
-                                  ),
+                          width: 40.0,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.translucent,
+                            onHorizontalDragStart: _onHorizontalDragStart,
+                            onHorizontalDragUpdate: (d) =>
+                                _onHorizontalDragUpdate(d, drawerWidth),
+                            onHorizontalDragEnd: _onHorizontalDragEnd,
+                            onHorizontalDragCancel: _onHorizontalDragCancel,
+                            child: const SizedBox.expand(),
+                          ),
+                        ),
+                      // Lightweight Material 3 overlay drawer (kept mounted via Offstage)
+                      Positioned(
+                        left: 0,
+                        top: 0,
+                        bottom: 0,
+                        width: drawerWidth,
+                        child: Offstage(
+                          offstage: !drawerVisible,
+                          child: Transform.translate(
+                            offset: Offset(-drawerWidth * (1.0 - t), 0),
+                            child: RepaintBoundary(
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.translucent,
+                                onHorizontalDragStart: _onHorizontalDragStart,
+                                onHorizontalDragUpdate: (d) {
+                                  if ((d.primaryDelta ?? 0) < 0) {
+                                    _onHorizontalDragUpdate(d, drawerWidth);
+                                  }
+                                },
+                                onHorizontalDragEnd: _onHorizontalDragEnd,
+                                onHorizontalDragCancel: _onHorizontalDragCancel,
+                                child: _buildMinimalistDrawer(
+                                  context,
+                                  activeTab,
+                                  navPrimary,
+                                  navSecondary,
                                 ),
                               ),
                             ),
                           ),
                         ),
-                        Transform(
-                          transform: pushTransform,
-                          alignment: Alignment.centerLeft,
-                          child: DecoratedBox(
-                            decoration: drawerVisible
-                                ? BoxDecoration(
-                                    borderRadius: BorderRadius.circular(20),
-                                    border: Border.all(
-                                      color: (isDark
-                                              ? AppColors.darkBorder
-                                              : AppColors.borderLight)
-                                          .withValues(alpha: t),
-                                      width: 1,
-                                    ),
-                                  )
-                                : const BoxDecoration(),
-                            child: ClipRRect(
-                              borderRadius: drawerVisible
-                                  ? BorderRadius.circular(20)
-                                  : BorderRadius.zero,
-                              clipBehavior: drawerVisible
-                                  ? Clip.hardEdge
-                                  : Clip.none,
-                              child: Stack(
-                                children: [
-                                  child!,
-                                  if (t > 0.01)
-                                    Positioned.fill(
-                                      child: GestureDetector(
-                                        behavior: HitTestBehavior.opaque,
-                                        onTap: _closeDrawer,
-                                        onHorizontalDragStart:
-                                            _onHorizontalDragStart,
-                                        onHorizontalDragUpdate: (d) =>
-                                            _onHorizontalDragUpdate(
-                                              d,
-                                              drawerWidth,
-                                            ),
-                                        onHorizontalDragEnd:
-                                            _onHorizontalDragEnd,
-                                        onHorizontalDragCancel:
-                                            _onHorizontalDragCancel,
-                                        child: ColoredBox(
-                                          color: Colors.black.withValues(
-                                            alpha: (isDark ? 0.24 : 0.08) * t,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                        if ((t <= 0.05 || _isDragging) && !isStudentMultiSelect)
-                          Positioned(
-                            left: 0,
-                            top: 0,
-                            bottom: 0,
-                            width: 56.0,
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.translucent,
-                              onHorizontalDragStart: _onHorizontalDragStart,
-                              onHorizontalDragUpdate: (d) =>
-                                  _onHorizontalDragUpdate(d, drawerWidth),
-                              onHorizontalDragEnd: _onHorizontalDragEnd,
-                              onHorizontalDragCancel: _onHorizontalDragCancel,
-                              child: const SizedBox.expand(),
-                            ),
-                          ),
-                      ],
-                    );
-                  },
-                ),
+                      ),
+                    ],
+                  );
+                },
               ),
             ),
           );
@@ -1558,15 +1485,25 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
     final primaryColor = theme.colorScheme.primary;
     final isSettingsActive = activeTab == 'Settings';
 
+    final surfaceColor =
+        isDark ? AppColors.darkSurfaceCard : Colors.white;
+    final borderColor =
+        isDark ? AppColors.darkBorder.withValues(alpha: 0.7) : AppColors.borderLight;
+
     return Material(
-      type: MaterialType.transparency,
+      color: surfaceColor,
+      shape: RoundedRectangleBorder(
+        borderRadius: const BorderRadius.horizontal(right: Radius.circular(20)),
+        side: BorderSide(color: borderColor, width: 1),
+      ),
+      clipBehavior: Clip.antiAlias,
       child: SafeArea(
         right: false,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(18, 18, 14, 14),
+              padding: const EdgeInsets.fromLTRB(18, 16, 10, 12),
               child: Row(
                 children: [
                   GestureDetector(
@@ -1584,18 +1521,30 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
                     ),
                   ),
                   const SizedBox(width: 10),
-                  Text(
-                    'TIS RMS',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 16,
-                      letterSpacing: 0.9,
-                      color: onSurface,
+                  Expanded(
+                    child: Text(
+                      'TIS RMS',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 16,
+                        letterSpacing: 0.8,
+                        color: onSurface,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Close menu',
+                    onPressed: _closeDrawer,
+                    icon: Icon(
+                      Icons.close_rounded,
+                      size: 20,
+                      color: onSurface.withValues(alpha: 0.65),
                     ),
                   ),
                 ],
               ),
             ),
+            Divider(height: 1, thickness: 1, color: borderColor),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.symmetric(vertical: 4),
@@ -1790,73 +1739,50 @@ class _AndroidBottomNavLayoutState extends ConsumerState<AndroidBottomNavLayout>
     final onSurface = theme.colorScheme.onSurface;
     final primaryColor = theme.colorScheme.primary;
 
+    final pillColor = isSelected
+        ? AppColors.primaryGreen.withValues(alpha: isDark ? 0.22 : 0.13)
+        : Colors.transparent;
+
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 1.5),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
       child: Material(
         key: _navKeyFor(label),
-        color: Colors.transparent,
+        color: pillColor,
+        borderRadius: BorderRadius.circular(999),
         child: InkWell(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(999),
           onTap: () => _selectDrawerTab(label, isSelected: isSelected),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            curve: Curves.easeOutCubic,
-            height: 40,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            decoration: BoxDecoration(
-              gradient: isSelected
-                  ? LinearGradient(
-                      colors: [
-                        AppColors.primaryGreen.withValues(
-                          alpha: isDark ? 0.22 : 0.14,
-                        ),
-                        AppColors.primaryGreen.withValues(
-                          alpha: isDark ? 0.08 : 0.05,
-                        ),
-                      ],
-                    )
-                  : null,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Row(
-              children: [
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  curve: Curves.easeOutCubic,
-                  width: 3,
-                  height: isSelected ? 18 : 0,
-                  decoration: BoxDecoration(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 46),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              child: Row(
+                children: [
+                  Icon(
+                    isSelected ? activeIcon : icon,
                     color: isSelected
                         ? primaryColor
-                        : Colors.transparent,
-                    borderRadius: BorderRadius.circular(2),
+                        : onSurface.withValues(alpha: 0.65),
+                    size: 21,
                   ),
-                ),
-                SizedBox(width: isSelected ? 9 : 6),
-                Icon(
-                  isSelected ? activeIcon : icon,
-                  color: isSelected
-                      ? primaryColor
-                      : onSurface.withValues(alpha: 0.58),
-                  size: 19,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight:
-                          isSelected ? FontWeight.w600 : FontWeight.w500,
-                      color: isSelected
-                          ? primaryColor
-                          : onSurface.withValues(alpha: 0.8),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight:
+                            isSelected ? FontWeight.w700 : FontWeight.w500,
+                        color: isSelected
+                            ? primaryColor
+                            : onSurface.withValues(alpha: 0.86),
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

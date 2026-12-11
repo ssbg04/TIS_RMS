@@ -41,13 +41,13 @@ jobs:
         run: flutter pub get
 
       - name: Run Flutter Analyze
-        run: flutter analyze --no-fatal-infos
+        run: flutter analyze
 
       - name: Run Flutter Tests
         run: flutter test
 
   backend-check:
-    name: Backend Syntax Check
+    name: Backend Syntax & Unit Tests
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository
@@ -62,3 +62,7 @@ jobs:
         run: |
           node -c backend/index.js
           find backend/src -type f -name '*.js' -print0 | xargs -0 -n1 node -c
+
+      - name: Run Backend Unit Tests
+        working-directory: backend
+        run: npm test

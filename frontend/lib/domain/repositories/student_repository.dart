@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'dart:async';
-import 'package:socket_io_client/socket_io_client.dart' as IO;
+import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:socket_io_client/socket_io_client.dart' as io;
 import '../../core/network/api_constants.dart';
 import '../entities/student_model.dart';
 import '../entities/dashboard_models.dart' show RecentActivity;
@@ -65,7 +66,7 @@ class OcrEnrollmentRecord {
 class StudentRepository {
   final Dio _dio = ApiConstants.createDio();
 
-  IO.Socket? _socket;
+  io.Socket? _socket;
   final StreamController<void> _studentUpdateController =
       StreamController.broadcast();
 
@@ -94,9 +95,9 @@ class StudentRepository {
     // Sockets usually connect to the root domain 'http://192.168.1.10:3000'
     final socketUrl = ApiConstants.baseUrl.replaceAll('/api', '');
 
-    _socket = IO.io(
+    _socket = io.io(
       socketUrl,
-      IO.OptionBuilder()
+      io.OptionBuilder()
           .setTransports(['websocket'])
           .setAuth({
             'token': token,
@@ -108,7 +109,7 @@ class StudentRepository {
     _socket?.connect();
 
     _socket?.onConnect((_) {
-      print('Real-time sync connected to LAN server');
+      debugPrint('Real-time sync connected to LAN server');
     });
 
     // Listen for database changes broadcasted by the Node.js server

@@ -34,12 +34,15 @@ void setAdaptiveSideSheetWidth(BuildContext context, double? width) {
   scope?.setWidth(width);
 }
 
-/// Returns true when running on Windows or macOS desktop with enough width
-/// (>= 760px) to present an Option A Floating Right-Side Inspector Panel
-/// instead of a centered modal or mobile bottom sheet.
+/// Returns true when the viewport should present a Floating Right-Side Inspector
+/// Panel instead of a centered modal or mobile bottom sheet:
+/// - Desktop / Web with `width >= 760`
+/// - Mobile / Tablet in landscape orientation (`width > height && width >= 600`)
 bool useWindowsRightSideSheet(BuildContext context) {
-  if (kIsWeb || !(Platform.isWindows || Platform.isMacOS)) return false;
-  return MediaQuery.sizeOf(context).width >= 760;
+  final size = MediaQuery.sizeOf(context);
+  if (size.width >= 760) return true;
+  final isLandscape = size.width > size.height;
+  return isLandscape && size.width >= 600;
 }
 
 /// Shows an Option A Floating Right-Side Inspector Panel on Windows desktop
@@ -66,20 +69,27 @@ Future<T?> showAdaptiveSideSheet<T>({
     final borderColor = isDark
         ? Colors.white.withValues(alpha: 0.10)
         : Colors.grey.shade200;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final isWindowsDesktop = !kIsWeb && Platform.isWindows;
+    final effectivePadding = desktopPadding ??
+        EdgeInsets.only(
+          top: isWindowsDesktop ? 44 : 12,
+          right: 12,
+          bottom: 12,
+          left: 12,
+        );
 
     return showGeneralDialog<T>(
       context: context,
       barrierDismissible: isDismissible,
       barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
       barrierColor: barrierColor ?? Colors.black.withValues(alpha: 0.28),
-      transitionDuration: const Duration(milliseconds: 170),
+      transitionDuration:
+          reduceMotion ? Duration.zero : const Duration(milliseconds: 170),
       pageBuilder: (dialogContext, animation, secondaryAnimation) {
         return SafeArea(
           child: Padding(
-            // Leave room below the custom Windows title bar + 12px outer margin
-            padding:
-                desktopPadding ??
-                const EdgeInsets.only(top: 44, right: 12, bottom: 12, left: 12),
+            padding: effectivePadding,
             child: Align(
               alignment: Alignment.centerRight,
               child: RepaintBoundary(

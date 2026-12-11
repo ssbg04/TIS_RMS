@@ -102,10 +102,11 @@ class PaginatedActivities {
 // ══════════════════════════════════════════════════════════════════════════════
 class UserHistoryEntry {
   final int id;
-  final String action; // created, updated, deleted
+  final String action; // created, updated, deleted, deactivated, activated, reset_password_link, avatar_updated, avatar_removed
   final String username;
   final String fullName;
   final String role;
+  final String? details;
   final String createdAt;
   final String? performedByUsername;
   final String? performedByName;
@@ -116,6 +117,7 @@ class UserHistoryEntry {
     required this.username,
     required this.fullName,
     required this.role,
+    this.details,
     required this.createdAt,
     this.performedByUsername,
     this.performedByName,
@@ -128,6 +130,7 @@ class UserHistoryEntry {
       username: json['username'] as String? ?? '',
       fullName: json['full_name'] as String? ?? '',
       role: json['role'] as String? ?? '',
+      details: json['details'] as String?,
       createdAt: json['created_at'] as String? ?? '',
       performedByUsername: json['performed_by_username'] as String?,
       performedByName: json['performed_by_name'] as String?,

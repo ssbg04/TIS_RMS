@@ -1,9 +1,42 @@
+import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../constants/app_colors.dart';
 import '../constants/app_sizes.dart';
+
+/// Global Apple HIG scroll behavior: elastic iOS/macOS bouncing physics,
+/// no Material glow/stretch overscroll, and smooth trackpad/mouse/touch support.
+class AppleScrollBehavior extends MaterialScrollBehavior {
+  const AppleScrollBehavior();
+
+  @override
+  Set<PointerDeviceKind> get dragDevices => const {
+        PointerDeviceKind.touch,
+        PointerDeviceKind.mouse,
+        PointerDeviceKind.trackpad,
+        PointerDeviceKind.stylus,
+        PointerDeviceKind.unknown,
+      };
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) {
+    return const BouncingScrollPhysics(
+      decelerationRate: ScrollDecelerationRate.normal,
+      parent: AlwaysScrollableScrollPhysics(),
+    );
+  }
+
+  @override
+  Widget buildOverscrollIndicator(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) {
+    return child;
+  }
+}
 
 class AppTheme {
   // Prevent instantiation
@@ -170,6 +203,26 @@ class AppTheme {
         onSurfaceVariant: onSurfaceVariant,
         outline: outlineColor,
         error: errorColor,
+      ),
+
+      // Apple HIG tap & highlight feel: crisp instant highlight, zero ink-ripple shader overhead
+      splashFactory: NoSplash.splashFactory,
+      splashColor: Colors.transparent,
+      highlightColor: (brightness == Brightness.dark ? Colors.white : Colors.black)
+          .withValues(alpha: 0.06),
+      hoverColor: (brightness == Brightness.dark ? Colors.white : Colors.black)
+          .withValues(alpha: 0.04),
+      cupertinoOverrideTheme: CupertinoThemeData(
+        brightness: brightness,
+        primaryColor: primary,
+      ),
+      dividerTheme: DividerThemeData(
+        color: dividerColor ??
+            (brightness == Brightness.dark
+                ? AppColors.darkBorder.withValues(alpha: 0.6)
+                : AppColors.borderLight),
+        thickness: 0.5,
+        space: 0.5,
       ),
 
       // AppBar Theme

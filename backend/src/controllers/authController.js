@@ -393,11 +393,38 @@ exports.updateProfile = (req, res) => {
     const { firstName, middleName, lastName, extension, phone, email } = req.body;
     
     try {
+        const prev = db.prepare('SELECT id, username, first_name, middle_name, last_name, extension, role, email, phone FROM users WHERE id = ?').get(req.user.id);
+        const normalizedPhone = (phone !== undefined && phone !== null && String(phone).trim() !== '') ? String(phone).trim() : null;
+        const normalizedEmail = (email !== undefined && email !== null && String(email).trim() !== '') ? String(email).trim() : null;
+
         db.prepare(`
             UPDATE users 
             SET first_name = ?, middle_name = ?, last_name = ?, extension = ?, phone = ?, email = ?, updated_at = (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
             WHERE id = ?
-        `).run(firstName, middleName, lastName, extension, phone, email, req.user.id);
+        `).run(firstName, middleName || null, lastName, extension || null, normalizedPhone, normalizedEmail, req.user.id);
+
+        if (prev) {
+            const changes = [];
+            if (firstName !== undefined && firstName !== prev.first_name) changes.push(`First Name: "${prev.first_name || ''}" → "${firstName}"`);
+            if (middleName !== undefined && (middleName || '') !== (prev.middle_name || '')) changes.push(`Middle Name: "${prev.middle_name || ''}" → "${middleName || ''}"`);
+            if (lastName !== undefined && lastName !== prev.last_name) changes.push(`Last Name: "${prev.last_name || ''}" → "${lastName}"`);
+            if (extension !== undefined && (extension || '') !== (prev.extension || '')) changes.push(`Extension: "${prev.extension || ''}" → "${extension || ''}"`);
+            if (email !== undefined && (normalizedEmail || '') !== (prev.email || '')) changes.push(`Email: "${prev.email || ''}" → "${normalizedEmail || ''}"`);
+            if (phone !== undefined && (normalizedPhone || '') !== (prev.phone || '')) changes.push(`Phone: "${prev.phone || ''}" → "${normalizedPhone || ''}"`);
+
+            if (changes.length > 0) {
+                const fullName = [firstName || prev.first_name, lastName || prev.last_name].filter(Boolean).join(' ');
+                const details = changes.join('\n');
+                try {
+                    db.prepare('INSERT INTO activity_log (user_id, action, entity_type, entity_id, description) VALUES (?, ?, ?, ?, ?)')
+                        .run(req.user.id, 'UPDATE', 'user', req.user.id, `Updated own profile: ${prev.username}\n• ${changes.join('\n• ')}`);
+                    db.prepare('INSERT INTO user_history (performed_by, target_user_id, action, username, full_name, role, details) VALUES (?, ?, ?, ?, ?, ?, ?)')
+                        .run(req.user.id, req.user.id, 'updated', prev.username, fullName, prev.role, details);
+                } catch (logErr) {
+                    console.error('[Auth] Failed to log profile update:', logErr.message);
+                }
+            }
+        }
         
         const updatedUser = db.prepare('SELECT id, username, first_name, middle_name, last_name, extension, role, email, phone, avatar_url FROM users WHERE id = ?').get(req.user.id);
         res.json({
@@ -437,6 +464,18 @@ const deletePreviousLocalAvatar = (avatarUrl) => {
     }
 };
 
+const logAvatarAudit = (performedBy, targetUser, action, details) => {
+    try {
+        const fullName = [targetUser.first_name, targetUser.last_name].filter(Boolean).join(' ') || targetUser.username;
+        db.prepare('INSERT INTO activity_log (user_id, action, entity_type, entity_id, description) VALUES (?, ?, ?, ?, ?)')
+            .run(performedBy ?? null, 'UPDATE', 'user', targetUser.id, `${details} for @${targetUser.username}`);
+        db.prepare('INSERT INTO user_history (performed_by, target_user_id, action, username, full_name, role, details) VALUES (?, ?, ?, ?, ?, ?, ?)')
+            .run(performedBy ?? null, targetUser.id, action, targetUser.username, fullName, targetUser.role || 'teacher', details);
+    } catch (err) {
+        console.error('[Avatar] Failed to log avatar audit:', err.message);
+    }
+};
+
 const updateUserAvatar = async (userId, req, res) => {
     try {
         const numericUserId = Number(userId);
@@ -444,10 +483,11 @@ const updateUserAvatar = async (userId, req, res) => {
             return res.status(400).json({ message: 'Invalid user ID' });
         }
 
-        const existingUser = db.prepare('SELECT id, avatar_url FROM users WHERE id = ?').get(numericUserId);
+        const existingUser = db.prepare('SELECT id, username, first_name, last_name, role, avatar_url FROM users WHERE id = ?').get(numericUserId);
         if (!existingUser) {
             return res.status(404).json({ message: 'User not found' });
         }
+        const performedBy = req.user?.id ?? numericUserId;
 
         if (req.file) {
             if (!ALLOWED_AVATAR_MIMETYPES.has(req.file.mimetype)) {
@@ -469,6 +509,7 @@ const updateUserAvatar = async (userId, req, res) => {
             db.prepare("UPDATE users SET avatar_url = ?, updated_at = (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) WHERE id = ?")
                 .run(avatarUrl, numericUserId);
 
+            logAvatarAudit(performedBy, existingUser, 'avatar_updated', 'Uploaded new profile picture');
             return res.json({ avatar_url: avatarUrl, message: 'Profile picture updated' });
         }
 
@@ -483,6 +524,8 @@ const updateUserAvatar = async (userId, req, res) => {
             db.prepare("UPDATE users SET avatar_url = ?, updated_at = (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) WHERE id = ?")
                 .run(preset, numericUserId);
 
+            const presetLabel = preset.replace(/^preset:/i, '');
+            logAvatarAudit(performedBy, existingUser, 'avatar_updated', `Changed profile picture to preset (${presetLabel})`);
             return res.json({ avatar_url: preset, message: 'Avatar preset updated' });
         }
 
@@ -492,6 +535,7 @@ const updateUserAvatar = async (userId, req, res) => {
             db.prepare("UPDATE users SET avatar_url = NULL, updated_at = (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) WHERE id = ?")
                 .run(numericUserId);
 
+            logAvatarAudit(performedBy, existingUser, 'avatar_removed', 'Removed profile picture (reverted to initials)');
             return res.json({ avatar_url: null, message: 'Profile picture removed' });
         }
 

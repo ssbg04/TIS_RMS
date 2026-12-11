@@ -205,6 +205,7 @@ class _UserProfileSheetState extends ConsumerState<UserProfileSheet> {
         clearAvatar: newUrl == null,
       );
     });
+    _refreshActivity();
 
     if (userId == ref.read(authProvider).valueOrNull?.id) {
       await ref.read(authProvider.notifier).refreshUser();
@@ -725,29 +726,31 @@ class _UserProfileSheetState extends ConsumerState<UserProfileSheet> {
     final hasReset = widget.onResetPassword != null;
     final hasToggle = widget.onToggleStatus != null && canToggle;
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _buildHeroIdentityCard(isDark),
-          const SizedBox(height: 14),
-          _buildContactCard(isDark),
-          if (isTeacher) ...[
+    return SelectionArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _buildHeroIdentityCard(isDark),
             const SizedBox(height: 14),
-            _buildAssignedSectionsCard(isDark),
-          ],
-          const SizedBox(height: 14),
-          _buildAccountSecurityCard(isDark),
-          if (hasReset || hasToggle) ...[
+            _buildContactCard(isDark),
+            if (isTeacher) ...[
+              const SizedBox(height: 14),
+              _buildAssignedSectionsCard(isDark),
+            ],
             const SizedBox(height: 14),
-            _buildSecurityActionsRow(
-              isDark: isDark,
-              showReset: hasReset,
-              showToggle: hasToggle,
-            ),
+            _buildAccountSecurityCard(isDark),
+            if (hasReset || hasToggle) ...[
+              const SizedBox(height: 14),
+              _buildSecurityActionsRow(
+                isDark: isDark,
+                showReset: hasReset,
+                showToggle: hasToggle,
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -1476,8 +1479,9 @@ class _UserProfileSheetState extends ConsumerState<UserProfileSheet> {
     final textSecondary =
         isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
 
-    return FutureBuilder<PaginatedUserHistory>(
-      future: future,
+    return SelectionArea(
+      child: FutureBuilder<PaginatedUserHistory>(
+        future: future,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return Center(
@@ -1605,15 +1609,22 @@ class _UserProfileSheetState extends ConsumerState<UserProfileSheet> {
                     ),
                   ),
                   const Spacer(),
-                  InkWell(
-                    onTap: _refreshActivity,
-                    borderRadius: BorderRadius.circular(6),
-                    child: Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: Icon(
-                        Icons.refresh_rounded,
-                        size: 15,
-                        color: textSecondary,
+                  Tooltip(
+                    message: 'Refresh activity',
+                    child: Semantics(
+                      button: true,
+                      label: 'Refresh activity',
+                      child: InkWell(
+                        onTap: _refreshActivity,
+                        borderRadius: BorderRadius.circular(6),
+                        child: Padding(
+                          padding: const EdgeInsets.all(4),
+                          child: Icon(
+                            Icons.refresh_rounded,
+                            size: 15,
+                            color: textSecondary,
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -1624,6 +1635,7 @@ class _UserProfileSheetState extends ConsumerState<UserProfileSheet> {
           },
         );
       },
+      ),
     );
   }
 
@@ -1652,10 +1664,17 @@ class _UserProfileSheetState extends ConsumerState<UserProfileSheet> {
       badgeColor =
           isDark ? AppColors.primaryGreenLight : Colors.green.shade700;
       description = 'Account activated';
+    } else if (actionLower.contains('avatar')) {
+      badgeColor = isDark ? Colors.purple.shade300 : Colors.purple.shade700;
+      description = actionLower.contains('remov')
+          ? 'Profile picture removed'
+          : 'Profile picture updated';
     } else if (actionLower.contains('reset') ||
         actionLower.contains('password')) {
       badgeColor = Colors.orange;
-      description = 'Password reset requested';
+      description = actionLower.contains('reset')
+          ? 'Password reset triggered'
+          : 'Password changed';
     } else if (actionLower.contains('updat') || actionLower.contains('edit')) {
       badgeColor = Colors.blue;
       description = 'Profile details updated';
@@ -1665,6 +1684,7 @@ class _UserProfileSheetState extends ConsumerState<UserProfileSheet> {
           'Account ${entry.action.replaceAll('_', ' ').toLowerCase()}';
     }
 
+    final detailsText = entry.details?.trim() ?? '';
     final actor = (entry.performedByName != null &&
             entry.performedByName!.trim().isNotEmpty)
         ? '${entry.performedByName} (@${entry.performedByUsername ?? ''})'
@@ -1709,8 +1729,19 @@ class _UserProfileSheetState extends ConsumerState<UserProfileSheet> {
               color: textPrimary,
             ),
           ),
+          if (detailsText.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              detailsText,
+              style: TextStyle(
+                fontSize: 12,
+                color: textSecondary,
+                height: 1.35,
+              ),
+            ),
+          ],
           if (actor != null) ...[
-            const SizedBox(height: 3),
+            const SizedBox(height: 4),
             Text(
               'Performed by $actor',
               style: TextStyle(
@@ -2020,22 +2051,12 @@ class _UserProfileSheetState extends ConsumerState<UserProfileSheet> {
               prefixIcon: Icons.email_outlined,
               keyboardType: TextInputType.emailAddress,
               showClearButton: true,
-              validator: (v) {
-                final email = _emailCtrl.text.trim();
-                final phone = _phoneCtrl.text.trim();
-                if (email.isEmpty && phone.isEmpty) {
-                  return 'Either email or phone number is required';
-                }
-                if (v != null && v.trim().isNotEmpty) {
-                  return AppValidators.validateEmail(v.trim());
-                }
-                return null;
-              },
+              validator: (v) => AppValidators.validateEmail(v?.trim()),
             ),
             _buildEmailDomainSuggestions(),
             const SizedBox(height: 12),
             AppTextField(
-              label: 'Phone Number (Starts with 09)',
+              label: 'Phone Number (Optional)',
               controller: _phoneCtrl,
               hintText: '09123456789',
               prefixIcon: Icons.phone_outlined,
@@ -2044,17 +2065,7 @@ class _UserProfileSheetState extends ConsumerState<UserProfileSheet> {
               counterText: '',
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               showClearButton: true,
-              validator: (v) {
-                final email = _emailCtrl.text.trim();
-                final phone = _phoneCtrl.text.trim();
-                if (email.isEmpty && phone.isEmpty) {
-                  return 'Either email or phone number is required';
-                }
-                if (v != null && v.trim().isNotEmpty) {
-                  return AppValidators.validatePhone(v.trim());
-                }
-                return null;
-              },
+              validator: (v) => AppValidators.validatePhone(v?.trim()),
             ),
             const SizedBox(height: 18),
 

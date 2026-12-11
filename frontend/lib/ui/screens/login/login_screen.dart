@@ -10,8 +10,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_sizes.dart';
 import '../../shared/inputs/app_text_field.dart';
 import '../../shared/buttons/primary_button.dart';
-import '../../layouts/windows_sidebar_layout.dart';
-import '../../layouts/android_bottom_nav_layout.dart';
+import '../../layouts/responsive_layout.dart';
 import '../../providers/auth_provider.dart';
 import 'package:frontend/ui/providers/navigation_provider.dart';
 import 'package:dio/dio.dart';
@@ -296,14 +295,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
   void _navigateToHome() {
     if (!mounted) return;
     final user = ref.read(authProvider).value;
-    final isDesktop = MediaQuery.of(context).size.width >= 800;
     ref.read(activeTabProvider.notifier).setTab('Dashboard');
 
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(
-        builder: (_) => isDesktop
-            ? WindowsSidebarLayout(userRole: user!.role)
-            : AndroidBottomNavLayout(userRole: user!.role),
+        builder: (_) => ResponsiveLayout(userRole: user!.role),
       ),
     );
   }

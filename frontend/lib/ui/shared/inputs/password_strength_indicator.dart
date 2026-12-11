@@ -12,8 +12,9 @@ class PasswordStrengthIndicator extends StatelessWidget {
     if (RegExp(r'[A-Z]').hasMatch(password)) strength += 0.25;
     if (RegExp(r'[a-z]').hasMatch(password)) strength += 0.25;
     if (RegExp(r'[0-9]').hasMatch(password) ||
-        RegExp(r'[^a-zA-Z0-9]').hasMatch(password))
+        RegExp(r'[^a-zA-Z0-9]').hasMatch(password)) {
       strength += 0.25;
+    }
     return strength;
   }
 

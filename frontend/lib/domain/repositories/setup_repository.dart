@@ -60,8 +60,8 @@ class SetupRepository {
         data: {
           'yearRange': yearRange,
           'status': status,
-          if (startDate != null) 'startDate': startDate,
-          if (endDate != null) 'endDate': endDate,
+          'startDate': ?startDate,
+          'endDate': ?endDate,
         },
       );
     } on DioException catch (e) {
@@ -84,8 +84,8 @@ class SetupRepository {
         data: {
           'yearRange': yearRange,
           'status': status,
-          if (startDate != null) 'startDate': startDate,
-          if (endDate != null) 'endDate': endDate,
+          'startDate': ?startDate,
+          'endDate': ?endDate,
         },
       );
     } on DioException catch (e) {
@@ -175,7 +175,7 @@ class SetupRepository {
           'name': name,
           'gradeLevel': gradeLevel,
           'academicYearId': academicYearId,
-          if (teacherId != null) 'teacherId': teacherId,
+          'teacherId': ?teacherId,
         },
       );
     } on DioException catch (e) {

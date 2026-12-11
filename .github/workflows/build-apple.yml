@@ -144,7 +144,7 @@ jobs:
 
           $releases = gh release list --limit 50 --json tagName,isDraft,createdAt | ConvertFrom-Json
           $devTag = $releases |
-            Where-Object { -not $_.isDraft -and $_.tagName -match '-dev$' } |
+            Where-Object { -not $_.isDraft -and $_.tagName -match '-dev($|\.)' } |
             Sort-Object createdAt -Descending |
             Select-Object -First 1 -ExpandProperty tagName
 

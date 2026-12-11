@@ -7,8 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/network/server_discovery.dart';
 import '../login/login_screen.dart';
-import '../../layouts/windows_sidebar_layout.dart';
-import '../../layouts/android_bottom_nav_layout.dart';
+import '../../layouts/responsive_layout.dart';
 import '../../providers/auth_provider.dart';
 import '../../shared/widgets/abstract_background.dart';
 import '../../shared/widgets/app_button_loader.dart';
@@ -97,11 +96,8 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     if (!mounted) return;
     final wizardCompleted = prefs.getBool('setup_wizard_completed') ?? false;
 
-    final isDesktop = MediaQuery.of(context).size.width >= 800;
     final targetScreen = user != null
-        ? (isDesktop
-            ? WindowsSidebarLayout(userRole: user.role)
-            : AndroidBottomNavLayout(userRole: user.role))
+        ? ResponsiveLayout(userRole: user.role)
         : const LoginScreen();
 
     if (!kIsWeb && Platform.isAndroid && !wizardCompleted) {
@@ -122,12 +118,9 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   void _navigateToNext(dynamic user) {
     if (!mounted) return;
     if (user != null) {
-      final isDesktop = MediaQuery.of(context).size.width >= 800;
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(
-          builder: (_) => isDesktop
-              ? WindowsSidebarLayout(userRole: user.role)
-              : AndroidBottomNavLayout(userRole: user.role),
+          builder: (_) => ResponsiveLayout(userRole: user.role),
         ),
       );
     } else {

@@ -24,8 +24,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
 import 'core/services/sound_service.dart';
 import 'core/services/haptic_service.dart';
+import 'core/services/windows_desktop_service.dart';
 
-void main() async {
+void main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
 
   // Cap decoded image bitmap cache to keep RAM flat on low/midrange devices
@@ -40,6 +41,7 @@ void main() async {
 
   if (!kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
     await windowManager.ensureInitialized();
+    final startMinimized = args.contains('--minimized');
 
     WindowOptions windowOptions = const WindowOptions(
       size: Size(1280, 720),
@@ -50,9 +52,17 @@ void main() async {
       titleBarStyle: TitleBarStyle.hidden,
     );
     windowManager.waitUntilReadyToShow(windowOptions, () async {
-      await windowManager.show();
-      await windowManager.focus();
+      if (!startMinimized) {
+        await windowManager.show();
+        await windowManager.focus();
+      }
     });
+
+    if (Platform.isWindows) {
+      await WindowsDesktopService.instance.initialize(
+        startMinimized: startMinimized,
+      );
+    }
   }
 
   SystemChrome.setSystemUIOverlayStyle(
@@ -63,28 +73,12 @@ void main() async {
   );
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
 
-  final view = WidgetsBinding.instance.platformDispatcher.views.firstOrNull;
-  if (view != null) {
-    final physicalSize = view.physicalSize;
-    final devicePixelRatio = view.devicePixelRatio;
-    final width = physicalSize.width / devicePixelRatio;
-    final height = physicalSize.height / devicePixelRatio;
-    final shortestSide = width < height ? width : height;
-
-    if (shortestSide < 600) {
-      await SystemChrome.setPreferredOrientations([
-        DeviceOrientation.portraitUp,
-        DeviceOrientation.portraitDown,
-      ]);
-    } else {
-      await SystemChrome.setPreferredOrientations([
-        DeviceOrientation.portraitUp,
-        DeviceOrientation.portraitDown,
-        DeviceOrientation.landscapeLeft,
-        DeviceOrientation.landscapeRight,
-      ]);
-    }
-  }
+  await SystemChrome.setPreferredOrientations([
+    DeviceOrientation.portraitUp,
+    DeviceOrientation.portraitDown,
+    DeviceOrientation.landscapeLeft,
+    DeviceOrientation.landscapeRight,
+  ]);
 
   await NotificationService().initialize();
   await ForegroundSyncService.stop();
@@ -142,6 +136,7 @@ class TisRmsApp extends ConsumerWidget {
         navigatorKey: navigatorKey,
         title: 'TIS RMS',
         debugShowCheckedModeBanner: false,
+        scrollBehavior: const AppleScrollBehavior(),
 
         theme: isHighContrast
             ? AppTheme.highContrastLightTheme
