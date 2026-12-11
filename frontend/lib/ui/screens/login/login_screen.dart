@@ -18,7 +18,6 @@ import '../../shared/dialogs/disconnected_dialog.dart';
 import '../../shared/dialogs/error_dialog.dart';
 import '../../shared/dialogs/privacy_compliance_dialog.dart';
 import '../../shared/dialogs/success_dialog.dart';
-import '../../shared/widgets/abstract_background.dart';
 import '../../shared/widgets/app_logo.dart';
 import '../../shared/widgets/holiday_greeting_banner.dart';
 import '../../../core/utils/validators.dart';
@@ -637,144 +636,239 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
               ),
             ),
           Expanded(
-            child: AbstractBackground(
-              blurSigma: 6.0,
-              withOverlay: true,
-              overlayOpacity: isDark ? 0.36 : 0.22,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  IgnorePointer(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: RadialGradient(
-                          center: const Alignment(-0.25, -0.25),
-                          radius: 1.15,
-                          colors: [
-                            AppColors.primaryGreen.withValues(
-                              alpha: isDark ? 0.14 : 0.10,
-                            ),
-                            Colors.transparent,
-                            Colors.black.withValues(
-                              alpha: isDark ? 0.30 : 0.08,
-                            ),
-                          ],
-                          stops: const [0.0, 0.55, 1.0],
-                        ),
-                      ),
-                    ),
-                  ),
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      final cardColor = isDark
-                          ? AppColors.darkSurfaceCard.withValues(alpha: 0.80)
-                          : AppColors.surfaceWhite.withValues(alpha: 0.86);
-                      final cardBorder = isDark
-                          ? Colors.white.withValues(alpha: 0.10)
-                          : Colors.white.withValues(alpha: 0.75);
+            child: ColoredBox(
+              color: isDark
+                  ? AppColors.darkPageBackground
+                  : const Color(0xFFF4F6F5),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final isLandscape =
+                      constraints.maxWidth > constraints.maxHeight;
+                  final useSplitCard = constraints.maxWidth >= 700 ||
+                      (isLandscape && constraints.maxWidth >= 580);
+                  final isCompactHeight = constraints.maxHeight < 520;
+                  final cardBg =
+                      isDark ? AppColors.darkSurfaceCard : Colors.white;
+                  final cardBorder = isDark
+                      ? AppColors.darkBorder.withValues(alpha: 0.75)
+                      : AppColors.borderLight;
+                  final brandBg = isDark
+                      ? const Color(0xFF13281D)
+                      : AppColors.primaryGreen;
 
-                  if (constraints.maxWidth >= 800) {
-                    // Desktop: Clean Minimalist Split Layout
-                    return Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 1040),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSizes.p32,
-                            vertical: AppSizes.p24,
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: FadeTransition(
-                                  opacity: _headerFade,
-                                  child: SlideTransition(
-                                    position: _headerSlide,
-                                    child: Column(
-                                      mainAxisAlignment: MainAxisAlignment.center,
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        const AppLogo(
-                                          width: 112,
-                                          height: 112,
-                                        ),
-                                        const SizedBox(height: AppSizes.p24),
-                                        Text(
-                                          'TIS RMS',
-                                          style: TextStyle(
-                                            fontSize: 40,
-                                            fontWeight: FontWeight.w800,
-                                            letterSpacing: -0.5,
-                                            color: isDark
-                                                ? Colors.white
-                                                : AppColors.textPrimary,
-                                          ),
-                                        ),
-                                        const SizedBox(height: AppSizes.p8),
-                                        Text(
-                                          'Talisay Integrated School • Tiaong, Quezon',
-                                          style: TextStyle(
-                                            fontSize: 15,
-                                            color: isDark
-                                                ? AppColors.darkTextSecondary
-                                                : AppColors.textSecondary,
-                                          ),
-                                        ),
-                                        const SizedBox(height: AppSizes.p16),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 12,
-                                            vertical: 6,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: AppColors.primaryGreen
-                                                .withValues(alpha: 0.1),
-                                            borderRadius: BorderRadius.circular(20),
-                                          ),
-                                          child: const Text(
-                                            'Records Management System',
-                                            style: TextStyle(
-                                              fontSize: 12.5,
-                                              fontWeight: FontWeight.w600,
-                                              color: AppColors.primaryGreen,
+                  if (useSplitCard) {
+                    return Padding(
+                      padding: EdgeInsets.only(
+                        bottom: MediaQuery.viewInsetsOf(context).bottom,
+                      ),
+                      child: SafeArea(
+                        child: Center(
+                          child: SingleChildScrollView(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: isCompactHeight ? 16 : 28,
+                              vertical: isCompactHeight ? 12 : 24,
+                            ),
+                            child: FadeTransition(
+                              opacity: _cardFade,
+                              child: SlideTransition(
+                                position: _cardSlide,
+                                child: ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    maxWidth: _needsAdminSetup ? 900 : 840,
+                                  ),
+                                  child: Material(
+                                    color: cardBg,
+                                    elevation: 0,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(20),
+                                      side: BorderSide(
+                                        color: cardBorder,
+                                        width: 1,
+                                      ),
+                                    ),
+                                    clipBehavior: Clip.antiAlias,
+                                    child: IntrinsicHeight(
+                                      child: Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          // Left Brand Pane
+                                          Expanded(
+                                            flex: 44,
+                                            child: Container(
+                                              color: brandBg,
+                                              padding: EdgeInsets.all(
+                                                isCompactHeight ? 20 : 32,
+                                              ),
+                                              child: FadeTransition(
+                                                opacity: _headerFade,
+                                                child: SlideTransition(
+                                                  position: _headerSlide,
+                                                  child: Column(
+                                                    mainAxisAlignment:
+                                                        MainAxisAlignment.center,
+                                                    crossAxisAlignment:
+                                                        CrossAxisAlignment.start,
+                                                    children: [
+                                                      Container(
+                                                        padding:
+                                                            const EdgeInsets.all(
+                                                          8,
+                                                        ),
+                                                        decoration: BoxDecoration(
+                                                          color: Colors.white
+                                                              .withValues(
+                                                            alpha: isDark
+                                                                ? 0.10
+                                                                : 0.94,
+                                                          ),
+                                                          shape: BoxShape.circle,
+                                                        ),
+                                                        child: AppLogo(
+                                                          width: isCompactHeight
+                                                              ? 56
+                                                              : 76,
+                                                          height: isCompactHeight
+                                                              ? 56
+                                                              : 76,
+                                                        ),
+                                                      ),
+                                                      SizedBox(
+                                                        height: isCompactHeight
+                                                            ? 12
+                                                            : 20,
+                                                      ),
+                                                      Text(
+                                                        'TIS RMS',
+                                                        style: TextStyle(
+                                                          fontSize:
+                                                              isCompactHeight
+                                                                  ? 24
+                                                                  : 30,
+                                                          fontWeight:
+                                                              FontWeight.w800,
+                                                          letterSpacing: -0.4,
+                                                          color: Colors.white,
+                                                        ),
+                                                      ),
+                                                      const SizedBox(height: 6),
+                                                      Text(
+                                                        'Talisay Integrated School\nTiaong, Quezon',
+                                                        style: TextStyle(
+                                                          fontSize:
+                                                              isCompactHeight
+                                                                  ? 12.5
+                                                                  : 14,
+                                                          height: 1.4,
+                                                          color: Colors.white
+                                                              .withValues(
+                                                            alpha: 0.86,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      const SizedBox(height: 14),
+                                                      Container(
+                                                        padding:
+                                                            const EdgeInsets
+                                                                .symmetric(
+                                                          horizontal: 11,
+                                                          vertical: 5,
+                                                        ),
+                                                        decoration: BoxDecoration(
+                                                          color: Colors.white
+                                                              .withValues(
+                                                            alpha: 0.14,
+                                                          ),
+                                                          borderRadius:
+                                                              BorderRadius
+                                                                  .circular(999),
+                                                          border: Border.all(
+                                                            color: Colors.white
+                                                                .withValues(
+                                                              alpha: 0.22,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                        child: const Text(
+                                                          'Records Management System',
+                                                          style: TextStyle(
+                                                            fontSize: 11.5,
+                                                            fontWeight:
+                                                                FontWeight.w600,
+                                                            color: Colors.white,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      const HolidayGreetingPill(
+                                                        compact: true,
+                                                      ),
+                                                      if (!isCompactHeight) ...[
+                                                        const SizedBox(
+                                                          height: 24,
+                                                        ),
+                                                        Divider(
+                                                          height: 1,
+                                                          color: Colors.white
+                                                              .withValues(
+                                                            alpha: 0.18,
+                                                          ),
+                                                        ),
+                                                        const SizedBox(
+                                                          height: 16,
+                                                        ),
+                                                        _buildTrustFeatureRow(
+                                                          Icons
+                                                              .document_scanner_outlined,
+                                                          'Smart OCR & DepEd Forms',
+                                                        ),
+                                                        const SizedBox(
+                                                          height: 8,
+                                                        ),
+                                                        _buildTrustFeatureRow(
+                                                          Icons
+                                                              .verified_user_outlined,
+                                                          'Role-Based Secure Access',
+                                                        ),
+                                                        const SizedBox(
+                                                          height: 8,
+                                                        ),
+                                                        _buildTrustFeatureRow(
+                                                          Icons.sync_rounded,
+                                                          'Real-Time Multi-Device Sync',
+                                                        ),
+                                                      ],
+                                                    ],
+                                                  ),
+                                                ),
+                                              ),
                                             ),
                                           ),
-                                        ),
-                                        const HolidayGreetingPill(),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: AppSizes.p48),
-                              SizedBox(
-                                width: _needsAdminSetup ? 460 : 410,
-                                child: FadeTransition(
-                                  opacity: _cardFade,
-                                  child: SlideTransition(
-                                    position: _cardSlide,
-                                    child: _buildGlassCard(
-                                      isDark: isDark,
-                                      cardColor: cardColor,
-                                      cardBorder: cardBorder,
-                                      padding: const EdgeInsets.all(32),
-                                      child: SingleChildScrollView(
-                                        child: _needsAdminSetup
-                                            ? _buildInitialAdminSetupForm()
-                                            : _buildLoginForm(),
+                                          // Right Form Pane
+                                          Expanded(
+                                            flex: 56,
+                                            child: Padding(
+                                              padding: EdgeInsets.all(
+                                                isCompactHeight ? 20 : 32,
+                                              ),
+                                              child: _needsAdminSetup
+                                                  ? _buildInitialAdminSetupForm()
+                                                  : _buildLoginForm(),
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
                                   ),
                                 ),
                               ),
-                            ],
+                            ),
                           ),
                         ),
                       ),
                     );
                   }
 
-                  // Mobile: Centered Minimalist Layout
+                  // Mobile Portrait: Centered Minimalist Layout
                   return Padding(
                     padding: EdgeInsets.only(
                       bottom: MediaQuery.viewInsetsOf(context).bottom,
@@ -791,72 +885,80 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
                               maxWidth: _needsAdminSetup ? 440 : 400,
                             ),
                             child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              FadeTransition(
-                                opacity: _headerFade,
-                                child: SlideTransition(
-                                  position: _headerSlide,
-                                  child: Column(
-                                    children: [
-                                      const AppLogo(
-                                        width: 72,
-                                        height: 72,
-                                      ),
-                                      const SizedBox(height: 12),
-                                      Text(
-                                        'TIS RMS',
-                                        style: TextStyle(
-                                          fontSize: 22,
-                                          fontWeight: FontWeight.w800,
-                                          letterSpacing: -0.3,
-                                          color: isDark
-                                              ? Colors.white
-                                              : AppColors.textPrimary,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                FadeTransition(
+                                  opacity: _headerFade,
+                                  child: SlideTransition(
+                                    position: _headerSlide,
+                                    child: Column(
+                                      children: [
+                                        const AppLogo(
+                                          width: 76,
+                                          height: 76,
                                         ),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        'Talisay Integrated School • Tiaong, Quezon',
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: isDark
-                                              ? AppColors.darkTextSecondary
-                                              : AppColors.textSecondary,
+                                        const SizedBox(height: 12),
+                                        Text(
+                                          'TIS RMS',
+                                          style: TextStyle(
+                                            fontSize: 22,
+                                            fontWeight: FontWeight.w800,
+                                            letterSpacing: -0.3,
+                                            color: isDark
+                                                ? Colors.white
+                                                : AppColors.textPrimary,
+                                          ),
                                         ),
-                                      ),
-                                      const HolidayGreetingPill(compact: true),
-                                    ],
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          'Talisay Integrated School • Tiaong, Quezon',
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            fontSize: 12.5,
+                                            color: isDark
+                                                ? AppColors.darkTextSecondary
+                                                : AppColors.textSecondary,
+                                          ),
+                                        ),
+                                        const HolidayGreetingPill(
+                                          compact: true,
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
-                              ),
-                              const SizedBox(height: 24),
-                              FadeTransition(
-                                opacity: _cardFade,
-                                child: SlideTransition(
-                                  position: _cardSlide,
-                                    child: _buildGlassCard(
-                                      isDark: isDark,
-                                      cardColor: cardColor,
-                                      cardBorder: cardBorder,
-                                      padding: const EdgeInsets.all(24),
-                                      child: _needsAdminSetup
-                                          ? _buildInitialAdminSetupForm()
-                                          : _buildLoginForm(),
+                                const SizedBox(height: 22),
+                                FadeTransition(
+                                  opacity: _cardFade,
+                                  child: SlideTransition(
+                                    position: _cardSlide,
+                                    child: Material(
+                                      color: cardBg,
+                                      elevation: 0,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(20),
+                                        side: BorderSide(
+                                          color: cardBorder,
+                                          width: 1,
+                                        ),
+                                      ),
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(24),
+                                        child: _needsAdminSetup
+                                            ? _buildInitialAdminSetupForm()
+                                            : _buildLoginForm(),
+                                      ),
                                     ),
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
                     ),
-                    ),
                   );
                 },
-              ),
-                ],
               ),
             ),
           ),
@@ -865,32 +967,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen> with SingleTickerProv
     )));
   }
 
-  Widget _buildGlassCard({
-    required bool isDark,
-    required Color cardColor,
-    required Color cardBorder,
-    required EdgeInsets padding,
-    required Widget child,
-  }) {
-    final surfaceColor = isDark
-        ? AppColors.darkSurfaceCard.withValues(alpha: 0.93)
-        : AppColors.surfaceWhite.withValues(alpha: 0.94);
-
-    return Container(
-      padding: padding,
-      decoration: BoxDecoration(
-        color: surfaceColor,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: cardBorder),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.08),
-            blurRadius: 10,
-            offset: const Offset(0, 6),
+  Widget _buildTrustFeatureRow(IconData icon, String label) {
+    return Row(
+      children: [
+        Icon(icon, size: 15, color: Colors.white.withValues(alpha: 0.85)),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+              color: Colors.white.withValues(alpha: 0.88),
+            ),
           ),
-        ],
-      ),
-      child: child,
+        ),
+      ],
     );
   }
 
