@@ -21,6 +21,15 @@
       "category": "productivity",
       "versions": [
         {
+          "version": "2.2.27",
+          "buildVersion": "27",
+          "date": "2026-12-11T16:56:35Z",
+          "localizedDescription": "TIS RMS v2.2.27-apple",
+          "downloadURL": "https://github.com/ssbg04/tis-rms/releases/download/v2.2.0-dev.132/TIS_RMS_iOS_unsigned_v2.2.27-apple.ipa",
+          "size": 18497577,
+          "minOSVersion": "14.0"
+        },
+        {
           "version": "2.2.25",
           "buildVersion": "25",
           "date": "2026-12-07T16:27:20Z",
@@ -99,15 +108,6 @@
           "localizedDescription": "TIS RMS v2.1.13-apple",
           "downloadURL": "https://github.com/ssbg04/tis-rms/releases/download/v2.1.13-apple/TIS_RMS_iOS_unsigned_v2.1.13-apple.ipa",
           "size": 18078194,
-          "minOSVersion": "14.0"
-        },
-        {
-          "version": "2.1.12",
-          "buildVersion": "12",
-          "date": "2026-12-03T06:05:17Z",
-          "localizedDescription": "TIS RMS v2.1.12-apple",
-          "downloadURL": "https://github.com/ssbg04/tis-rms/releases/download/v2.1.12-apple/TIS_RMS_iOS_unsigned_v2.1.12-apple.ipa",
-          "size": 18048670,
           "minOSVersion": "14.0"
         }
       ],
